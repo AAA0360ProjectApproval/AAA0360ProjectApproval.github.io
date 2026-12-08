@@ -1,4 +1,4 @@
-/* app.js — 拾光集阅读站前端（哈希路由，静态托管 / Tiana 平台通用） */
+/* app.js — 联合体信息公示网（哈希路由，静态托管 / Tiana 平台通用） */
 const ASSETS = new URL('.', import.meta.url);
 const app = document.getElementById('app');
 
@@ -21,48 +21,43 @@ function ensureStyles() {
 
 /* ---------------- 工具 ---------------- */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtDate = (d) => (d ? String(d).replace(/-/g, '.') : '');
+const fmtDate = (d) => (d ? String(d).replace(/-/g, '.') : '—');
 const fmtWords = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
-const byUpdated = (a, b) => String(b.updated || '').localeCompare(String(a.updated || ''));
 
-function currentTheme() {
-  return document.documentElement.dataset.theme || 'light';
+function statusTag(status) {
+  const s = String(status || '初版');
+  const cls = s.includes('修订') ? 'tag-warn' : s.includes('不可再生') ? 'tag-alert' : 'tag-plain';
+  return `<span class="tag ${cls}">${esc(s)}</span>`;
 }
 
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem('sg-theme', theme); } catch {}
-  const btn = document.querySelector('.theme-toggle');
-  if (btn) {
-    btn.textContent = theme === 'dark' ? '☀' : '☾';
-    btn.setAttribute('aria-label', theme === 'dark' ? '切换到浅色' : '切换到深色');
-  }
-  const frame = document.querySelector('iframe.giscus-frame');
-  if (frame && frame.contentWindow) {
-    frame.contentWindow.postMessage({ giscus: { setConfig: { theme: theme === 'dark' ? 'dark' : 'light' } } }, 'https://giscus.app');
-  }
+function sampleTag(item) {
+  return item.sample ? '<span class="tag tag-muted">示例</span>' : '';
 }
 
-function initTheme() {
-  let saved = 'light';
-  try { saved = localStorage.getItem('sg-theme') || ''; } catch {}
-  if (!saved) saved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  setTheme(saved);
+function docket(rows) {
+  return `<dl class="docket">${rows.filter((r) => r && r[1] !== undefined && r[1] !== '').map(([k, v]) => `
+    <div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 }
 
-/* ---------------- 评论（Giscus） ---------------- */
-function mountComments(container, label) {
+/* ---------------- 评论：公示意见与质询 ---------------- */
+function mountQuery(container, ref) {
   const g = DATA.site.giscus || {};
   const wrap = document.createElement('section');
-  wrap.className = 'comments';
-  wrap.innerHTML = `<div class="comments-head"><h2>评论</h2><span class="comments-hint">${esc(label || '')}</span></div>`;
+  wrap.className = 'query';
+  wrap.innerHTML = `
+    <div class="query-head">
+      <h2>公示意见与质询</h2>
+      <span class="query-code">QUERY / COMMENT</span>
+    </div>
+    <p class="query-hint">非正式留言亦可，运营者会假装没看见但一定会看。</p>
+    <div class="query-body"></div>
+    <p class="query-foot">提交内容不等同于正式申请。涉及条目内容的异议，请注明公示编号${ref ? `（本条：${esc(ref)}）` : ''}。</p>
+  `;
   container.append(wrap);
 
-  if (!g.repo || !g.repoId || !g.categoryId) {
-    const note = document.createElement('div');
-    note.className = 'comments-placeholder';
-    note.innerHTML = '<p>评论区正在接通中。</p><p class="dim">接好之后，朋友用 GitHub 账号登录就能在这里留言。</p>';
-    wrap.append(note);
+  const body = wrap.querySelector('.query-body');
+  if (!g.enabled || !g.repo || !g.repoId || !g.categoryId) {
+    body.innerHTML = '<p class="query-offline">线上质询通道尚未开放。来信请寄信息公示局值班室（地址暂不公开）。</p>';
     return;
   }
 
@@ -73,50 +68,54 @@ function mountComments(container, label) {
   const attrs = {
     'data-repo': g.repo,
     'data-repo-id': g.repoId,
-    'data-category': g.category || 'Comments',
+    'data-category': g.category || 'General',
     'data-category-id': g.categoryId,
     'data-mapping': 'pathname',
     'data-strict': '0',
     'data-reactions-enabled': g.reactionsEnabled || '1',
     'data-emit-metadata': '0',
     'data-input-position': g.inputPosition || 'bottom',
-    'data-theme': currentTheme() === 'dark' ? 'dark' : 'light',
-    'data-lang': g.lang || 'zh-CN',
+    'data-theme': 'dark',
+    'data-lang': 'zh-CN',
     'data-loading': 'lazy',
   };
   for (const [k, v] of Object.entries(attrs)) s.setAttribute(k, v);
-  wrap.append(s);
+  body.append(s);
 }
 
 /* ---------------- 骨架 ---------------- */
 function renderShell() {
   const site = DATA.site;
   app.innerHTML = `
-    <header class="topbar">
-      <div class="topbar-inner">
+    <header class="site-head">
+      <div class="head-strip">
+        <span class="mono">${esc(site.siteNo)}</span>
+        <span class="mono">${esc(site.edition)}</span>
+        <span class="mono">生效 ${esc(site.effective)}</span>
+        <span class="strip-right mono">对外公开 · 非密</span>
+      </div>
+      <div class="head-main">
         <a class="brand" href="#/">
-          <span class="brand-mark">${esc(site.title)}</span>
-          <span class="brand-sub">${esc(site.tagline)}</span>
+          <span class="brand-mark">联</span>
+          <span class="brand-text">
+            <span class="brand-title">${esc(site.title)}</span>
+            <span class="brand-sub">${esc(site.subtitle)}</span>
+          </span>
         </a>
         <nav class="nav">
-          <a href="#/" data-nav="home">首页</a>
-          <a href="#/stories" data-nav="stories">故事</a>
-          <a href="#/lore" data-nav="lore">设定集</a>
-          <a href="#/about" data-nav="about">关于</a>
+          <a data-nav="home" href="#/"><span>首页</span><em>INDEX</em></a>
+          <a data-nav="archives" href="#/archives"><span>公开档案</span><em>ARCHIVE</em></a>
+          <a data-nav="lore" href="#/lore"><span>设定档案</span><em>DOSSIER</em></a>
+          <a data-nav="about" href="#/about"><span>公示说明</span><em>NOTICE</em></a>
         </nav>
-        <button class="theme-toggle" type="button" aria-label="切换深浅色">☾</button>
       </div>
     </header>
     <main id="view" class="view"></main>
-    <footer class="footer">
-      ${site.footer ? `<p>${esc(site.footer)}</p>` : ''}
-      <p class="dim">© ${new Date().getFullYear()} ${esc(site.author?.name || site.title)}</p>
+    <footer class="site-foot">
+      <p>${esc(site.footer)}</p>
+      <p class="mono foot-meta">${esc(site.siteNo)} / ${esc(site.edition)} / 本页为公开镜像</p>
     </footer>
   `;
-  document.querySelector('.theme-toggle').addEventListener('click', () => {
-    setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
-  });
-  setTheme(currentTheme());
 }
 
 function markNav(key) {
@@ -128,317 +127,418 @@ function markNav(key) {
 function setTitle(parts) {
   const site = DATA.site;
   const head = parts.filter(Boolean).join(' · ');
-  document.title = head ? `${head} · ${site.title}` : `${site.title} · ${site.tagline}`;
+  document.title = head ? `${head} — ${site.title}` : `${site.title} · ${site.subtitle}`;
 }
 
-/* ---------------- 组件 ---------------- */
-function storyCard(story) {
+/* ---------------- 片段 ---------------- */
+const COL_CLASS = { 日期: 'cell-date', 篇幅: 'cell-num', 类别: 'cell-cat', 序号: 'cell-no', 编号: 'cell-no' };
+
+function table(head, rows) {
   return `
-    <a class="card story-card" href="#/stories/${esc(story.slug)}">
-      <div class="card-kicker">${esc(story.status || '故事')} · ${story.chapters.length} 章</div>
-      <h3>${esc(story.title)}</h3>
-      <p class="card-summary">${esc(story.summary)}</p>
-      <div class="card-meta">
-        <span>更新 ${fmtDate(story.updated)}</span>
-        <span>${fmtWords(story.words)} 字</span>
-      </div>
-    </a>`;
+    <div class="table-wrap">
+      <table class="record-table">
+        <thead><tr>${head.map((h) => `<th${COL_CLASS[h] ? ` class="${COL_CLASS[h]}"` : ''}>${h}</th>`).join('')}</tr></thead>
+        <tbody>${rows.join('')}</tbody>
+      </table>
+    </div>`;
 }
 
-function loreCard(cat) {
-  const preview = cat.entries.slice(0, 3).map((e) => `<span>${esc(e.title)}</span>`).join('');
+function archiveRows(list) {
+  return list.map((a) => `
+    <tr>
+      <td class="cell-no mono">${esc(a.no)}</td>
+      <td class="cell-title"><a href="#/archives/${esc(a.slug)}">${esc(a.title)}</a>${a.sample ? ' <span class="tag tag-muted">示例</span>' : ''}</td>
+      <td class="cell-cat">${esc(a.categoryTitle)}</td>
+      <td class="cell-date mono">${esc(a.date)}</td>
+      <td class="cell-status">${statusTag(a.status)}</td>
+      <td class="cell-num mono">${fmtWords(a.words)}</td>
+    </tr>`);
+}
+
+function loreRows(list) {
+  return list.map((e) => `
+    <tr>
+      <td class="cell-no mono">${esc(e.no || '—')}</td>
+      <td class="cell-title"><a href="#/lore/${esc(e.category)}/${esc(e.slug)}">${esc(e.title)}</a>${e.sample ? ' <span class="tag tag-muted">示例</span>' : ''}</td>
+      <td class="cell-date mono">${esc(e.date)}</td>
+      <td class="cell-status">${statusTag(e.status)}</td>
+      <td class="cell-num mono">${fmtWords(e.words)}</td>
+    </tr>`);
+}
+
+function sectionHead(code, title, extra = '') {
   return `
-    <a class="card lore-card" href="#/lore#${esc(cat.slug)}">
-      <div class="card-kicker">设定 · ${cat.entries.length} 条</div>
-      <h3>${esc(cat.title)}</h3>
-      <p class="card-summary">${esc(cat.intro || '还没有条目')}</p>
-      <div class="lore-chips">${preview}</div>
-    </a>`;
+    <div class="section-head">
+      <span class="section-code mono">${esc(code)}</span>
+      <h2>${esc(title)}</h2>
+      <span class="section-extra">${extra}</span>
+    </div>`;
 }
 
-/* ---------------- 页面 ---------------- */
+function signLine() {
+  const s = DATA.site || {};
+  return `
+    <p class="doc-sign">
+      <span class="mono">信息公示局</span>
+      <span class="mono">值班室</span>
+      <span class="mono">归档 ${esc(s.effective || '')}</span>
+    </p>`;
+}
+
+/* ---------------- 首页 ---------------- */
 function viewHome() {
   markNav('home');
   setTitle([]);
   const site = DATA.site;
-  const recent = [];
-  for (const s of DATA.stories) {
-    s.chapters.forEach((c, i) => recent.push({
-      kind: '故事', title: c.title, parent: s.title,
-      href: `#/stories/${s.slug}/${c.slug}`, updated: c.updated, index: i + 1,
-    }));
-  }
-  for (const cat of DATA.lore) {
-    cat.entries.forEach((e) => recent.push({
-      kind: '设定', title: e.title, parent: cat.title, href: `#/lore/${cat.slug}/${e.slug}`, updated: e.updated,
-    }));
-  }
-  recent.sort(byUpdated);
+  const recent = [
+    ...DATA.archives.map((a) => ({ ...a, kind: '公开档案', href: `#/archives/${a.slug}` })),
+    ...DATA.lore.flatMap((c) => c.entries.map((e) => ({ ...e, kind: '设定档案', href: `#/lore/${c.slug}/${e.slug}` }))),
+  ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
-  const hasStories = DATA.stories.length > 0;
-  const hasLore = DATA.lore.some((c) => c.entries.length > 0);
+  const catBlocks = DATA.categories.map((cat, i) => {
+    let rows = [];
+    let link = '#/archives';
+    if (cat.slug === 'lore') {
+      const entries = DATA.lore.flatMap((c) => c.entries).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      rows = entries.slice(0, 4).map((e) => `
+        <tr>
+          <td class="cell-no mono">${esc(e.no || '—')}</td>
+          <td class="cell-title"><a href="#/lore/${esc(e.category)}/${esc(e.slug)}">${esc(e.title)}</a></td>
+          <td class="cell-date mono">${esc(e.date)}</td>
+          <td class="cell-status">${statusTag(e.status)}</td>
+        </tr>`);
+      link = '#/lore';
+    } else {
+      const list = DATA.archives.filter((a) => a.category === cat.slug).slice(0, 4);
+      rows = list.map((a) => `
+        <tr>
+          <td class="cell-no mono">${esc(a.no)}</td>
+          <td class="cell-title"><a href="#/archives/${esc(a.slug)}">${esc(a.title)}</a></td>
+          <td class="cell-date mono">${esc(a.date)}</td>
+          <td class="cell-status">${statusTag(a.status)}</td>
+        </tr>`);
+    }
+    return `
+      <section class="cat-block">
+        ${sectionHead(cat.code, cat.title, `<span class="mono">${String(i + 1).padStart(2, '0')}</span>`)}
+        <p class="cat-desc">${esc(cat.desc)}</p>
+        ${rows.length
+          ? table(['编号', '条目', '日期', '状态'], rows)
+          : '<p class="empty-line">暂无公示条目。</p>'}
+        <a class="more" href="${link}">该类全部条目 →</a>
+      </section>`;
+  }).join('');
 
   document.getElementById('view').innerHTML = `
-    <section class="hero">
-      <p class="hero-eyebrow">${esc(site.tagline)}</p>
-      <h1>${esc(site.title)}</h1>
-      ${site.intro ? `<p class="hero-intro">${esc(site.intro)}</p>` : ''}
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="#/stories">开始读故事</a>
-        <a class="btn" href="#/lore">翻设定集</a>
+    <section class="billboard">
+      <div class="billboard-strip mono">
+        <span>${esc(site.siteNo)}</span><span>${esc(site.effective)}</span><span>${esc(site.edition)}</span>
       </div>
+      <h1>${esc(site.title)}</h1>
+      <p class="billboard-sub">${esc(site.subtitle)}</p>
+      <p class="billboard-notice">${esc(site.notice)}</p>
+      <dl class="stats mono">
+        <div><dt>公开档案</dt><dd>${DATA.archives.length}</dd></div>
+        <div><dt>设定条目</dt><dd>${DATA.lore.reduce((n, c) => n + c.entries.length, 0)}</dd></div>
+        <div><dt>公示类别</dt><dd>${DATA.categories.length}</dd></div>
+        <div><dt>修订版次</dt><dd>${esc(site.edition.replace(/[^0-9A-Z-]/g, ''))}</dd></div>
+      </dl>
     </section>
 
-    <section class="block">
-      <div class="block-head"><h2>故事</h2><a class="more" href="#/stories">全部故事 →</a></div>
-      ${hasStories
-        ? `<div class="grid">${DATA.stories.map(storyCard).join('')}</div>`
-        : '<div class="empty">还没有故事。第一篇会出现在这里。</div>'}
-    </section>
+    <div class="layout">
+      <div class="main-col">
+        <div class="page-headline">
+          ${sectionHead('INDEX', '公示类别', '<span class="mono">按类别归档</span>')}
+        </div>
+        ${catBlocks}
 
-    <section class="block">
-      <div class="block-head"><h2>设定集</h2><a class="more" href="#/lore">全部设定 →</a></div>
-      ${hasLore
-        ? `<div class="grid grid-2">${DATA.lore.filter((c) => c.entries.length > 0).map(loreCard).join('')}</div>`
-        : '<div class="empty">设定集还是空的。世界观、人物、地点、物品都收在这里。</div>'}
-    </section>
+        <section class="cat-block">
+          ${sectionHead('RECENT', '近期公示', `<span class="mono">${recent.length} 条</span>`)}
+          ${recent.length
+            ? table(['编号', '条目', '类别', '日期', '状态'], recent.slice(0, 8).map((r) => `
+              <tr>
+                <td class="cell-no mono">${esc(r.no || '—')}</td>
+                <td class="cell-title"><a href="${r.href}">${esc(r.title)}</a></td>
+                <td class="cell-cat">${esc(r.kind)}</td>
+                <td class="cell-date mono">${esc(r.date)}</td>
+                <td class="cell-status">${statusTag(r.status)}</td>
+              </tr>`))
+            : '<p class="empty-line">暂无公示条目。</p>'}
+        </section>
+      </div>
 
-    ${recent.length ? `
-    <section class="block">
-      <div class="block-head"><h2>最近更新</h2></div>
-      <ul class="timeline">
-        ${recent.slice(0, 5).map((r) => `
-          <li>
-            <span class="timeline-date">${fmtDate(r.updated)}</span>
-            <span class="timeline-kind">${r.kind}</span>
-            <a href="${r.href}">${esc(r.title)}</a>
-            <span class="dim">— ${esc(r.parent)}</span>
-          </li>`).join('')}
-      </ul>
-    </section>` : ''}
+      <aside class="side-col">
+        <div class="side-box">
+          <h3>修订说明</h3>
+          <ul>
+            <li>R-03：统一栏目标题与编号格式。</li>
+            <li>R-02：调整首页排列顺序。原顺序没有错，只是不适合。</li>
+            <li>R-01：初版。</li>
+          </ul>
+        </div>
+        <div class="side-box">
+          <h3>公示口径</h3>
+          <p>无编号条目、未加盖公示印章的条目，不作为正式依据。</p>
+          <p class="side-foot">口径解释权归公示处。异议请走质询通道。</p>
+        </div>
+        <div class="side-box">
+          <h3>值班说明</h3>
+          <p>值班表不公开。如回复延迟，原因通常不复杂，但也不便说明。</p>
+        </div>
+      </aside>
+    </div>
   `;
 }
 
-function viewStories() {
-  markNav('stories');
-  setTitle(['故事']);
-  const list = DATA.stories;
+/* ---------------- 公开档案 ---------------- */
+function viewArchives(filterCat) {
+  markNav('archives');
+  setTitle(['公开档案']);
+  const cats = DATA.categories.filter((c) => c.slug !== 'lore');
+  const tabs = `
+    <div class="filter-bar">
+      <a class="filter ${!filterCat ? 'on' : ''}" href="#/archives">全部</a>
+      ${cats.map((c) => `<a class="filter ${filterCat === c.slug ? 'on' : ''}" href="#/archives?cat=${c.slug}">${esc(c.title)}</a>`).join('')}
+    </div>`;
+
+  const blocks = cats
+    .filter((c) => !filterCat || c.slug === filterCat)
+    .map((cat) => {
+      const list = DATA.archives.filter((a) => a.category === cat.slug);
+      return `
+        <section class="cat-block">
+          ${sectionHead(cat.code, cat.title, `<span class="mono">${list.length} 条</span>`)}
+          <p class="cat-desc">${esc(cat.desc)}</p>
+          ${list.length ? table(['编号', '条目', '类别', '日期', '状态', '篇幅'], archiveRows(list)) : '<p class="empty-line">暂无公示条目。</p>'}
+        </section>`;
+    }).join('');
+
   document.getElementById('view').innerHTML = `
-    <section class="page-head">
-      <p class="hero-eyebrow">Stories</p>
-      <h1>故事</h1>
-      <p class="page-lead">${list.length ? `一共 ${list.length} 篇。点进去可以按章节读，每章下面都能留言。` : '还没有故事。写好了告诉我，我放上来。'}</p>
-    </section>
-    ${list.length ? `<div class="grid">${list.map(storyCard).join('')}</div>` : '<div class="empty">这里会列出所有故事，点进去按章节读。</div>'}
-  `;
-}
-
-function viewStory(slug) {
-  const story = DATA.stories.find((s) => s.slug === slug);
-  markNav('stories');
-  if (!story) return viewMissing('没有找到这篇故事', '可能已经改名，或者链接少了一段。');
-  setTitle([story.title]);
-
-  const view = document.getElementById('view');
-  view.innerHTML = `
-    <div class="narrow">
-      <nav class="crumbs"><a href="#/stories">故事</a><span>/</span><span>${esc(story.title)}</span></nav>
-      <section class="page-head story-head">
-        <h1>${esc(story.title)}</h1>
-        <div class="tagrow">${(story.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>
-        <p class="page-lead">${esc(story.summary)}</p>
-        <p class="meta-line">${story.chapters.length} 章 · ${fmtWords(story.words)} 字 · 更新于 ${fmtDate(story.updated)}</p>
-      </section>
-      <section class="block">
-        <div class="block-head"><h2>章节</h2></div>
-        <ol class="chapter-list">
-          ${story.chapters.map((c, i) => `
-            <li>
-              <a href="#/stories/${story.slug}/${c.slug}">
-                <span class="chapter-no">${String(i + 1).padStart(2, '0')}</span>
-                <span class="chapter-title">${esc(c.title)}</span>
-                <span class="chapter-meta">${fmtWords(c.words)} 字 · ${fmtDate(c.updated)}</span>
-              </a>
-            </li>`).join('')}
-        </ol>
-      </section>
-      <div class="comment-slot"></div>
+    <div class="page-headline">
+      ${sectionHead('ARCHIVE', '公开档案', `<span class="mono">${DATA.archives.length} 条</span>`)}
+      <p class="lead">以下条目按公示类别归档。编号一经赋予不再变更；修订不改变编号。</p>
+      ${tabs}
     </div>
+    ${blocks}
   `;
-  mountComments(view.querySelector('.comment-slot'), `关于《${story.title}》的想法`);
-  return undefined;
 }
 
-function viewChapter(storySlug, chapterSlug) {
-  const story = DATA.stories.find((s) => s.slug === storySlug);
-  markNav('stories');
-  if (!story) return viewMissing('没有找到这篇故事', '可能已经改名，或者链接少了一段。');
-  const idx = story.chapters.findIndex((c) => c.slug === chapterSlug);
-  if (idx === -1) return viewMissing('没有找到这一章', '回到故事页看看章节列表吧。');
-  const chapter = story.chapters[idx];
-  const prev = story.chapters[idx - 1];
-  const next = story.chapters[idx + 1];
-  setTitle([chapter.title, story.title]);
+function viewArchive(slug) {
+  const a = DATA.archives.find((x) => x.slug === slug);
+  markNav('archives');
+  if (!a) return viewMissing('条目不存在', '该条目未公开，或公示编号有误。');
+  setTitle([a.title]);
+
+  const view = document.getElementById('view');
+  const multiple = a.records.length > 1;
+  view.innerHTML = `
+    <nav class="crumbs"><a href="#/archives">公开档案</a><span>/</span><a href="#/archives?cat=${esc(a.category)}">${esc(a.categoryTitle)}</a><span>/</span><span class="mono">${esc(a.no)}</span></nav>
+
+    <header class="dossier-head">
+      <div class="dossier-tagrow">
+        <span class="tag tag-line">${esc(a.categoryTitle)}</span>
+        ${statusTag(a.status)} ${sampleTag(a)}
+        ${(a.tags || []).map((t) => `<span class="tag tag-muted">${esc(t)}</span>`).join('')}
+      </div>
+      <h1>${esc(a.title)}</h1>
+      <p class="dossier-summary">${esc(a.summary)}</p>
+      ${docket([
+        ['公示编号', `<span class="mono">${esc(a.no)}</span>`],
+        ['公示日期', `<span class="mono">${esc(a.date)}</span>`],
+        ['记录节数', `<span class="mono">${a.records.length}</span>`],
+        ['总篇幅', `<span class="mono">${fmtWords(a.words)} 字</span>`],
+        ['修订状态', statusTag(a.status)],
+      ])}
+    </header>
+
+    ${multiple ? `
+      <section class="cat-block">
+        ${sectionHead('RECORDS', '记录目录', `<span class="mono">${a.records.length} 节</span>`)}
+        ${table(['序号', '记录', '日期', '修订', '篇幅'], a.records.map((r, i) => `
+          <tr>
+            <td class="cell-no mono">${String(i + 1).padStart(2, '0')}</td>
+            <td class="cell-title"><a href="#/archives/${esc(a.slug)}/${esc(r.slug)}">${esc(r.title)}</a></td>
+            <td class="cell-date mono">${esc(r.date)}</td>
+            <td class="cell-status">${r.rev ? `<span class="tag tag-warn">${esc(r.rev)}</span>` : '<span class="dim">—</span>'}</td>
+            <td class="cell-num mono">${fmtWords(r.words)}</td>
+          </tr>`))}
+      </section>
+      <p class="footnote">记录目录按观测顺序排列，不按修订时间排列。两者不一致时，以观测顺序为准。</p>
+      ${signLine()}
+    ` : `
+      <article class="doc">
+        <div class="doc-meta mono">${esc(a.no)} · ${esc(a.date)}${a.records[0].rev ? ` · ${esc(a.records[0].rev)}` : ''}</div>
+        <div class="prose">${a.records[0].html}</div>
+        ${signLine()}
+      </article>
+    `}
+
+    <div class="query-slot"></div>
+  `;
+  mountQuery(view.querySelector('.query-slot'), a.no);
+}
+
+function viewRecord(archiveSlug, recordSlug) {
+  const a = DATA.archives.find((x) => x.slug === archiveSlug);
+  markNav('archives');
+  if (!a) return viewMissing('条目不存在', '该条目未公开，或公示编号有误。');
+  const idx = a.records.findIndex((r) => r.slug === recordSlug);
+  if (idx === -1) return viewMissing('记录不存在', '该记录可能已被撤回或尚未公开。');
+  const r = a.records[idx];
+  const prev = a.records[idx - 1];
+  const next = a.records[idx + 1];
+  setTitle([r.title, a.title]);
 
   const view = document.getElementById('view');
   view.innerHTML = `
-    <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
-    <div class="narrow">
-    <nav class="crumbs"><a href="#/stories">故事</a><span>/</span><a href="#/stories/${story.slug}">${esc(story.title)}</a><span>/</span><span>${esc(chapter.title)}</span></nav>
-    <article class="reader">
-      <header class="reader-head">
-        <p class="reader-story">${esc(story.title)}</p>
-        <h1>${esc(chapter.title)}</h1>
-        <p class="meta-line">第 ${idx + 1} / ${story.chapters.length} 章 · ${fmtWords(chapter.words)} 字 · ${fmtDate(chapter.updated)}</p>
+    <nav class="crumbs"><a href="#/archives">公开档案</a><span>/</span><a href="#/archives/${esc(a.slug)}">${esc(a.title)}</a><span>/</span><span>${esc(r.title)}</span></nav>
+
+    <article class="doc">
+      <header class="doc-head">
+        <p class="doc-kicker mono">${esc(a.no)} / ${esc(a.categoryTitle)} / 第 ${idx + 1} 节，共 ${a.records.length} 节</p>
+        <h1>${esc(r.title)}</h1>
+        <div class="doc-meta mono">
+          <span>公示日期 ${esc(r.date)}</span>
+          ${r.rev ? `<span class="tag tag-warn">${esc(r.rev)}</span>` : ''}
+          <span>篇幅 ${fmtWords(r.words)} 字</span>
+        </div>
       </header>
-      <div class="prose prose-story">${chapter.html}</div>
-      <nav class="chapter-nav">
-        ${prev ? `<a class="chapter-nav-item prev" href="#/stories/${story.slug}/${prev.slug}"><span>上一章</span><strong>${esc(prev.title)}</strong></a>` : '<span></span>'}
-        ${next ? `<a class="chapter-nav-item next" href="#/stories/${story.slug}/${next.slug}"><span>下一章</span><strong>${esc(next.title)}</strong></a>` : `<a class="chapter-nav-item next" href="#/stories/${story.slug}"><span>已读完</span><strong>回到目录</strong></a>`}
+      <div class="prose">${r.html}</div>
+
+      <nav class="doc-nav">
+        ${prev ? `<a class="doc-nav-item" href="#/archives/${esc(a.slug)}/${esc(prev.slug)}"><em>上一节</em><span>${esc(prev.title)}</span></a>` : '<span class="doc-nav-item empty"></span>'}
+        ${next ? `<a class="doc-nav-item next" href="#/archives/${esc(a.slug)}/${esc(next.slug)}"><em>下一节</em><span>${esc(next.title)}</span></a>` : `<a class="doc-nav-item next" href="#/archives/${esc(a.slug)}"><em>本节为末节</em><span>回到目录</span></a>`}
       </nav>
-      <div class="reader-foot"><a class="more" href="#/stories/${story.slug}">← 回《${esc(story.title)}》目录</a></div>
-      <div class="comment-slot"></div>
+      <p class="footnote">本记录为条目 ${esc(a.no)} 的组成部分，单独引用时须注明节次。</p>
+      ${signLine()}
     </article>
-    </div>
+
+    <div class="query-slot"></div>
   `;
-
-  mountComments(view.querySelector('.comment-slot'), `读《${chapter.title}》的想法`);
-
-  const bar = document.getElementById('progress-bar');
-  const onScroll = () => {
-    const h = document.documentElement;
-    const total = h.scrollHeight - h.clientHeight;
-    bar.style.width = total > 0 ? `${Math.min(100, (h.scrollTop / total) * 100)}%` : '0%';
-  };
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-  routeCleanup = () => {
-    window.removeEventListener('scroll', onScroll);
-    document.querySelector('.progress')?.remove();
-  };
-  return undefined;
+  mountQuery(view.querySelector('.query-slot'), `${a.no} / ${r.title}`);
 }
 
+/* ---------------- 设定档案 ---------------- */
 function viewLore() {
   markNav('lore');
-  setTitle(['设定集']);
+  setTitle(['设定档案']);
   const total = DATA.lore.reduce((n, c) => n + c.entries.length, 0);
-  const visible = DATA.lore.filter((c) => c.entries.length > 0);
   document.getElementById('view').innerHTML = `
-    <section class="page-head">
-      <p class="hero-eyebrow">Lore</p>
-      <h1>设定集</h1>
-      <p class="page-lead">${total ? `${DATA.lore.length} 个分类、${total} 条设定。故事里没能写下的部分，都收在这里。` : '世界观、人物、地点、物品，四类都在这里。现在还是空的。'}</p>
-    </section>
-    ${total
-      ? visible.map((cat) => `
-      <section class="block lore-section" id="${esc(cat.slug)}">
-        <div class="block-head"><h2>${esc(cat.title)}</h2><span class="dim">${cat.entries.length} 条</span></div>
-        ${cat.intro ? `<p class="section-intro">${esc(cat.intro)}</p>` : ''}
-        <div class="grid grid-2">
-          ${cat.entries.map((e) => `
-            <a class="card entry-card" href="#/lore/${cat.slug}/${e.slug}">
-              <h3>${esc(e.title)}</h3>
-              <p class="card-summary">${esc(e.summary)}</p>
-              <div class="card-meta"><span>${fmtDate(e.updated)}</span><span>${fmtWords(e.words)} 字</span></div>
-            </a>`).join('')}
-        </div>
-      </section>`).join('')
-      : `<div class="empty">设定集还空着。想加设定的时候告诉我分类和内容就行。</div>`}
+    <div class="page-headline">
+      ${sectionHead('DOSSIER', '设定档案', `<span class="mono">${total} 条</span>`)}
+      <p class="lead">物质特性、航行理论与资源分类的条目化说明。描述以唯象模型为准，微观解释另行公示。</p>
+    </div>
+    ${DATA.lore.map((cat) => `
+      <section class="cat-block" id="${esc(cat.slug)}">
+        ${sectionHead(cat.code, cat.title, `<span class="mono">${cat.entries.length} 条</span>`)}
+        ${cat.intro ? `<p class="cat-desc">${esc(cat.intro)}</p>` : ''}
+        ${cat.entries.length
+          ? table(['编号', '条目', '日期', '状态', '篇幅'], loreRows(cat.entries))
+          : '<p class="empty-line">暂无条目。</p>'}
+      </section>`).join('')}
   `;
 }
 
 function viewLoreEntry(catSlug, entrySlug) {
   markNav('lore');
   const cat = DATA.lore.find((c) => c.slug === catSlug);
-  const entry = cat?.entries.find((e) => e.slug === entrySlug);
-  if (!cat || !entry) return viewMissing('没有找到这条设定', '回到设定集看看分类吧。');
-  setTitle([entry.title, cat.title]);
+  const e = cat?.entries.find((x) => x.slug === entrySlug);
+  if (!cat || !e) return viewMissing('条目不存在', '该条目未公开，或编号有误。');
+  setTitle([e.title, cat.title]);
 
-  const others = cat.entries.filter((e) => e.slug !== entry.slug);
+  const others = cat.entries.filter((x) => x.slug !== e.slug);
   const view = document.getElementById('view');
   view.innerHTML = `
-    <div class="narrow">
-    <nav class="crumbs"><a href="#/lore">设定集</a><span>/</span><a href="#/lore#${cat.slug}">${esc(cat.title)}</a><span>/</span><span>${esc(entry.title)}</span></nav>
-    <article class="reader">
-      <header class="reader-head">
-        <p class="reader-story">${esc(cat.title)}</p>
-        <h1>${esc(entry.title)}</h1>
-        <p class="meta-line">${fmtDate(entry.updated)} · ${fmtWords(entry.words)} 字</p>
-      </header>
-      <div class="prose">${entry.html}</div>
-      ${others.length ? `
-        <aside class="related">
-          <h3>同类的其他设定</h3>
-          <ul>${others.map((e) => `<li><a href="#/lore/${cat.slug}/${e.slug}">${esc(e.title)}</a><span class="dim">${esc(e.summary)}</span></li>`).join('')}</ul>
-        </aside>` : ''}
-      <div class="comment-slot"></div>
+    <nav class="crumbs"><a href="#/lore">设定档案</a><span>/</span><a href="#/lore#${esc(cat.slug)}">${esc(cat.title)}</a><span>/</span><span>${esc(e.title)}</span></nav>
+
+    <header class="dossier-head">
+      <div class="dossier-tagrow">
+        <span class="tag tag-line">${esc(cat.title)}</span>
+        ${statusTag(e.status)} ${sampleTag(e)}
+      </div>
+      <h1>${esc(e.title)}</h1>
+      <p class="dossier-summary">${esc(e.summary)}</p>
+      ${docket([
+        ['档案编号', `<span class="mono">${esc(e.no || '—')}</span>`],
+        ['归类', esc(cat.title)],
+        ['公示日期', `<span class="mono">${esc(e.date)}</span>`],
+        ['篇幅', `<span class="mono">${fmtWords(e.words)} 字</span>`],
+      ])}
+    </header>
+
+    <article class="doc">
+      <div class="prose">${e.html}</div>
     </article>
-    </div>
+
+    ${others.length ? `
+      <section class="cat-block">
+        ${sectionHead('RELATED', '同类条目', `<span class="mono">${others.length} 条</span>`)}
+        ${table(['编号', '条目', '日期', '状态'], loreRows(others))}
+      </section>` : ''}
+
+    <div class="query-slot"></div>
   `;
-  mountComments(view.querySelector('.comment-slot'), `关于「${entry.title}」`);
+  mountQuery(view.querySelector('.query-slot'), e.no || e.title);
 }
 
+/* ---------------- 公示说明 ---------------- */
 function viewAbout() {
   markNav('about');
-  setTitle(['关于']);
+  setTitle(['公示说明']);
   const site = DATA.site;
   document.getElementById('view').innerHTML = `
-    <div class="narrow">
-    <section class="page-head">
-      <p class="hero-eyebrow">About</p>
-      <h1>关于</h1>
-      <p class="page-lead">关于这个网站，也关于写这些字的人。</p>
-    </section>
-    <article class="reader">
-      ${DATA.about.html.trim() ? `<div class="prose">${DATA.about.html}</div>` : '<div class="empty">作者简介还没写。你把想说的话发我，我放上来。</div>'}
-      ${site.author?.name ? `
-      <aside class="author-card">
-        <div class="author-avatar">${esc(site.author.name.slice(0, 1))}</div>
-        <div>
-          <strong>${esc(site.author.name)}</strong>
-          <p>${esc(site.author.bio || '')}</p>
-        </div>
-      </aside>` : ''}
-    </article>
+    <div class="page-headline">
+      ${sectionHead('NOTICE', '公示说明', `<span class="mono">${esc(site.edition)}</span>`)}
+      <p class="lead">关于本站性质、发布规则、意见与质询，以及几件与运营有关的事。</p>
     </div>
+    <article class="doc">
+      <div class="prose">${DATA.about.html}</div>
+      <dl class="stats mono">
+        <div><dt>平台编号</dt><dd>${esc(site.siteNo)}</dd></div>
+        <div><dt>修订版次</dt><dd>${esc(site.edition)}</dd></div>
+        <div><dt>生效日期</dt><dd>${esc(site.effective)}</dd></div>
+      </dl>
+    </article>
   `;
 }
 
 function viewMissing(title, hint) {
   setTitle([title]);
   document.getElementById('view').innerHTML = `
-    <section class="page-head missing">
+    <div class="missing">
+      <p class="mono missing-code">404 / NOT FOUND</p>
       <h1>${esc(title)}</h1>
-      <p class="page-lead">${esc(hint || '')}</p>
-      <p><a class="btn" href="#/">回首页</a></p>
-    </section>`;
+      <p class="lead">${esc(hint || '')}</p>
+      <p class="footnote">删除原因按《联合体信息公开条例》不予公示。</p>
+      <p><a class="btn" href="#/">返回首页</a></p>
+    </div>`;
 }
 
 /* ---------------- 路由 ---------------- */
 function parseRoute() {
   const raw = (location.hash || '#/').replace(/^#/, '');
-  const [pathPart, anchor] = raw.split('#');
-  const path = pathPart.replace(/^\/+|\/+$/g, '');
-  return { parts: path ? path.split('/').map(decodeURIComponent) : [], anchor };
+  const [pathPart, queryPart] = raw.split('?');
+  const [cleanPath, anchor] = pathPart.split('#');
+  const path = cleanPath.replace(/^\/+|\/+$/g, '');
+  const params = new URLSearchParams(queryPart || '');
+  return { parts: path ? path.split('/').map(decodeURIComponent) : [], params, anchor };
 }
 
 function render() {
   if (routeCleanup) { try { routeCleanup(); } catch {} routeCleanup = null; }
-  const { parts, anchor } = parseRoute();
+  const { parts, params, anchor } = parseRoute();
   const [p0, p1, p2] = parts;
 
   if (!p0) viewHome();
-  else if (p0 === 'stories') {
-    if (!p1) viewStories();
-    else if (!p2) viewStory(p1);
-    else viewChapter(p1, p2);
+  else if (p0 === 'archives') {
+    if (!p1) viewArchives(params.get('cat'));
+    else if (!p2) viewArchive(p1);
+    else viewRecord(p1, p2);
   } else if (p0 === 'lore') {
     if (!p1) viewLore();
-    else if (!p2) viewLoreEntry(p1);
     else viewLoreEntry(p1, p2);
   } else if (p0 === 'about') viewAbout();
-  else viewMissing('页面不存在', '链接可能过期了。');
+  else viewMissing('页面不存在', '链接可能已失效，或该页面从未公开。');
 
   if (anchor) {
     const el = document.getElementById(anchor);
@@ -449,13 +549,13 @@ function render() {
 
 /* ---------------- 启动 ---------------- */
 async function boot() {
-  initTheme();
+  document.documentElement.dataset.theme = 'dark';
   try {
     const res = await fetch(new URL('content.json', ASSETS), { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     DATA = await res.json();
   } catch (error) {
-    app.innerHTML = `<div class="boot-error"><h1>内容加载失败</h1><p>${esc(String(error.message || error))}</p><p class="dim">刷新一下试试。</p></div>`;
+    app.innerHTML = `<div class="boot-error"><p class="mono">SERVICE UNAVAILABLE</p><h1>内容加载失败</h1><p>${esc(String(error.message || error))}</p><p class="dim">刷新一下试试。若仍失败，属公示系统例行维护。</p></div>`;
     return;
   }
   await ensureStyles();
