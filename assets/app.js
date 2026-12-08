@@ -44,8 +44,7 @@ function docket(rows) {
 }
 
 /* ---------------- 评论：公示意见与质询 ---------------- */
-function mountQuery(container, ref) {
-  const g = DATA.site.giscus || {};
+function queryShell(container, ref) {
   const wrap = document.createElement('section');
   wrap.className = 'query';
   wrap.innerHTML = `
@@ -58,8 +57,15 @@ function mountQuery(container, ref) {
     <p class="query-foot">提交内容不等同于正式申请。涉及条目内容的异议，请注明公示编号${ref ? `（本条：${esc(ref)}）` : ''}。</p>
   `;
   container.append(wrap);
+  return wrap.querySelector('.query-body');
+}
 
-  const body = wrap.querySelector('.query-body');
+function mountQuery(container, ref) {
+  const cfg = DATA.site.comments || {};
+  if (cfg.mode === 'custom') return mountCustomComments(container, ref);
+  const g = DATA.site.giscus || {};
+  const body = queryShell(container, ref);
+
   if (!g.enabled || !g.repo || !g.repoId || !g.categoryId) {
     body.innerHTML = '<p class="query-offline">线上质询通道尚未开放。来信请寄信息公示局值班室（地址暂不公开）。</p>';
     return;
@@ -85,6 +91,246 @@ function mountQuery(container, ref) {
   };
   for (const [k, v] of Object.entries(attrs)) s.setAttribute(k, v);
   body.append(s);
+}
+
+/* ---------- 自建账号评论 ---------- */
+const CC_TOKEN_KEY = 'ul-comment-token';
+const ccToken = () => { try { return localStorage.getItem(CC_TOKEN_KEY) || ''; } catch { return ''; } };
+const ccSetToken = (t) => { try { t ? localStorage.setItem(CC_TOKEN_KEY, t) : localStorage.removeItem(CC_TOKEN_KEY); } catch {} };
+
+async function ccApi(path, options = {}) {
+  const base = String(DATA.site.comments?.apiBase || '').replace(/\/+$/, '');
+  const headers = { ...(options.headers || {}) };
+  if (options.body && !headers['content-type']) headers['content-type'] = 'application/json';
+  const token = ccToken();
+  if (token) headers.authorization = `Bearer ${token}`;
+  const res = await fetch(`${base}${path}`, { ...options, headers });
+  return res.json();
+}
+
+const ccTime = (iso) => {
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+function mountCustomComments(container, ref) {
+  const body = queryShell(container, ref);
+  body.classList.add('cc');
+  body.innerHTML = `
+    <div class="cc-bar">
+      <span class="cc-who"><span class="mono">身份</span> <b id="cc-who">未登记</b></span>
+      <span class="cc-actions" id="cc-actions"></span>
+    </div>
+    <div class="cc-list" id="cc-list"><p class="cc-empty">正在读取…</p></div>
+    <div class="cc-panel" id="cc-panel"></div>
+  `;
+
+  const q = (sel) => body.querySelector(sel);
+  let user = null;
+  const page = () => location.hash || '/';
+
+  function setWho() {
+    q('#cc-who').textContent = user ? `「${user.nickname}」` : '未登记';
+    q('#cc-actions').innerHTML = user
+      ? `<button type="button" class="cc-link" data-act="logout">退出</button>`
+      : '';
+  }
+
+  function authForm() {
+    q('#cc-panel').innerHTML = `
+      <div class="cc-tabs">
+        <button type="button" class="cc-tab on" data-mode="login">登录</button>
+        <button type="button" class="cc-tab" data-mode="register">登记</button>
+      </div>
+      <form class="cc-form" id="cc-auth-form">
+        <label class="cc-field"><span>名字（公示名单里的名字）</span><input type="text" id="cc-name" autocomplete="off"></label>
+        <label class="cc-field" id="cc-nick-field" hidden><span>昵称（对外显示用）</span><input type="text" id="cc-nick" maxlength="16" autocomplete="off"></label>
+        <label class="cc-field"><span>密码</span><input type="password" id="cc-pass" autocomplete="current-password"></label>
+        <div class="cc-form-foot">
+          <span class="cc-msg" id="cc-msg"></span>
+          <button type="submit" id="cc-submit">登录</button>
+        </div>
+        <p class="cc-notice">${esc(DATA.site.comments?.notice || '')}</p>
+      </form>
+    `;
+    let mode = 'login';
+    const msg = q('#cc-msg');
+    const submit = q('#cc-submit');
+    const nickField = q('#cc-nick-field');
+    body.querySelectorAll('.cc-tab').forEach((tab) => tab.addEventListener('click', () => {
+      mode = tab.dataset.mode;
+      body.querySelectorAll('.cc-tab').forEach((t) => t.classList.toggle('on', t === tab));
+      nickField.hidden = mode !== 'register';
+      submit.textContent = mode === 'register' ? '登记' : '登录';
+      msg.textContent = '';
+    }));
+    q('#cc-auth-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      msg.textContent = '处理中…';
+      submit.disabled = true;
+      try {
+        const payload = { name: q('#cc-name').value, password: q('#cc-pass').value };
+        if (mode === 'register') payload.nickname = q('#cc-nick').value;
+        const res = await ccApi(mode === 'register' ? '/api/auth/register' : '/api/auth/login', {
+          method: 'POST', body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          user = res.user;
+          ccSetToken(res.token);
+          setWho();
+          commentForm();
+          await loadComments();
+          return;
+        }
+        if (res.kind === 'member') {
+          msg.textContent = '';
+          playFengloyi(res.display || res.name || q('#cc-name').value);
+          return;
+        }
+        msg.textContent = res.message || '操作失败。';
+      } catch (error) {
+        msg.textContent = '质询通道连接不上。';
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+
+  function commentForm() {
+    q('#cc-panel').innerHTML = `
+      <form class="cc-form" id="cc-comment-form">
+        <textarea id="cc-text" maxlength="2000" placeholder="写下你的意见（提交后以昵称显示）"></textarea>
+        <div class="cc-form-foot">
+          <span class="cc-msg" id="cc-msg"></span>
+          <button type="submit" id="cc-submit">提交意见</button>
+        </div>
+      </form>
+    `;
+    const msg = q('#cc-msg');
+    q('#cc-comment-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const text = q('#cc-text').value.trim();
+      if (!text) return;
+      q('#cc-submit').disabled = true;
+      msg.textContent = '提交中…';
+      try {
+        const res = await ccApi('/api/comments', { method: 'POST', body: JSON.stringify({ page: page(), body: text }) });
+        if (res.ok) {
+          q('#cc-text').value = '';
+          msg.textContent = '';
+          await loadComments();
+        } else {
+          msg.textContent = res.message || '提交失败。';
+        }
+      } catch {
+        msg.textContent = '质询通道连接不上。';
+      } finally {
+        q('#cc-submit').disabled = false;
+      }
+    });
+  }
+
+  async function loadComments() {
+    const list = q('#cc-list');
+    try {
+      const res = await ccApi(`/api/comments?page=${encodeURIComponent(page())}`);
+      const comments = res.comments || [];
+      if (!comments.length) { list.innerHTML = '<p class="cc-empty">还没有意见。登记后可以留下第一条。</p>'; return; }
+      list.innerHTML = comments.map((c) => `
+        <article class="cc-item">
+          <div class="cc-item-head">
+            <b>${esc(c.nickname)}</b>
+            <span class="mono">${ccTime(c.created_at)}</span>
+          </div>
+          <p class="cc-item-body">${esc(c.body)}</p>
+          ${user && user.nickname === c.nickname ? `<button type="button" class="cc-link" data-del="${c.id}">删除</button>` : ''}
+        </article>`).join('');
+      list.querySelectorAll('[data-del]').forEach((btn) => btn.addEventListener('click', async () => {
+        if (!confirm('删除这条意见？')) return;
+        await ccApi(`/api/comments/${btn.dataset.del}`, { method: 'DELETE' });
+        await loadComments();
+      }));
+    } catch {
+      list.innerHTML = '<p class="cc-empty">质询通道连接不上。</p>';
+    }
+  }
+
+  body.addEventListener('click', async (event) => {
+    const btn = event.target.closest('[data-act]');
+    if (!btn) return;
+    if (btn.dataset.act === 'logout') {
+      await ccApi('/api/auth/logout', { method: 'POST' }).catch(() => {});
+      ccSetToken('');
+      user = null;
+      setWho();
+      authForm();
+    }
+  });
+
+  (async () => {
+    if (ccToken()) {
+      const me = await ccApi('/api/auth/me').catch(() => ({ ok: false }));
+      if (me.ok) user = me.user;
+      else ccSetToken('');
+    }
+    setWho();
+    user ? commentForm() : authForm();
+    await loadComments();
+  })();
+}
+
+/* ---------- 冯洛依：冒充联合体成员时的核验动画 ---------- */
+function playFengloyi(display) {
+  document.getElementById('fl-overlay')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'fl-overlay';
+  overlay.className = 'fl-overlay';
+  overlay.innerHTML = `
+    <div class="fl-scanlines" aria-hidden="true"></div>
+    <div class="fl-stage">
+      <div class="fl-eyewrap">
+        <div class="fl-eye">
+          <span class="fl-ring"></span><span class="fl-ring r2"></span><span class="fl-ring r3"></span>
+          <span class="fl-iris"></span><span class="fl-pupil"></span>
+          <span class="fl-beam"></span>
+        </div>
+      </div>
+      <p class="fl-brand mono">冯洛依 · FENG LUOYI</p>
+      <p class="fl-sub mono">联合体监察系统 · 灵能特征核验</p>
+      <p class="fl-log mono" id="fl-log"> </p>
+      <div class="fl-result" id="fl-result" hidden>
+        <p class="fl-quote">你不是 ${esc(display)}，以为没授权摄像头或者设备上根本没有我就看不出来吗？<br>灵能，很奇妙吧？</p>
+        <p class="fl-sign mono">核验记录已登记 · ${new Date().getFullYear()}.${String(new Date().getMonth() + 1).padStart(2, '0')}.${String(new Date().getDate()).padStart(2, '0')} · 编号 ${Math.random().toString(16).slice(2, 6).toUpperCase()}</p>
+        <button type="button" class="fl-close">离开核验界面</button>
+      </div>
+    </div>
+  `;
+  document.body.append(overlay);
+  document.body.style.overflow = 'hidden';
+
+  const log = overlay.querySelector('#fl-log');
+  const lines = ['检测到成员身份输入', '调取灵能特征……', '特征比对中……', '比对结果：不符'];
+  let index = 0;
+  log.textContent = lines[0];
+  const timer = setInterval(() => {
+    index += 1;
+    if (index < lines.length) log.textContent = lines[index];
+    else {
+      clearInterval(timer);
+      overlay.classList.add('done');
+      overlay.querySelector('#fl-result').hidden = false;
+      log.textContent = '';
+    }
+  }, 900);
+
+  const close = () => {
+    clearInterval(timer);
+    overlay.remove();
+    document.body.style.overflow = '';
+  };
+  overlay.querySelector('.fl-close').addEventListener('click', close);
+  overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 }
 
 /* ---------------- 骨架 ---------------- */
