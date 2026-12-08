@@ -1,16 +1,16 @@
 /* 由后台生成，不要在编辑器外改这个文件 */
 :root {
-  --bg: #090a0c;
-  --bg-2: color-mix(in srgb, #090a0c 92%, #ffffff 8%);
-  --panel: color-mix(in srgb, #090a0c 90%, #ffffff 10%);
-  --panel-2: color-mix(in srgb, #090a0c 86%, #ffffff 14%);
-  --accent: #b45f3c;
-  --accent-soft: #b45f3c;
-  --accent-dim: color-mix(in srgb, #b45f3c 55%, transparent);
+  --bg: #0c214b;
+  --bg-2: color-mix(in srgb, #0c214b 92%, #ffffff 8%);
+  --panel: color-mix(in srgb, #0c214b 90%, #ffffff 10%);
+  --panel-2: color-mix(in srgb, #0c214b 86%, #ffffff 14%);
+  --accent: #e7c623;
+  --accent-soft: #e7c623;
+  --accent-dim: color-mix(in srgb, #e7c623 55%, transparent);
   --max: 82rem;
   --doc-width: 52rem;
   --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
 }
-html { font-size: calc(16px * 1.00); background: #090a0c; }
-body { background-color: #090a0c; }
+html { font-size: calc(16px * 1.00); background: #0c214b; }
+body { background-color: #0c214b; }
 
