@@ -188,6 +188,11 @@ function mountCustomComments(container, ref) {
           playFengloyi(res.display || res.name || q('#cc-name').value);
           return;
         }
+        if (res.kind === 'self') {
+          msg.textContent = '';
+          playFengloyiSelf();
+          return;
+        }
         msg.textContent = res.message || '操作失败。';
       } catch (error) {
         msg.textContent = '质询通道连接不上。';
@@ -300,9 +305,9 @@ function playFengloyi(display) {
       <p class="fl-sub mono">联合体监察系统 · 灵能特征核验</p>
       <p class="fl-log mono" id="fl-log"> </p>
       <div class="fl-result" id="fl-result" hidden>
-        <p class="fl-quote">你不是 ${esc(display)}，以为没授权摄像头或者设备上根本没有我就看不出来吗？<br>灵能，很奇妙吧？</p>
-        <p class="fl-sign mono">核验记录已登记 · ${new Date().getFullYear()}.${String(new Date().getMonth() + 1).padStart(2, '0')}.${String(new Date().getDate()).padStart(2, '0')} · 编号 ${Math.random().toString(16).slice(2, 6).toUpperCase()}</p>
-        <button type="button" class="fl-close">离开核验界面</button>
+        <div class="fl-quote" id="fl-lines"></div>
+        <p class="fl-sign mono" id="fl-sign" hidden>核验记录已登记 · ${new Date().getFullYear()}.${String(new Date().getMonth() + 1).padStart(2, '0')}.${String(new Date().getDate()).padStart(2, '0')} · 编号 ${Math.random().toString(16).slice(2, 6).toUpperCase()}</p>
+        <button type="button" class="fl-close" id="fl-close" hidden>离开核验界面</button>
       </div>
     </div>
   `;
@@ -310,22 +315,91 @@ function playFengloyi(display) {
   document.body.style.overflow = 'hidden';
 
   const log = overlay.querySelector('#fl-log');
-  const lines = ['检测到成员身份输入', '调取灵能特征……', '特征比对中……', '比对结果：不符'];
+  const scanLines = ['检测到成员身份输入', '调取灵能特征……', '特征比对中……', '比对结果：不符'];
   let index = 0;
-  log.textContent = lines[0];
+  log.textContent = scanLines[0];
+
+  const sideRemarks = [
+    '下次想试，至少换个没人用的数字。',
+    '这套系统比你想象的要认真一点。',
+    '别紧张，我没打算为难你。',
+    '编号在公示网上是公开的，身份不是。',
+  ];
+  const remarks = [
+    `你不是 ${display}，以为没授权摄像头或者设备上根本没有我就看不出来吗？`,
+    '在册成员的身份由灵能特征核定，编号只是它对外的一种写法。',
+    '你刚才那一下，监察系统已经记下了——包括你用的这个名字。',
+    sideRemarks[Math.floor(Math.random() * sideRemarks.length)],
+    '这次不往上报。下次，就不一定了。',
+    '灵能，很奇妙吧？',
+  ];
+
+  const linesBox = overlay.querySelector('#fl-lines');
+  const sign = overlay.querySelector('#fl-sign');
+  const closeBtn = overlay.querySelector('#fl-close');
+  let lineTimer = null;
+
+  const reveal = () => {
+    overlay.classList.add('done');
+    overlay.querySelector('#fl-result').hidden = false;
+    log.textContent = '';
+    let i = 0;
+    const tick = () => {
+      if (i >= remarks.length) {
+        sign.hidden = false;
+        closeBtn.hidden = false;
+        return;
+      }
+      const p = document.createElement('p');
+      p.className = 'fl-line';
+      p.textContent = remarks[i];
+      linesBox.append(p);
+      i += 1;
+      lineTimer = setTimeout(tick, 850);
+    };
+    tick();
+  };
+
   const timer = setInterval(() => {
     index += 1;
-    if (index < lines.length) log.textContent = lines[index];
+    if (index < scanLines.length) log.textContent = scanLines[index];
     else {
       clearInterval(timer);
-      overlay.classList.add('done');
-      overlay.querySelector('#fl-result').hidden = false;
-      log.textContent = '';
+      reveal();
     }
   }, 900);
 
   const close = () => {
     clearInterval(timer);
+    if (lineTimer) clearTimeout(lineTimer);
+    overlay.remove();
+    document.body.style.overflow = '';
+  };
+  closeBtn.addEventListener('click', close);
+  overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+}
+
+/* ---------- 冯洛依本人：跳过电子眼，直接一句 ---------- */
+function playFengloyiSelf() {
+  document.getElementById('fl-overlay')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'fl-overlay';
+  overlay.className = 'fl-overlay fl-self';
+  overlay.innerHTML = `
+    <div class="fl-scanlines" aria-hidden="true"></div>
+    <div class="fl-stage">
+      <p class="fl-brand mono">冯洛依 · FENG LUOYI</p>
+      <p class="fl-sub mono">本网站管理 AI · 身份冲突提示</p>
+      <div class="fl-result">
+        <p class="fl-quote">你拿我的名字注册是不是多少有点不尊重我了？</p>
+        <p class="fl-sign mono">本次请求已记录 · ${new Date().getFullYear()}.${String(new Date().getMonth() + 1).padStart(2, '0')}.${String(new Date().getDate()).padStart(2, '0')} · 未执行电子眼核验</p>
+        <button type="button" class="fl-close">知道了</button>
+      </div>
+    </div>
+  `;
+  document.body.append(overlay);
+  document.body.style.overflow = 'hidden';
+  const close = () => {
     overlay.remove();
     document.body.style.overflow = '';
   };

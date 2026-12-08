@@ -888,7 +888,19 @@ button { font: inherit; color: inherit; }
   color: #e8ebee;
   letter-spacing: .02em;
   text-wrap: pretty;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  text-align: left;
 }
+.fl-line {
+  margin: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  animation: fl-line-in .6s ease forwards;
+}
+.fl-line:first-child { color: #ffffff; }
+@keyframes fl-line-in { to { opacity: 1; transform: none; } }
 .fl-sign { margin: 0 0 1.6rem; font-size: 9.5px; letter-spacing: .12em; color: var(--text-3); }
 .fl-close {
   padding: .45rem 1.2rem;
@@ -901,6 +913,16 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .fl-close:hover { border-color: var(--accent); color: var(--accent); }
+
+/* 冯洛依本人：不扫描，直接一句 */
+.fl-self .fl-stage { padding-top: 1.5rem; }
+.fl-self .fl-quote {
+  margin: 2.2rem auto 1.2rem;
+  max-width: 30rem;
+  font-size: 1.35rem;
+  line-height: 1.95;
+}
+.fl-self .fl-sign { margin-top: 1.4rem; }
 
 /* ---------------- 404 / 错误 ---------------- */
 .missing { max-width: 40rem; margin: 5rem 0; }
