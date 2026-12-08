@@ -57,15 +57,22 @@
       const when = data.updatedAt ? new Date(data.updatedAt) : null;
       const fmt = when ? `${when.getFullYear()}.${String(when.getMonth() + 1).padStart(2, '0')}.${String(when.getDate()).padStart(2, '0')} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}` : '';
       status.className = 'status ok';
-      status.textContent = `通道已找到${fmt ? `（更新于 ${fmt}）` : ''}，正在跳转…`;
+      status.textContent = `通道已找到${fmt ? `（更新于 ${fmt}）` : ''}，正在检查是否在线…`;
+      // 先确认通道真的活着，再跳转（避免跳进一个 502 页面）
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const health = await fetch(`${data.url}/api/health`, { signal: controller.signal, cache: 'no-store' }).finally(() => clearTimeout(timer));
+      if (!health.ok) throw new Error('target offline ' + health.status);
+      status.textContent = '通道在线，正在跳转…';
       urlEl.hidden = false;
       urlEl.textContent = data.url;
-      setTimeout(() => { location.replace(data.url); }, 700);
+      setTimeout(() => { location.replace(data.url); }, 600);
     } catch (error) {
       title.textContent = '临时通道不在线';
       status.className = 'status bad';
-      status.textContent = '没有读到可用的通道地址。等服务恢复后再点重试。';
+      status.textContent = '通道地址存在，但服务当前没有响应（电脑或通道可能刚重启）。10 秒后自动重试。';
       retry.hidden = false;
+      setTimeout(connect, 10000);
     }
   }
 
