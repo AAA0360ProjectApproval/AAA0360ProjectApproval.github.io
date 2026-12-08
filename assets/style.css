@@ -758,6 +758,7 @@ button { font: inherit; color: inherit; }
 
 .cc-form { display: flex; flex-direction: column; gap: .7rem; }
 .cc-field { display: flex; flex-direction: column; gap: .25rem; }
+.cc-field[hidden] { display: none; }
 .cc-field > span { font-family: var(--mono); font-size: 9.5px; letter-spacing: .12em; color: var(--text-3); }
 .cc-field input,
 .cc-form textarea {
