@@ -91,8 +91,12 @@ function renderShell() {
       <div class="head-strip">
         <span class="mono">${esc(site.siteNo)}</span>
         <span class="mono">${esc(site.edition)}</span>
-        <span class="mono">生效 ${esc(site.effective)}</span>
-        <span class="strip-right mono">对外公开 · 非密</span>
+        <span class="mono strip-eff">生效 ${esc(site.effective)}</span>
+        <span class="strip-right mono">
+          <span class="strip-sync"><span class="sync-label">当前时间</span> <b id="live-clock" class="live-clock">—</b></span>
+          <span class="strip-sep">/</span>
+          <span class="strip-class">对外公开 · 非密</span>
+        </span>
       </div>
       <div class="head-main">
         <a class="brand" href="#/">
@@ -113,9 +117,25 @@ function renderShell() {
     <main id="view" class="view"></main>
     <footer class="site-foot">
       <p>${esc(site.footer)}</p>
-      <p class="mono foot-meta">${esc(site.siteNo)} / ${esc(site.edition)} / 本页为公开镜像</p>
+      <p class="mono foot-meta">${esc(site.siteNo)} / ${esc(site.edition)} / 时钟同步自终端本地时间 / 本页为公开镜像</p>
     </footer>
   `;
+  startClock();
+}
+
+/* 顶部时钟：与终端本地时间实时同步 */
+let clockTimer = null;
+function startClock() {
+  const el = document.getElementById('live-clock');
+  if (!el) return;
+  if (clockTimer) clearInterval(clockTimer);
+  const pad = (n) => String(n).padStart(2, '0');
+  const tick = () => {
+    const d = new Date();
+    el.textContent = `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  };
+  tick();
+  clockTimer = setInterval(tick, 1000);
 }
 
 function markNav(key) {

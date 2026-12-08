@@ -69,7 +69,22 @@ button { font: inherit; color: inherit; }
   color: var(--text-3);
   text-transform: uppercase;
 }
-.strip-right { margin-left: auto; color: var(--text-2); }
+.strip-right {
+  margin-left: auto;
+  display: flex;
+  align-items: baseline;
+  gap: .7rem;
+  color: var(--text-2);
+}
+.strip-sync { display: inline-flex; align-items: baseline; gap: .45rem; }
+.sync-label { color: var(--text-3); }
+.live-clock {
+  font-weight: 400;
+  color: var(--text-2);
+  letter-spacing: .08em;
+  font-variant-numeric: tabular-nums;
+}
+.strip-sep { color: var(--line-3); }
 
 .head-main {
   max-width: var(--max);
@@ -597,6 +612,8 @@ button { font: inherit; color: inherit; }
   .view { padding: 0 1.1rem 4rem; }
   .head-strip { padding: .4rem 1.1rem; gap: .9rem; font-size: 9px; letter-spacing: .08em; }
   .head-strip span:nth-child(3) { display: none; }
+  .strip-eff, .sync-label, .strip-sep, .strip-class { display: none; }
+  .strip-right { gap: .4rem; }
   .head-main { padding: .7rem 1.1rem; gap: .8rem; flex-wrap: wrap; }
   .brand-title { font-size: 1rem; letter-spacing: .1em; }
   .brand-sub { font-size: 8.5px; letter-spacing: .06em; }
