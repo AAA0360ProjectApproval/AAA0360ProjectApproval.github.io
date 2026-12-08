@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    联合体信息公示网 · 站点样式
    外壳：官方档案 / 低饱和 / 深空黑 / 细线分栏 / 编号与日期
    内里：正文用宋体公报感，小字用等宽字体，偶有一行露馅
@@ -425,7 +425,7 @@ button { font: inherit; color: inherit; }
 .docket dd { margin: 0; margin-left: auto; font-size: .82rem; color: var(--text); text-align: right; }
 
 /* ---------------- 文档 ---------------- */
-.doc { max-width: 52rem; }
+.doc { max-width: var(--doc-width, 52rem); }
 .doc-head { margin: 1.6rem 0 2rem; padding-bottom: 1.2rem; border-bottom: 1px solid var(--line); }
 .doc-kicker { margin: 0 0 .8rem; font-size: 10px; letter-spacing: .16em; color: var(--text-3); text-transform: uppercase; }
 .doc-head h1 {

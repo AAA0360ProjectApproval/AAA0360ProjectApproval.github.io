@@ -7,16 +7,20 @@ let routeCleanup = null;
 
 /* ---------------- 样式兜底（Tiana 平台外壳不会替我们加载 CSS） ---------------- */
 function ensureStyles() {
-  if (document.querySelector('link[data-site-style]')) return Promise.resolve();
-  return new Promise((resolve) => {
+  const links = [
+    ['style.css', 'data-site-style'],
+    ['theme.css', 'data-theme-style'],
+  ].filter(([, attr]) => !document.querySelector(`link[${attr}]`));
+  if (!links.length) return Promise.resolve();
+  return Promise.all(links.map(([file, attr]) => new Promise((resolve) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = new URL('style.css', ASSETS).href;
-    link.dataset.siteStyle = '1';
+    link.href = new URL(file, ASSETS).href;
+    link.setAttribute(attr, '1');
     link.onload = resolve;
     link.onerror = resolve;
     document.head.append(link);
-  });
+  })));
 }
 
 /* ---------------- 工具 ---------------- */
