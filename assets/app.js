@@ -109,7 +109,7 @@ function renderShell() {
     </header>
     <main id="view" class="view"></main>
     <footer class="footer">
-      <p>${esc(site.footer || '')}</p>
+      ${site.footer ? `<p>${esc(site.footer)}</p>` : ''}
       <p class="dim">© ${new Date().getFullYear()} ${esc(site.author?.name || site.title)}</p>
     </footer>
   `;
@@ -151,7 +151,7 @@ function loreCard(cat) {
     <a class="card lore-card" href="#/lore#${esc(cat.slug)}">
       <div class="card-kicker">设定 · ${cat.entries.length} 条</div>
       <h3>${esc(cat.title)}</h3>
-      <p class="card-summary">${esc(cat.intro)}</p>
+      <p class="card-summary">${esc(cat.intro || '还没有条目')}</p>
       <div class="lore-chips">${preview}</div>
     </a>`;
 }
@@ -175,11 +175,14 @@ function viewHome() {
   }
   recent.sort(byUpdated);
 
+  const hasStories = DATA.stories.length > 0;
+  const hasLore = DATA.lore.some((c) => c.entries.length > 0);
+
   document.getElementById('view').innerHTML = `
     <section class="hero">
       <p class="hero-eyebrow">${esc(site.tagline)}</p>
       <h1>${esc(site.title)}</h1>
-      <p class="hero-intro">${esc(site.intro)}</p>
+      ${site.intro ? `<p class="hero-intro">${esc(site.intro)}</p>` : ''}
       <div class="hero-actions">
         <a class="btn btn-primary" href="#/stories">开始读故事</a>
         <a class="btn" href="#/lore">翻设定集</a>
@@ -188,14 +191,19 @@ function viewHome() {
 
     <section class="block">
       <div class="block-head"><h2>故事</h2><a class="more" href="#/stories">全部故事 →</a></div>
-      <div class="grid">${DATA.stories.map(storyCard).join('')}</div>
+      ${hasStories
+        ? `<div class="grid">${DATA.stories.map(storyCard).join('')}</div>`
+        : '<div class="empty">还没有故事。第一篇会出现在这里。</div>'}
     </section>
 
     <section class="block">
       <div class="block-head"><h2>设定集</h2><a class="more" href="#/lore">全部设定 →</a></div>
-      <div class="grid grid-2">${DATA.lore.map(loreCard).join('')}</div>
+      ${hasLore
+        ? `<div class="grid grid-2">${DATA.lore.filter((c) => c.entries.length > 0).map(loreCard).join('')}</div>`
+        : '<div class="empty">设定集还是空的。世界观、人物、地点、物品都收在这里。</div>'}
     </section>
 
+    ${recent.length ? `
     <section class="block">
       <div class="block-head"><h2>最近更新</h2></div>
       <ul class="timeline">
@@ -207,20 +215,21 @@ function viewHome() {
             <span class="dim">— ${esc(r.parent)}</span>
           </li>`).join('')}
       </ul>
-    </section>
+    </section>` : ''}
   `;
 }
 
 function viewStories() {
   markNav('stories');
   setTitle(['故事']);
+  const list = DATA.stories;
   document.getElementById('view').innerHTML = `
     <section class="page-head">
       <p class="hero-eyebrow">Stories</p>
       <h1>故事</h1>
-      <p class="page-lead">一共 ${DATA.stories.length} 篇。点进去可以按章节读，每章下面都能留言。</p>
+      <p class="page-lead">${list.length ? `一共 ${list.length} 篇。点进去可以按章节读，每章下面都能留言。` : '还没有故事。写好了告诉我，我放上来。'}</p>
     </section>
-    <div class="grid">${DATA.stories.map(storyCard).join('')}</div>
+    ${list.length ? `<div class="grid">${list.map(storyCard).join('')}</div>` : '<div class="empty">这里会列出所有故事，点进去按章节读。</div>'}
   `;
 }
 
@@ -314,13 +323,15 @@ function viewLore() {
   markNav('lore');
   setTitle(['设定集']);
   const total = DATA.lore.reduce((n, c) => n + c.entries.length, 0);
+  const visible = DATA.lore.filter((c) => c.entries.length > 0);
   document.getElementById('view').innerHTML = `
     <section class="page-head">
       <p class="hero-eyebrow">Lore</p>
       <h1>设定集</h1>
-      <p class="page-lead">${DATA.lore.length} 个分类、${total} 条设定。故事里没能写下的部分，都收在这里。</p>
+      <p class="page-lead">${total ? `${DATA.lore.length} 个分类、${total} 条设定。故事里没能写下的部分，都收在这里。` : '世界观、人物、地点、物品，四类都在这里。现在还是空的。'}</p>
     </section>
-    ${DATA.lore.map((cat) => `
+    ${total
+      ? visible.map((cat) => `
       <section class="block lore-section" id="${esc(cat.slug)}">
         <div class="block-head"><h2>${esc(cat.title)}</h2><span class="dim">${cat.entries.length} 条</span></div>
         ${cat.intro ? `<p class="section-intro">${esc(cat.intro)}</p>` : ''}
@@ -332,7 +343,8 @@ function viewLore() {
               <div class="card-meta"><span>${fmtDate(e.updated)}</span><span>${fmtWords(e.words)} 字</span></div>
             </a>`).join('')}
         </div>
-      </section>`).join('')}
+      </section>`).join('')
+      : `<div class="empty">设定集还空着。想加设定的时候告诉我分类和内容就行。</div>`}
   `;
 }
 
@@ -379,14 +391,15 @@ function viewAbout() {
       <p class="page-lead">关于这个网站，也关于写这些字的人。</p>
     </section>
     <article class="reader">
-      <div class="prose">${DATA.about.html}</div>
+      ${DATA.about.html.trim() ? `<div class="prose">${DATA.about.html}</div>` : '<div class="empty">作者简介还没写。你把想说的话发我，我放上来。</div>'}
+      ${site.author?.name ? `
       <aside class="author-card">
-        <div class="author-avatar">${esc((site.author?.name || site.title).slice(0, 1))}</div>
+        <div class="author-avatar">${esc(site.author.name.slice(0, 1))}</div>
         <div>
-          <strong>${esc(site.author?.name || '')}</strong>
-          <p>${esc(site.author?.bio || '')}</p>
+          <strong>${esc(site.author.name)}</strong>
+          <p>${esc(site.author.bio || '')}</p>
         </div>
-      </aside>
+      </aside>` : ''}
     </article>
     </div>
   `;

@@ -576,6 +576,19 @@ button { font: inherit; color: inherit; }
 .related li a:hover { border-bottom-color: var(--accent); }
 .related li .dim { font-size: .84rem; }
 
+/* ---------------- 空状态 ---------------- */
+.empty {
+  padding: 2rem 1.7rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+  background: var(--paper-2);
+  color: var(--ink-faint);
+  font-family: var(--serif);
+  font-size: .98rem;
+  letter-spacing: .02em;
+  text-align: center;
+}
+
 /* ---------------- 评论区 ---------------- */
 .comments { margin-top: 4rem; padding-top: 2rem; border-top: 1px solid var(--line); }
 .comments-head { display: flex; align-items: baseline; gap: .8rem; margin-bottom: 1.2rem; }
