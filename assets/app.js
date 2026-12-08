@@ -113,7 +113,7 @@ function renderShell() {
         <nav class="nav">
           <a data-nav="home" href="#/"><span>首页</span><em>INDEX</em></a>
           <a data-nav="archives" href="#/archives"><span>公开档案</span><em>ARCHIVE</em></a>
-          <a data-nav="lore" href="#/lore"><span>设定档案</span><em>DOSSIER</em></a>
+          <a data-nav="lore" href="#/lore"><span>${esc(loreLabel())}</span><em>DOSSIER</em></a>
           <a data-nav="about" href="#/about"><span>公示说明</span><em>NOTICE</em></a>
         </nav>
       </div>
@@ -152,6 +152,11 @@ function setTitle(parts) {
   const site = DATA.site;
   const head = parts.filter(Boolean).join(' · ');
   document.title = head ? `${head} — ${site.title}` : `${site.title} · ${site.subtitle}`;
+}
+
+/* 百科档案的名称，跟着「分类管理」里的栏目名走 */
+function loreLabel() {
+  return DATA?.categories?.find((c) => c.slug === 'lore')?.title || '百科档案';
 }
 
 /* ---------------- 片段 ---------------- */
@@ -216,7 +221,7 @@ function viewHome() {
   const site = DATA.site;
   const recent = [
     ...DATA.archives.map((a) => ({ ...a, kind: '公开档案', href: `#/archives/${a.slug}` })),
-    ...DATA.lore.flatMap((c) => c.entries.map((e) => ({ ...e, kind: '设定档案', href: `#/lore/${c.slug}/${e.slug}` }))),
+    ...DATA.lore.flatMap((c) => c.entries.map((e) => ({ ...e, kind: loreLabel(), href: `#/lore/${c.slug}/${e.slug}` }))),
   ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   const catBlocks = DATA.categories.map((cat, i) => {
@@ -263,7 +268,7 @@ function viewHome() {
       <p class="billboard-notice">${esc(site.notice)}</p>
       <dl class="stats mono">
         <div><dt>公开档案</dt><dd>${DATA.archives.length}</dd></div>
-        <div><dt>设定条目</dt><dd>${DATA.lore.reduce((n, c) => n + c.entries.length, 0)}</dd></div>
+        <div><dt>百科条目</dt><dd>${DATA.lore.reduce((n, c) => n + c.entries.length, 0)}</dd></div>
         <div><dt>公示类别</dt><dd>${DATA.categories.length}</dd></div>
         <div><dt>修订版次</dt><dd>${esc(site.edition.replace(/[^0-9A-Z-]/g, ''))}</dd></div>
       </dl>
@@ -445,11 +450,11 @@ function viewRecord(archiveSlug, recordSlug) {
 /* ---------------- 设定档案 ---------------- */
 function viewLore() {
   markNav('lore');
-  setTitle(['设定档案']);
+  setTitle([loreLabel()]);
   const total = DATA.lore.reduce((n, c) => n + c.entries.length, 0);
   document.getElementById('view').innerHTML = `
     <div class="page-headline">
-      ${sectionHead('DOSSIER', '设定档案', `<span class="mono">${total} 条</span>`)}
+      ${sectionHead('DOSSIER', loreLabel(), `<span class="mono">${total} 条</span>`)}
       <p class="lead">物质特性、航行理论与资源分类的条目化说明。描述以唯象模型为准，微观解释另行公示。</p>
     </div>
     ${DATA.lore.map((cat) => `
@@ -473,7 +478,7 @@ function viewLoreEntry(catSlug, entrySlug) {
   const others = cat.entries.filter((x) => x.slug !== e.slug);
   const view = document.getElementById('view');
   view.innerHTML = `
-    <nav class="crumbs"><a href="#/lore">设定档案</a><span>/</span><a href="#/lore#${esc(cat.slug)}">${esc(cat.title)}</a><span>/</span><span>${esc(e.title)}</span></nav>
+    <nav class="crumbs"><a href="#/lore">${esc(loreLabel())}</a><span>/</span><a href="#/lore#${esc(cat.slug)}">${esc(cat.title)}</a><span>/</span><span>${esc(e.title)}</span></nav>
 
     <header class="dossier-head">
       <div class="dossier-tagrow">
