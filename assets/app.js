@@ -433,7 +433,7 @@ function viewRecord(archiveSlug, recordSlug) {
         ${prev ? `<a class="doc-nav-item" href="#/archives/${esc(a.slug)}/${esc(prev.slug)}"><em>上一节</em><span>${esc(prev.title)}</span></a>` : '<span class="doc-nav-item empty"></span>'}
         ${next ? `<a class="doc-nav-item next" href="#/archives/${esc(a.slug)}/${esc(next.slug)}"><em>下一节</em><span>${esc(next.title)}</span></a>` : `<a class="doc-nav-item next" href="#/archives/${esc(a.slug)}"><em>本节为末节</em><span>回到目录</span></a>`}
       </nav>
-      <p class="footnote">本记录为条目 ${esc(a.no)} 的组成部分，单独引用时须注明节次。</p>
+      <p class="footnote">本记录为条目 ${esc(a.no)} 的组成部分，单独引用时须注明节次；文内标注附件的链接需权限访问。</p>
       ${signLine()}
     </article>
 
@@ -538,6 +538,74 @@ function viewMissing(title, hint) {
     </div>`;
 }
 
+/* ---------------- 访问受限（附件/内部文件） ---------------- */
+function viewRestricted(params) {
+  markNav('');
+  setTitle(['访问受限']);
+  const ref = params.get('ref') || '—';
+  const file = params.get('t') || '未命名附件';
+  const pad = (n) => String(n).padStart(2, '0');
+  const d = new Date();
+  const nowText = `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const rq = `RQ-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${Math.random().toString(16).slice(2, 6).toUpperCase()}`;
+  const level = ref.startsWith('SD')
+    ? '内部档案 · 研究级（需成员担保）'
+    : ref.startsWith('KX')
+      ? '科考原始数据 · 二级（需项目成员）'
+      : '内部复核权限 · 二级';
+  const site = DATA.site;
+
+  document.getElementById('view').innerHTML = `
+    <div class="narrow">
+      <nav class="crumbs"><a href="#/">首页</a><span>/</span><a href="#/archives">公开档案</a><span>/</span><span class="mono">${esc(ref)}</span></nav>
+
+      <section class="restrict">
+        <div class="restrict-top mono">
+          <span>${esc(site.siteNo)}</span>
+          <span>访问控制节点 / PUB-NODE-03</span>
+          <span class="restrict-403">403</span>
+        </div>
+        <div class="restrict-body">
+          <div class="stamp" aria-hidden="true">权限不足</div>
+          <p class="restrict-kicker mono">403 · ACCESS RESTRICTED</p>
+          <h1>访问受限</h1>
+          <p class="restrict-lead">无权限，请与联合体成员沟通以获取临时密钥。</p>
+
+          <dl class="restrict-meta">
+            <div><dt class="mono">请求编号</dt><dd class="mono">${rq}</dd></div>
+            <div><dt class="mono">请求时间</dt><dd class="mono">${nowText}</dd></div>
+            <div><dt class="mono">请求文件</dt><dd>${esc(file)}</dd></div>
+            <div><dt class="mono">文件编号</dt><dd class="mono">${esc(ref)}</dd></div>
+            <div><dt class="mono">所需权限</dt><dd>${esc(level)}</dd></div>
+            <div><dt class="mono">校验结果</dt><dd><span class="tag tag-alert">无有效临时密钥</span></dd></div>
+          </dl>
+
+          <h2>说明</h2>
+          <p>该文件未列入公开清单，或仅对具备相应权限的成员开放。公示网仅公开目录、编号与修订记录，正文与原始数据不在公开范围内。</p>
+
+          <h2>获取临时密钥</h2>
+          <ol class="restrict-steps">
+            <li>与你的联合体成员联系人沟通，提交上述请求编号。</li>
+            <li>由该成员在内部系统发起临时授权，注明用途与时限。</li>
+            <li>签发后凭临时密钥回访本页。密钥有效期两小时，逾期作废，不作补发。</li>
+          </ol>
+
+          <h2>其他</h2>
+          <p>该条目的公开部分、目录与修订记录不受权限限制，可先行查阅。</p>
+
+          <p class="restrict-foot mono">本次访问已登记 · ${rq} · 密钥不在此页发放。此页不发放任何东西。</p>
+        </div>
+      </section>
+
+      <div class="restrict-actions">
+        <a class="btn" href="#/archives">返回公开档案</a>
+        <a class="btn" href="#/">回首页</a>
+      </div>
+      <p class="footnote">若认为本次拦截有误，请携带请求编号与成员编号联系值班室。值班室联系方式不在本页。</p>
+    </div>
+  `;
+}
+
 /* ---------------- 路由 ---------------- */
 function parseRoute() {
   const raw = (location.hash || '#/').replace(/^#/, '');
@@ -562,6 +630,7 @@ function render() {
     if (!p1) viewLore();
     else viewLoreEntry(p1, p2);
   } else if (p0 === 'about') viewAbout();
+  else if (p0 === 'restricted') viewRestricted(params);
   else viewMissing('页面不存在', '链接可能已失效，或该页面从未公开。');
 
   if (anchor) {

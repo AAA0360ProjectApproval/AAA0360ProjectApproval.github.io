@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    联合体信息公示网 · 站点样式
    外壳：官方档案 / 低饱和 / 深空黑 / 细线分栏 / 编号与日期
    内里：正文用宋体公报感，小字用等宽字体，偶有一行露馅
@@ -566,6 +566,123 @@ button { font: inherit; color: inherit; }
 .query-body { border: 1px solid var(--line); background: var(--panel); padding: 1.1rem 1.2rem; }
 .query-offline { margin: 0; font-family: var(--serif); font-size: .86rem; color: var(--text-3); }
 .query-foot { margin: .8rem 0 0; font-family: var(--mono); font-size: 10px; line-height: 1.8; color: var(--text-3); }
+
+/* ---------------- 访问受限页（403） ---------------- */
+.btn {
+  display: inline-block;
+  padding: .48rem 1rem;
+  border: 1px solid var(--line-3);
+  background: var(--panel);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: .14em;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.restrict {
+  margin: 1.4rem 0 0;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--line-3);
+  background: var(--panel);
+}
+.restrict-top {
+  display: flex;
+  gap: 1.4rem;
+  align-items: center;
+  padding: .5rem 1.6rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 9.5px;
+  letter-spacing: .16em;
+  color: var(--text-3);
+  text-transform: uppercase;
+}
+.restrict-403 { margin-left: auto; color: var(--accent); font-size: 11px; letter-spacing: .2em; }
+.restrict-body { position: relative; padding: 2rem 2rem 1.6rem; }
+
+.stamp {
+  position: absolute;
+  top: 1.6rem;
+  right: 1.8rem;
+  padding: .45rem .75rem;
+  border: 2px solid var(--accent);
+  color: var(--accent);
+  font-family: var(--serif);
+  font-size: 1rem;
+  letter-spacing: .32em;
+  text-indent: .32em;
+  transform: rotate(-6deg);
+  opacity: .78;
+  pointer-events: none;
+}
+
+.restrict-kicker { margin: 0 0 .7rem; font-size: 10px; letter-spacing: .24em; color: var(--accent); text-transform: uppercase; }
+.restrict h1 {
+  margin: 0 0 .9rem;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: clamp(1.7rem, 3.4vw, 2.2rem);
+  letter-spacing: .16em;
+  color: #eef1f4;
+}
+.restrict-lead {
+  margin: 0 0 1.8rem;
+  max-width: 30rem;
+  font-family: var(--serif);
+  font-size: 1.02rem;
+  line-height: 1.95;
+  color: #d5dae0;
+}
+
+.restrict-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0 0 1.9rem;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+.restrict-meta > div {
+  display: flex;
+  justify-content: space-between;
+  gap: .8rem;
+  align-items: baseline;
+  padding: .5rem .9rem;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.restrict-meta dt { font-size: 9.5px; letter-spacing: .14em; color: var(--text-3); white-space: nowrap; }
+.restrict-meta dd { margin: 0; font-size: .8rem; color: var(--text); text-align: right; }
+
+.restrict h2 {
+  margin: 1.7rem 0 .55rem;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: .82rem;
+  letter-spacing: .2em;
+  color: var(--text-2);
+}
+.restrict p {
+  margin: 0 0 .9rem;
+  font-family: var(--serif);
+  font-size: .92rem;
+  line-height: 1.95;
+  color: var(--text-2);
+  max-width: 44rem;
+}
+.restrict-steps { margin: 0 0 .9rem; padding-left: 1.3rem; }
+.restrict-steps li { font-family: var(--serif); font-size: .92rem; line-height: 1.95; color: var(--text-2); margin: .15rem 0; }
+.restrict-foot {
+  margin: 1.6rem 0 0 !important;
+  padding-top: .9rem;
+  border-top: 1px solid var(--line);
+  font-size: 9.5px !important;
+  letter-spacing: .08em;
+  color: var(--text-3) !important;
+  max-width: none !important;
+}
+.restrict-actions { display: flex; gap: .7rem; margin: 1.2rem 0 .2rem; }
 
 /* ---------------- 页脚 ---------------- */
 .site-foot {
