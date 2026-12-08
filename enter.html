@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>服务入口 · 联合体信息公示网</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #080a0d; color: #d5d9de; font-family: "Noto Serif SC", "Songti SC", "SimSun", serif; }
+  body { display: flex; align-items: center; justify-content: center; padding: 2rem; }
+  .box { width: min(36rem, 92vw); }
+  .mono { font-family: "Cascadia Mono", Consolas, monospace; letter-spacing: .18em; font-size: 10px; color: #7d848d; text-transform: uppercase; }
+  .brand { color: #b45f3c; margin: 0 0 .5rem; }
+  h1 { font-family: "Bahnschrift", "Segoe UI", "Microsoft YaHei UI", sans-serif; font-weight: 600; font-size: 1.7rem; letter-spacing: .14em; margin: .4rem 0 1.2rem; }
+  p { line-height: 1.95; font-size: .94rem; color: #b7bdc5; }
+  .status { margin: 1.6rem 0 1.2rem; padding: .7rem .9rem; border: 1px solid #23272e; background: #0e1116; font-size: .86rem; color: #b7bdc5; }
+  .status.ok { border-color: rgba(180, 95, 60, .5); }
+  .status.bad { border-color: rgba(141, 58, 48, .6); color: #c9a09a; }
+  button { margin-top: .6rem; padding: .42rem 1.1rem; background: none; border: 1px solid #3a4049; color: #b7bdc5; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; letter-spacing: .16em; cursor: pointer; }
+  button:hover { border-color: #b45f3c; color: #b45f3c; }
+  .url { word-break: break-all; font-family: "Cascadia Mono", Consolas, monospace; font-size: .78rem; color: #d5d9de; margin: .4rem 0 0; }
+  .hint { margin-top: 1.8rem; padding-top: 1rem; border-top: 1px solid #1f2329; font-size: .78rem; color: #6f7680; line-height: 1.9; }
+</style>
+</head>
+<body>
+<div class="box">
+  <p class="mono brand">冯洛依 · FENG LUOYI</p>
+  <p class="mono">联合体信息公示服务 · 固定入口</p>
+  <h1 id="title">正在接通…</h1>
+  <p>本页是固定入口。实际服务由临时通道提供，本页会自动跳到当前可用的地址。</p>
+  <div class="status" id="status">读取通道信息…</div>
+  <p class="url" id="url" hidden></p>
+  <button id="retry" hidden>重试</button>
+  <p class="hint">
+    如果一直停在这里，说明临时通道当前不在线（电脑关机或通道重启）。<br>
+    等一会儿再刷新，或联系站长。固定入口本身不会失效。
+  </p>
+</div>
+<script>
+  const title = document.getElementById('title');
+  const status = document.getElementById('status');
+  const urlEl = document.getElementById('url');
+  const retry = document.getElementById('retry');
+
+  async function connect() {
+    retry.hidden = true;
+    title.textContent = '正在接通…';
+    status.className = 'status';
+    status.textContent = '读取通道信息…';
+    urlEl.hidden = true;
+    try {
+      const res = await fetch(`./current-tunnel.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('config ' + res.status);
+      const data = await res.json();
+      if (!data.url) throw new Error('empty');
+      const when = data.updatedAt ? new Date(data.updatedAt) : null;
+      const fmt = when ? `${when.getFullYear()}.${String(when.getMonth() + 1).padStart(2, '0')}.${String(when.getDate()).padStart(2, '0')} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}` : '';
+      status.className = 'status ok';
+      status.textContent = `通道已找到${fmt ? `（更新于 ${fmt}）` : ''}，正在跳转…`;
+      urlEl.hidden = false;
+      urlEl.textContent = data.url;
+      setTimeout(() => { location.replace(data.url); }, 700);
+    } catch (error) {
+      title.textContent = '临时通道不在线';
+      status.className = 'status bad';
+      status.textContent = '没有读到可用的通道地址。等服务恢复后再点重试。';
+      retry.hidden = false;
+    }
+  }
+
+  retry.addEventListener('click', connect);
+  connect();
+</script>
+</body>
+</html>

@@ -188,6 +188,16 @@ function mountCustomComments(container, ref) {
           playFengloyi(res.display || res.name || q('#cc-name').value);
           return;
         }
+        if (res.kind === 'commander') {
+          msg.textContent = '';
+          playFengloyi('指挥官', 'commander', res.severity || 'normal', res.attempt || 0);
+          return;
+        }
+        if (res.kind === 'blocked') {
+          msg.textContent = '';
+          playBlocked(res.secondsLeft || 180);
+          return;
+        }
         if (res.kind === 'self') {
           msg.textContent = '';
           playFengloyiSelf();
@@ -286,11 +296,13 @@ function mountCustomComments(container, ref) {
 }
 
 /* ---------- 冯洛依：冒充联合体成员时的核验动画 ---------- */
-function playFengloyi(display) {
+function playFengloyi(display, variant = 'member', severity = 'normal', attempt = 0) {
+  const isCommander = variant === 'commander';
+  const isHeavy = isCommander && severity === 'heavy';
   document.getElementById('fl-overlay')?.remove();
   const overlay = document.createElement('div');
   overlay.id = 'fl-overlay';
-  overlay.className = 'fl-overlay';
+  overlay.className = `fl-overlay${isCommander ? ' fl-commander' : ''}${isHeavy ? ' fl-heavy' : ''}`;
   overlay.innerHTML = `
     <div class="fl-scanlines" aria-hidden="true"></div>
     <div class="fl-stage">
@@ -302,12 +314,13 @@ function playFengloyi(display) {
         </div>
       </div>
       <p class="fl-brand mono">冯洛依 · FENG LUOYI</p>
-      <p class="fl-sub mono">联合体监察系统 · 灵能特征核验</p>
+      <p class="fl-sub mono">${isCommander ? '联合体监察系统 · 高阶身份核验' : '联合体监察系统 · 灵能特征核验'}</p>
+      ${isCommander ? `<p class="fl-warn mono">权限等级 S · 最高级${attempt ? ` · 第 ${attempt} 次` : ''}</p>` : ''}
       <p class="fl-log mono" id="fl-log"> </p>
       <div class="fl-result" id="fl-result" hidden>
         <div class="fl-quote" id="fl-lines"></div>
-        <p class="fl-sign mono" id="fl-sign" hidden>核验记录已登记 · ${new Date().getFullYear()}.${String(new Date().getMonth() + 1).padStart(2, '0')}.${String(new Date().getDate()).padStart(2, '0')} · 编号 ${Math.random().toString(16).slice(2, 6).toUpperCase()}</p>
-        <button type="button" class="fl-close" id="fl-close" hidden>离开核验界面</button>
+        <p class="fl-sign mono" id="fl-sign" hidden>${isCommander ? '高阶身份核验失败 · 已记录' : '核验记录已登记'} · ${new Date().getFullYear()}.${String(new Date().getMonth() + 1).padStart(2, '0')}.${String(new Date().getDate()).padStart(2, '0')} · 编号 ${Math.random().toString(16).slice(2, 6).toUpperCase()}</p>
+        <button type="button" class="fl-close" id="fl-close" hidden>${isCommander ? '我这就走' : '离开核验界面'}</button>
       </div>
     </div>
   `;
@@ -315,7 +328,9 @@ function playFengloyi(display) {
   document.body.style.overflow = 'hidden';
 
   const log = overlay.querySelector('#fl-log');
-  const scanLines = ['检测到成员身份输入', '调取灵能特征……', '特征比对中……', '比对结果：不符'];
+  const scanLines = isCommander
+    ? ['检测到高阶身份输入', '调取成员档案……', '权限等级：S', '灵能特征比对中……', '比对结果：不符']
+    : ['检测到成员身份输入', '调取灵能特征……', '特征比对中……', '比对结果：不符'];
   let index = 0;
   log.textContent = scanLines[0];
 
@@ -325,7 +340,7 @@ function playFengloyi(display) {
     '别紧张，我没打算为难你。',
     '编号在公示网上是公开的，身份不是。',
   ];
-  const remarks = [
+  const memberRemarks = [
     `你不是 ${display}，以为没授权摄像头或者设备上根本没有我就看不出来吗？`,
     '在册成员的身份由灵能特征核定，编号只是它对外的一种写法。',
     '你刚才那一下，监察系统已经记下了——包括你用的这个名字。',
@@ -333,29 +348,77 @@ function playFengloyi(display) {
     '这次不往上报。下次，就不一定了。',
     '灵能，很奇妙吧？',
   ];
+  const commanderNormal = [
+    '继续吧，如果你做好了承担后果的准备？',
+    '联合体的杀戮小队是不死不休的。',
+    '胆子太大就去玩极限运动啊——至少那边出事了还能叫停。',
+    '这个位置不是空着，是有人坐着。',
+    '你用的这个名字，护着几十个星系的人。你打算拿它做什么？',
+    '身份核验失败不稀奇。稀奇的是有人觉得这个位置空着。',
+    '这次记录在案。',
+  ];
+  const commanderHeavy = [
+    '再试一次，我就当你是在挑衅了。',
+    '联合体的杀戮小队是不死不休的——这句话不是修辞。',
+    '你以为你在开玩笑。我们这边有专门处理玩笑的部门。',
+    '名字借出去是要还的。有些名字，借了还不起。',
+    '我念给你听：你的这次尝试，已经进了档案。',
+    '别让我把你的设备从名单上划掉。',
+    '这次我按住了。下次不一定按得住。',
+  ];
+  const shuffle = (list) => {
+    const copy = list.slice();
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+  const pickLines = (pool, n) => shuffle(pool).slice(0, Math.min(n, pool.length));
+
+  let remarks;
+  if (isCommander) {
+    const pool = isHeavy ? commanderHeavy : commanderNormal;
+    remarks = ['你不是指挥官。', pickLines(pool, 1)[0]];
+  } else {
+    remarks = memberRemarks;
+  }
 
   const linesBox = overlay.querySelector('#fl-lines');
   const sign = overlay.querySelector('#fl-sign');
   const closeBtn = overlay.querySelector('#fl-close');
   let lineTimer = null;
+  let lineIndex = 0;
+  let finished = false;
+
+  const addLine = (text) => {
+    const p = document.createElement('p');
+    p.className = 'fl-line';
+    p.textContent = text;
+    linesBox.append(p);
+  };
+
+  const finishAll = () => {
+    if (finished) return;
+    finished = true;
+    if (lineTimer) clearTimeout(lineTimer);
+    while (lineIndex < remarks.length) {
+      addLine(remarks[lineIndex]);
+      lineIndex += 1;
+    }
+    sign.hidden = false;
+    closeBtn.hidden = false;
+  };
 
   const reveal = () => {
     overlay.classList.add('done');
     overlay.querySelector('#fl-result').hidden = false;
     log.textContent = '';
-    let i = 0;
     const tick = () => {
-      if (i >= remarks.length) {
-        sign.hidden = false;
-        closeBtn.hidden = false;
-        return;
-      }
-      const p = document.createElement('p');
-      p.className = 'fl-line';
-      p.textContent = remarks[i];
-      linesBox.append(p);
-      i += 1;
-      lineTimer = setTimeout(tick, 850);
+      if (lineIndex >= remarks.length) { finishAll(); return; }
+      addLine(remarks[lineIndex]);
+      lineIndex += 1;
+      lineTimer = setTimeout(tick, isCommander ? 950 : 780);
     };
     tick();
   };
@@ -367,7 +430,7 @@ function playFengloyi(display) {
       clearInterval(timer);
       reveal();
     }
-  }, 900);
+  }, isCommander ? 1000 : 850);
 
   const close = () => {
     clearInterval(timer);
@@ -376,7 +439,46 @@ function playFengloyi(display) {
     document.body.style.overflow = '';
   };
   closeBtn.addEventListener('click', close);
+  // 点画面任意处：跳过剩余台词，直接出结果
+  overlay.addEventListener('click', (event) => {
+    if (event.target === closeBtn) return;
+    if (!overlay.querySelector('#fl-result').hidden) finishAll();
+  });
   overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+}
+
+/* ---------- 设备被临时中止访问 ---------- */
+function playBlocked(secondsLeft) {
+  document.getElementById('fl-overlay')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'fl-overlay';
+  overlay.className = 'fl-overlay fl-blocked';
+  overlay.innerHTML = `
+    <div class="fl-scanlines" aria-hidden="true"></div>
+    <div class="fl-stage">
+      <p class="fl-brand mono">冯洛依 · FENG LUOYI</p>
+      <p class="fl-sub mono">联合体监察系统 · 临时中止</p>
+      <h1 class="fl-blocked-title">访问已中止</h1>
+      <p class="fl-quote">该设备在 3 分钟内无法访问本网站。<br>原因：多次尝试冒用高阶成员身份。</p>
+      <div class="fl-count mono" id="fl-count">—</div>
+      <p class="fl-sign mono">剩余时间 · 自动恢复</p>
+    </div>
+  `;
+  document.body.append(overlay);
+  document.body.style.overflow = 'hidden';
+  let left = Number(secondsLeft) || 180;
+  const el = overlay.querySelector('#fl-count');
+  const tick = () => {
+    el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    left -= 1;
+    if (left < 0) {
+      overlay.remove();
+      document.body.style.overflow = '';
+      location.reload();
+    }
+  };
+  tick();
+  setInterval(tick, 1000);
 }
 
 /* ---------- 冯洛依本人：跳过电子眼，直接一句 ---------- */

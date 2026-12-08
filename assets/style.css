@@ -813,6 +813,14 @@ button { font: inherit; color: inherit; }
 @keyframes fl-drift { from { transform: translateY(0); } to { transform: translateY(4%); } }
 
 .fl-stage { position: relative; width: min(46rem, 88vw); text-align: center; }
+.fl-warn {
+  margin: -.9rem 0 1.1rem;
+  font-size: 9.5px;
+  letter-spacing: .24em;
+  color: #d0715f;
+  text-transform: uppercase;
+}
+.fl-warn::before, .fl-warn::after { content: " — "; opacity: .5; }
 .fl-eyewrap { display: flex; justify-content: center; margin-bottom: 1.8rem; }
 .fl-eye {
   position: relative;
@@ -913,6 +921,46 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .fl-close:hover { border-color: var(--accent); color: var(--accent); }
+
+/* 指挥官：高阶身份，红色警戒版本 */
+.fl-commander .fl-beam {
+  background: linear-gradient(90deg, transparent, #c25a45, transparent);
+  box-shadow: 0 0 16px #c25a45;
+}
+.fl-commander .fl-brand { color: #d0715f; }
+.fl-commander .fl-eye { border-color: rgba(194, 90, 69, .5); }
+.fl-commander .fl-ring { border-color: rgba(194, 90, 69, .22); }
+.fl-commander .fl-line:first-child { color: #ffd9cf; }
+.fl-commander .fl-quote {
+  font-size: 1.12rem;
+  line-height: 2.05;
+  text-align: center;
+  align-items: center;
+  margin-top: 1.2rem;
+}
+.fl-heavy .fl-beam {
+  background: linear-gradient(90deg, transparent, #e0604a, transparent);
+  box-shadow: 0 0 20px #e0604a;
+}
+.fl-heavy .fl-brand, .fl-heavy .fl-warn { color: #e0725c; }
+.fl-heavy .fl-line:first-child { color: #ffb8a6; }
+
+/* 设备被临时中止 */
+.fl-blocked .fl-stage { text-align: left; }
+.fl-blocked-title {
+  margin: .4rem 0 1rem;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 1.9rem;
+  letter-spacing: .14em;
+  color: #f0f2f4;
+}
+.fl-count {
+  margin: 1.2rem 0 .3rem;
+  font-size: 2.4rem;
+  letter-spacing: .1em;
+  color: #e0725c;
+}
 
 /* 冯洛依本人：不扫描，直接一句 */
 .fl-self .fl-stage { padding-top: 1.5rem; }
