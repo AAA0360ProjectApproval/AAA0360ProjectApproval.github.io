@@ -553,11 +553,12 @@ function viewRestricted(params) {
   const d = new Date();
   const nowText = `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   const rq = `RQ-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${Math.random().toString(16).slice(2, 6).toUpperCase()}`;
-  const level = ref.startsWith('SD')
+  const levelBase = ref.startsWith('SD')
     ? '内部档案 · 研究级（需成员担保）'
     : ref.startsWith('KX')
       ? '科考原始数据 · 二级（需项目成员）'
       : '内部复核权限 · 二级';
+  const level = `${levelBase}，或联合体成员`;
   const site = DATA.site;
 
   document.getElementById('view').innerHTML = `
