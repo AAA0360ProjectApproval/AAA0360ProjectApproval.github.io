@@ -334,17 +334,23 @@ function playFengloyi(display, variant = 'member', severity = 'normal', attempt 
   let index = 0;
   log.textContent = scanLines[0];
 
-  const memberOneLiners = [
-    `你不是 ${display}，以为没授权摄像头或者设备上根本没有我就看不出来吗？`,
-    `你不是 ${display}。别试了。`,
+  // 台词池：优先用控制台里配好的（content/effects.json），没有就用内置默认
+  const fx = DATA.site.effects || {};
+  const fxMember = Array.isArray(fx.member) && fx.member.length ? fx.member : [
+    '你不是 {name}，以为没授权摄像头或者设备上根本没有我就看不出来吗？',
+    '你不是 {name}。别试了。',
     '灵能特征对不上。下一个。',
     '这个名字有人了。换一个。',
     '编号是真的，人不是。',
     '在册成员的身份由灵能特征核定，编号只是它对外的一种写法。',
-    `记录一下：有人拿「${display}」的名字来登记。`,
+    '记录一下：有人拿「{name}」的名字来登记。',
     '灵能，很奇妙吧？',
   ];
-  const commanderNormal = [
+  const memberOneLiners = fxMember.map((line) => String(line).replaceAll('{name}', display));
+
+  const fxCommander = fx.commander || {};
+  const commanderOpener = fxCommander.opener || '你不是指挥官。';
+  const commanderNormal = (Array.isArray(fxCommander.normal) && fxCommander.normal.length) ? fxCommander.normal : [
     '继续吧，如果你做好了承担后果的准备？',
     '联合体的杀戮小队是不死不休的。',
     '胆子太大就去玩极限运动啊——至少那边出事了还能叫停。',
@@ -353,7 +359,7 @@ function playFengloyi(display, variant = 'member', severity = 'normal', attempt 
     '身份核验失败不稀奇。稀奇的是有人觉得这个位置空着。',
     '这次记录在案。',
   ];
-  const commanderHeavy = [
+  const commanderHeavy = (Array.isArray(fxCommander.heavy) && fxCommander.heavy.length) ? fxCommander.heavy : [
     '再试一次，我就当你是在挑衅了。',
     '联合体的杀戮小队是不死不休的——这句话不是修辞。',
     '你以为你在开玩笑。我们这边有专门处理玩笑的部门。',
@@ -375,7 +381,7 @@ function playFengloyi(display, variant = 'member', severity = 'normal', attempt 
   let remarks;
   if (isCommander) {
     const pool = isHeavy ? commanderHeavy : commanderNormal;
-    remarks = ['你不是指挥官。', pickLines(pool, 1)[0]];
+    remarks = [commanderOpener, pickLines(pool, 1)[0]];
   } else {
     // 普通成员：只随机出一句
     remarks = [memberOneLiners[Math.floor(Math.random() * memberOneLiners.length)]];
@@ -480,6 +486,7 @@ function playBlocked(secondsLeft) {
 
 /* ---------- 冯洛依本人：跳过电子眼，直接一句 ---------- */
 function playFengloyiSelf() {
+  const selfLine = DATA.site.effects?.self || '你拿我的名字注册是不是多少有点不尊重我了？';
   document.getElementById('fl-overlay')?.remove();
   const overlay = document.createElement('div');
   overlay.id = 'fl-overlay';
@@ -490,7 +497,7 @@ function playFengloyiSelf() {
       <p class="fl-brand mono">冯洛依 · FENG LUOYI</p>
       <p class="fl-sub mono">本网站管理 AI · 身份冲突提示</p>
       <div class="fl-result">
-        <p class="fl-quote">你拿我的名字注册是不是多少有点不尊重我了？</p>
+        <p class="fl-quote">${esc(selfLine)}</p>
         <p class="fl-sign mono">本次请求已记录 · ${new Date().getFullYear()}.${String(new Date().getMonth() + 1).padStart(2, '0')}.${String(new Date().getDate()).padStart(2, '0')} · 未执行电子眼核验</p>
         <button type="button" class="fl-close">知道了</button>
       </div>
