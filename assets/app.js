@@ -334,18 +334,14 @@ function playFengloyi(display, variant = 'member', severity = 'normal', attempt 
   let index = 0;
   log.textContent = scanLines[0];
 
-  const sideRemarks = [
-    '下次想试，至少换个没人用的数字。',
-    '这套系统比你想象的要认真一点。',
-    '别紧张，我没打算为难你。',
-    '编号在公示网上是公开的，身份不是。',
-  ];
-  const memberRemarks = [
+  const memberOneLiners = [
     `你不是 ${display}，以为没授权摄像头或者设备上根本没有我就看不出来吗？`,
+    `你不是 ${display}。别试了。`,
+    '灵能特征对不上。下一个。',
+    '这个名字有人了。换一个。',
+    '编号是真的，人不是。',
     '在册成员的身份由灵能特征核定，编号只是它对外的一种写法。',
-    '你刚才那一下，监察系统已经记下了——包括你用的这个名字。',
-    sideRemarks[Math.floor(Math.random() * sideRemarks.length)],
-    '这次不往上报。下次，就不一定了。',
+    `记录一下：有人拿「${display}」的名字来登记。`,
     '灵能，很奇妙吧？',
   ];
   const commanderNormal = [
@@ -381,7 +377,8 @@ function playFengloyi(display, variant = 'member', severity = 'normal', attempt 
     const pool = isHeavy ? commanderHeavy : commanderNormal;
     remarks = ['你不是指挥官。', pickLines(pool, 1)[0]];
   } else {
-    remarks = memberRemarks;
+    // 普通成员：只随机出一句
+    remarks = [memberOneLiners[Math.floor(Math.random() * memberOneLiners.length)]];
   }
 
   const linesBox = overlay.querySelector('#fl-lines');
