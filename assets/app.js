@@ -1087,6 +1087,16 @@ async function boot() {
   renderShell();
   window.addEventListener('hashchange', render);
   render();
+  registerServiceWorker();
+}
+
+/* 安装版（PWA）：注册离线缓存，浏览器/手机上可以「添加到主屏幕/安装」 */
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  if (!window.isSecureContext) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
 }
 
 boot();
