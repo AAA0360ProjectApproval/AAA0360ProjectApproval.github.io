@@ -58,16 +58,19 @@
       const when = data.updatedAt ? new Date(data.updatedAt) : null;
       const fmt = when ? `${when.getFullYear()}.${String(when.getMonth() + 1).padStart(2, '0')}.${String(when.getDate()).padStart(2, '0')} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}` : '';
       status.className = 'status ok';
-      status.textContent = `通道已找到${fmt ? `（更新于 ${fmt}）` : ''}，正在检查是否在线…`;
-      // 先确认通道真的活着，再跳转（避免跳进一个 502 页面）
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      const health = await fetch(`${target}/api/health`, { signal: controller.signal, cache: 'no-store' }).finally(() => clearTimeout(timer));
-      if (!health.ok) throw new Error('target offline ' + health.status);
-      status.textContent = '通道在线，正在跳转…';
+      status.textContent = `入口已找到${fmt ? `（更新于 ${fmt}）` : ''}，正在跳转…`;
+      // 云端地址直接跳；临时隧道地址先探活（避免跳进 502）
+      if (!/tcloudbase\.com/.test(target)) {
+        status.textContent = `通道已找到${fmt ? `（更新于 ${fmt}）` : ''}，正在检查是否在线…`;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        const health = await fetch(`${target}/api/health`, { signal: controller.signal, cache: 'no-store' }).finally(() => clearTimeout(timer));
+        if (!health.ok) throw new Error('target offline ' + health.status);
+      }
+      status.textContent = '正在跳转…';
       urlEl.hidden = false;
       urlEl.textContent = target;
-      setTimeout(() => { location.replace(`${target}/`); }, 600);
+      setTimeout(() => { location.replace(`${target}/`); }, 500);
     } catch (error) {
       title.textContent = '临时通道不在线';
       status.className = 'status bad';
