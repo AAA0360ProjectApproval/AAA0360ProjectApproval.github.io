@@ -548,9 +548,35 @@ function renderShell() {
     <footer class="site-foot">
       <p>${esc(site.footer)}</p>
       <p class="mono foot-meta">${esc(site.siteNo)} / ${esc(site.edition)} / 时钟同步自终端本地时间 / 本页为公开镜像</p>
+      <p class="foot-install-wrap"><button type="button" class="foot-install" id="install-app" hidden>＋ 安装到桌面 / 主屏幕</button></p>
     </footer>
   `;
   startClock();
+  mountInstallButton();
+}
+
+/* 安装到桌面 / 手机主屏幕（PWA） */
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  const btn = document.getElementById('install-app');
+  if (btn) btn.hidden = false;
+});
+
+function mountInstallButton() {
+  const btn = document.getElementById('install-app');
+  if (!btn) return;
+  if (window.matchMedia('(display-mode: standalone)').matches) return;
+  if (!deferredInstallPrompt) return;
+  btn.hidden = false;
+  btn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch {}
+    deferredInstallPrompt = null;
+    btn.hidden = true;
+  });
 }
 
 /* 顶部时钟：与终端本地时间实时同步 */

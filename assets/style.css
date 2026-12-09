@@ -696,6 +696,18 @@ button { font: inherit; color: inherit; }
 }
 .site-foot p { margin: 0 0 .4rem; }
 .foot-meta { font-size: .68rem; letter-spacing: .14em; color: var(--text-3); opacity: .8; }
+.foot-install-wrap { margin-top: .9rem !important; }
+.foot-install {
+  padding: .38rem .9rem;
+  background: none;
+  border: 1px solid var(--line-2, #3a4049);
+  color: var(--text-2, #b7bdc5);
+  font-family: var(--mono, Consolas, monospace);
+  font-size: 10px;
+  letter-spacing: .14em;
+  cursor: pointer;
+}
+.foot-install:hover { border-color: var(--accent); color: var(--accent); }
 
 /* ---------------- 自建账号评论 ---------------- */
 .cc { display: flex; flex-direction: column; gap: 1.1rem; }
