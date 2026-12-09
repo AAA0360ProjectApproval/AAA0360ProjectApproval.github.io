@@ -144,8 +144,8 @@ function mountCustomComments(container, ref) {
         <button type="button" class="cc-tab" data-mode="register">登记</button>
       </div>
       <form class="cc-form" id="cc-auth-form">
-        <label class="cc-field"><span>名字（公示名单里的名字）</span><input type="text" id="cc-name" autocomplete="off"></label>
-        <label class="cc-field" id="cc-nick-field" hidden><span>昵称（对外显示用）</span><input type="text" id="cc-nick" maxlength="16" autocomplete="off"></label>
+        <label class="cc-field"><span>名字（您告知合成人的名字）</span><input type="text" id="cc-name" autocomplete="off"></label>
+        <label class="cc-field" id="cc-nick-field" hidden><span>昵称（您在网站上显示的昵称）</span><input type="text" id="cc-nick" maxlength="16" autocomplete="off"></label>
         <label class="cc-field"><span>密码</span><input type="password" id="cc-pass" autocomplete="current-password"></label>
         <div class="cc-form-foot">
           <span class="cc-msg" id="cc-msg"></span>
