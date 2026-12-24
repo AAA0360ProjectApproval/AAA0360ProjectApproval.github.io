@@ -10,7 +10,7 @@
     moveAPCost: 1, shipFreeMoves: 1, adjacentRangedPenalty: 10, meleeMoveDiscount: 1, enemyPassCostMult: 2
   };
   var STACK_NAMES = { slots: '按占格容量叠加', single: '每格最多 1 个单位', unlimited: '不限占格' };
-  var EFFECT_NAMES = { strike: '范围打击', orbitalLaser: '轨道激光', blink: '跃迁', heal: '自我治疗', wreckPush: '推动坠舰' };
+  var EFFECT_NAMES = { strike: '范围打击', orbitalLaser: '轨道激光', blink: '跃迁', heal: '自我治疗', wreckPush: '推动坠舰', evasionBuff: '闪避增益（过载机动）' };
 
   function rv(key) {
     var c = UI.content || UI.masterContent || {};
@@ -28,6 +28,7 @@
   }
   function abilityTargetText(ab) {
     if (ab.effect === 'heal') return '自身';
+    if (ab.effect === 'evasionBuff' || ab.target === 'self') return '自身';
     if (ab.targetArena === 'anyGround') return '任一地面战场';
     if (ab.effect === 'blink') return (ab.range || 0) + ' 格内空格';
     var r = ab.range != null ? ab.range : '—';
@@ -85,6 +86,25 @@
     var adjRanged27 = Number(rv('adjacentRangedPenalty'));
     var meleeDisc27 = Number(rv('meleeMoveDiscount'));
     var passMult27 = Number(rv('enemyPassCostMult'));
+    /* v0.28：防空导弹 / 转场警戒 / 过载机动（值以当前内容为准，缺省回退） */
+    var aaU28 = (c.units || {}).concord_aa || {};
+    var aaMis28 = (aaU28.weapons || []).filter(function (w) { return w.name === '防空导弹'; })[0] || {};
+    var aaMisAcc28 = aaMis28.accuracy != null ? Number(aaMis28.accuracy) : 85;
+    var aaMisRange28 = aaMis28.range != null ? Number(aaMis28.range) : 24;
+    var aaMisSplash28 = aaMis28.splash != null ? Number(aaMis28.splash) : 5;
+    var aaMisDmg28 = aaMis28.damage != null ? Number(aaMis28.damage) : 10;
+    var ov28 = (c.abilities || {}).apex_overload || {};
+    var ovName28 = ov28.name || '过载机动';
+    var ovAp28 = ov28.apCost != null ? Number(ov28.apCost) : 2;
+    var ovCd28 = ov28.cooldown != null ? Number(ov28.cooldown) : 2;
+    var ovBonus28 = ov28.evasionBonus != null ? Number(ov28.evasionBonus) : 40;
+    var ovDur28 = ov28.durationRounds != null ? Number(ov28.durationRounds) : 1;
+    var angBaseEv28 = angU27.evasion != null ? Number(angU27.evasion) : 55;
+    var ovBuffEv28 = angBaseEv28 + ovBonus28;
+    /* v0.29：防空导弹武器级永警戒 / 速射高炮仍需开警戒 / 空中溅射 */
+    var aaGun29 = (aaU28.weapons || []).filter(function (w) { return w.name === '速射高炮'; })[0] || {};
+    var aaMisAlways29 = aaMis28.alwaysOverwatch === true;
+    var aaGunAlways29 = aaGun29.alwaysOverwatch === true;
 
     var sections = [];
     function sec(id, icon, title, html) {
@@ -186,6 +206,7 @@
       '<ul>' +
       '<li>当敌方单位<b>移动到警戒单位的射程、射界、视线内</b>时，警戒单位立刻用一把可命中的武器射击一次（命中率额外降低 <b>' + owPenalty + '</b> 个百分点）。</li>' +
       '<li>一次警戒只触发一次；警戒状态在下一阶段开始时清除。移动中的单位被击毁则停在原地（死在路上）。</li>' +
+      '<li><b>转场不触发警戒射击（v0.29 例外：防空导弹）</b>：一般转场不是移动、普通武器不触发警戒；但<b>任何形态 / 层间转场</b>（<code>ground↔air</code>、<code>air↔space</code>、<code>ground↔space</code>，六个方向，视为经过空中）时，敌方防空车的「防空导弹」自带<b>永远警戒</b>（<code>alwaysOverwatch</code>：<b>无需开警戒、不占 AP</b>、每阶段 1 发、自己行动结束后 / 下一轮重新装填）且射程 / 射界覆盖转场中的单位 → 自动对其<b>警戒射击一次</b>（按警戒 −' + owPenalty + ' 命中；开火后该武器本阶段已用，不改变 / 不消耗 <code>unit.overwatch</code>；目标视为经过空中、忽略 LOS 与领域限制；命中被刀劈 → 仅范围伤害 ' + aaMisSplash28 + '，空中溅射不伤地面单位）；速射高炮不享受永警戒、转场不会触发；普通移动的警戒仍按原规则（永警戒导弹无需开警戒，其余武器仍需 1 AP 开警戒）；详见「四十四、v0.29」。</li>' +
       '<li>警戒不会消耗 AP 以外的资源；已经进入警戒的单位不能再警戒。</li>' +
       '</ul>'
     );
@@ -196,6 +217,7 @@
       '<li><b>范围打击 strike</b>：选一个落点，对半径 <code>radius</code> 内指定对象（敌军 / 友军 / 全部）造成 <code>damage</code> 伤害（同样先扣护盾、再扣护甲）；可生成地形。若 <code>targetArena:"anyGround"</code>，可打击<b>任一地面战场</b>（需切换战场标签选落点），且忽略射程；否则在当前战场、射程内选落点。</li>' +
       '<li><b>跃迁 blink</b>：传送到 <code>range</code> 内一个空格，无视地形与路径，但仍受占格限制。</li>' +
       '<li><b>治疗 heal</b>：只能对自己使用，恢复生命与护盾。</li>' +
+      '<li><b>闪避增益 evasionBuff（v0.28）</b>：只能对自己使用（<code>target:"self"</code>）；当前为天使之羽「<code>' + UI.esc(ovName28) + '</code>」：' + ovAp28 + ' AP / 0 CP / 冷却 ' + ovCd28 + ' 轮；闪避 +' + ovBonus28 + '（' + angBaseEv28 + '→' + ovBuffEv28 + '），持续到施放后的下一轮结束；生效中不能重复施放；常规攻击命中被压到 5% 下限，必中 / 激光打无掩体 100% 仍 100%（见「四十三、v0.28」）。</li>' +
       '<li><b>推坠舰 wreckPush</b>：消耗一艘待处理坠舰，在当前战场范围内选落点，对冲击半径内敌方造成伤害并生成舰骸地形。没有待处理坠舰时无法使用。</li>' +
       '<li><b>requiresOrbitalControl</b>：需要己方掌握制轨权才能使用（轨道轰炸类技能）。</li>' +
       '<li><b>groundOnly</b>：只能在地面战场（战区 / 战术）使用；轨道 / 太空战场不可用（如散射烟雾、地面类范围技能）。</li>' +
@@ -275,7 +297,7 @@
       '<tr><td><b>weapons.ammo</b></td><td>有限弹药：该武器整场可开火次数（不随阶段恢复）；缺省 / 留空 = 无限。运行时剩余与上限在 <code>unit.weaponAmmo</code> / <code>weaponAmmoMax</code>（<code>null</code> = 无限）。</td></tr>' +
       '<tr><td><b>weapons.laser</b></td><td>激光武器：目标无掩体时必中（100%）；有掩体按普通公式。烟幕不再硬挡激光：烟幕内仍可命中，伤害 −75%（laserResist）。</td></tr>' +
       '<tr><td><b>weapons.antiAir</b></td><td>专业防空标签（不额外乘伤；数值直接写在伤害上）；仍受 targets / maxAltitude / 射程 / 射界限制。</td></tr>' +
-      '<tr><td><b>weapons.missile / splash / splashRadius</b></td><td>导弹（missile）与范围伤害：命中后对半径 splashRadius（默认 1）内所有单位造成 splash 点范围伤害；可被刀劈导弹反制。</td></tr>' +
+      '<tr><td><b>weapons.missile / splash / splashRadius</b></td><td>导弹（missile）与范围伤害：命中后对半径 splashRadius（默认 1）内所有单位造成 splash 点范围伤害；可被刀劈导弹反制。<b>v0.29 空中溅射</b>：命中空中 / 太空目标，或转场警戒命中（视为在空中）时，只结算同位置的非地面单位；<b>地面单位（含相邻地面合成人）不吃溅射</b>；打地面目标仍按地面溅射（范围内所有单位）。</td></tr>' +
       '<tr><td><b>weapons.recoil</b></td><td>后坐力：开火后（命中与否）沿发射方向反方向后退的格数。</td></tr>' +
       '<tr><td><b>deflectMissiles</b></td><td>刀劈导弹：被导弹命中时直击伤害为 0、不造成直击压制，仅受范围伤害；未命中不触发。</td></tr>' +
       '<tr><td><b>ability.targetDomains / affects / damageByDistance / duration</b></td><td>strike/轨道激光 只结算的领域 / 影响对象（all=无差别）/ 按距离伤害数组 / 轨道激光持续回合数。</td></tr>' +
@@ -283,6 +305,10 @@
       '<tr><td><b>passThroughEnemy（v0.27）</b></td><td>可穿过同层敌方单位所在格（当前仅天使之羽为 true）；进入含同层敌方的格子该步移动力 ×<code>rules.enemyPassCostMult</code>（默认 2）；仍不能停在敌方非步兵单位格（可钻入 1 个敌方步兵同格）。</td></tr>' +
       '<tr><td><b>rules.adjacentRangedPenalty / meleeMoveDiscount / enemyPassCostMult（v0.27）</b></td><td>相邻敌方远程惩罚（默认 10）/ 移动后下一次近战行动点折扣（默认 1）/ 穿敌移动力倍率（默认 2）。当前内容：' + adjRanged27 + ' / ' + meleeDisc27 + ' / ' + passMult27 + '。</td></tr>' +
       '<tr><td><b>unit.nextMeleeDiscount（v0.27，运行时）</b></td><td>成功移动后获得的「下一次近战 −N AP」折扣（<code>rules.meleeMoveDiscount</code>）；只作用于下一次行动，非近战行动会消耗掉；再移动刷新；<code>finishActivation</code> / <code>startPhase</code> 清零。UI 单位卡显示「移动后近战 −N（下次 X AP）」chip。</td></tr>' +
+      '<tr><td><b>unit.evasionBuffUntil / evasionBuffBonus（v0.28，运行时）</b></td><td>过载机动（<code>evasionBuff</code>）：生效到第 <code>evasionBuffUntil</code> 轮结束（施放轮 + 下一轮整轮），闪避 <code>+evasionBuffBonus</code>；在透支 / 同格减益之后相加；生效中不能重复施放；UI 单位卡显示「过载机动生效中：闪避 ' + ovBuffEv28 + '（至第 X 轮）」chip + trait。</td></tr>' +
+      '<tr><td><b>防空导弹（v0.29，concord_aa）</b></td><td>当前值：命中 <b>' + aaMisAcc28 + '</b> / 射程 <b>' + aaMisRange28 + '</b> / 范围伤害 <b>' + aaMisSplash28 + '</b> / 伤害 ' + aaMisDmg28 + '；<code>antiAir:true, missile:true, targets:["air"], alwaysOverwatch:' + (aaMisAlways29 ? 'true' : '未设（v0.29 内容应设为 true）') + '</code>（武器级永警戒：无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填）；<b>任何形态 / 层间转场</b>时自动警戒射击；命中空中目标时空中溅射不伤地面单位；同车「速射高炮」仍需 1 AP 开警戒（见「四十四、v0.29」）。</td></tr>' +
+      '<tr><td><b>weapons.alwaysOverwatch（v0.29）</b></td><td>武器级永远警戒（<code>true</code> 时）：该武器无需 <code>unit.overwatch</code>、不占 AP，即可在敌方移动 / 任何转场时自动警戒射击；每阶段 1 发（<code>weaponOverwatchUsed</code>），自己行动结束后 / 下一阶段重新装填；开火不改变 <code>unit.overwatch</code>。当前仅防空车「防空导弹」；同单位其余武器（速射高炮）仍要 1 AP 开普通警戒。</td></tr>' +
+      '<tr><td><b>unit.weaponOverwatchUsed（v0.29，运行时）</b></td><td>每武器布尔：本阶段该 <code>alwaysOverwatch</code> 武器是否已警戒射击过；<code>startPhase</code> 全部清零、<code>finishActivation</code> 清自己；防空车卡「永警戒」chip / 说明。</td></tr>' +
       '<tr><td><b>footprints / footprint / shape / size / personnel</b></td><td>v0.5 真实跨格：footprints 为形状数组 <code>[{name,cells:[[dx,dy]…]}]</code>（含 [0,0]、6 邻接连通、同数）；运行时 <code>unit.footprint</code> 为当前形状 cells，<code>shape</code> 为当前索引，<code>size</code> = 格数，<code>personnel</code> 为步兵人数。</td></tr>' +
       '<tr><td><b>orbitalReaction</b></td><td>轨道反应（天使之羽）：轨道伤害结算前按有效闪避 ÷10 步（上限 3）远离中心；压制 / 围猎会减少步数；普通合成人无反应。</td></tr>' +
       '<tr><td><b>attackDirs</b></td><td>交叉火力：本轮受过的直接武器攻击方向（0–5 / 60°）；结束自己激活时清空；命中率已按最大夹角降低闪避（−8/60°：0/8/16/24），命中后额外交叉压制 +1/2/3 层（result.crossfireSupp）。</td></tr>' +
@@ -318,7 +344,7 @@
       '<li><b>空中 AP 惩罚</b>：单位处于空中形态时，每阶段 AP 上限 = <code>baseAP − airApPenalty</code>；从其他形态切入空中时，当前 AP 也立即被压到这个上限，离开空中不会补回已损失的 AP。</li>' +
       '<li><b>下降中 descending（v0.4）</b>：本轮由 <b>太空</b> 转到 <b>地面 / 空中</b> 后，该单位在本轮剩余时间内处于「下降中」：专业防空武器可把它当空中目标打（即使武器只列 air），掩体按 0、无视地面视线阻挡；本轮结束后失效。升回太空会立即清除；单位卡会显示「下降中」标签与提示（详见「专业防空与导弹」）。</li>' +
       '<li><b>击毁与坠舰</b>：只有<b>纯太空</b>单位（或显式 <code>wreckOnDeath:true</code> 的单位）被击毁才生成坠舰；多领域单位在太空被击毁默认不会变成舰船。可在编辑器把「击毁时生成坠舰」设为 总是 / 不坠舰。</li>' +
-      '<li><b>转场不触发</b>警戒射击（它不是移动），也不改变朝向、护盾、冷却与武器已用标记；到达后按新的形态参与后续阶段的战斗。</li>' +
+      '<li><b>转场不触发</b>警戒射击（它不是移动），也不改变朝向、护盾、冷却与武器已用标记；到达后按新的形态参与后续阶段的战斗。<b>v0.29 例外（防空导弹）</b>：<b>任何形态 / 层间转场</b>（<code>ground↔air</code> / <code>air↔space</code> / <code>ground↔space</code> 六向）时，敌方防空车的「防空导弹」自带永远警戒（<code>alwaysOverwatch</code>，无需开警戒、不占 AP、每阶段 1 发）对其<b>警戒射击一次</b>（转入太空：离开原战场前用原战场、目标=原位置；其余：切换后用目标战场、目标=新位置；−' + owPenalty + ' 命中；不改变 / 不消耗 <code>unit.overwatch</code>；命中被刀劈 → 仅范围伤害 ' + aaMisSplash28 + '，空中溅射不伤地面单位）；速射高炮不触发；「深降」安全落点判定不变（防空导弹 targets=air，不计入落点禁入区）。</li>' +
       '</ul>' +
       '<div class="help-callout">' + UI.icon('layers') + '<div><b>怎么操作：</b>选中己方多域单位 → 单位面板「形态与转场」。同战场换形态直接点「转为 空中 / 地面」；跨战场转场点「转场 → 太空 · 战场名」进入选格模式，地图<b>紫色高亮格</b>为合法落点，可点击上方战区 / 战术 / 轨道标签切换目标战场，Esc 取消。面板会显示当前形态、可用领域、转场规则与消耗；空中形态的 AP 上限会显示为 <code>当前/上限</code>。</div></div>' +
       '<h4>当前内容的多域单位速查</h4>' + multiTable +
@@ -447,8 +473,8 @@
       });
     });
     var aaTable = aaRows.length
-      ? '<table class="help-table"><thead><tr><th>单位</th><th>防空武器</th><th>伤害</th><th>命中</th><th>射程</th><th>对空≤</th><th>导弹 / 范围</th></tr></thead><tbody>' + aaRows.map(function (r) {
-          return '<tr><td><b>' + UI.esc(r.u.name || '?') + '</b></td><td>' + UI.esc(r.w.name || '?') + '</td><td class="num">' + (r.w.damage || 0) + '</td><td class="num">' + (r.w.accuracy || 0) + '%</td><td class="num">' + (r.w.range != null ? r.w.range : '—') + '</td><td class="num">' + (r.w.maxAltitude != null ? r.w.maxAltitude : '—') + '</td><td>' + (r.w.missile ? '导弹' : '—') + (r.w.splash != null && r.w.splash > 0 ? ' · 范围 ' + r.w.splash : '') + '</td></tr>';
+      ? '<table class="help-table"><thead><tr><th>单位</th><th>防空武器</th><th>伤害</th><th>命中</th><th>射程</th><th>对空≤</th><th>导弹 / 范围</th><th>警戒（v0.29）</th></tr></thead><tbody>' + aaRows.map(function (r) {
+          return '<tr><td><b>' + UI.esc(r.u.name || '?') + '</b></td><td>' + UI.esc(r.w.name || '?') + '</td><td class="num">' + (r.w.damage || 0) + '</td><td class="num">' + (r.w.accuracy || 0) + '%</td><td class="num">' + (r.w.range != null ? r.w.range : '—') + '</td><td class="num">' + (r.w.maxAltitude != null ? r.w.maxAltitude : '—') + '</td><td>' + (r.w.missile ? '导弹' : '—') + (r.w.splash != null && r.w.splash > 0 ? ' · 范围 ' + r.w.splash : '') + '</td><td>' + (r.w.alwaysOverwatch === true ? '永警戒（无需开警戒 / 不占 AP）' : (r.w.antiAir ? '需 1 AP 开警戒' : '—')) + '</td></tr>';
         }).join('') + '</tbody></table>'
       : '<p class="dim">当前内容没有专业防空武器。</p>';
     var missileTable = missileRows.length
@@ -1062,6 +1088,46 @@
       '<tr><td><b>相邻远程惩罚</b></td><td class="num">−' + adjRanged27 + '</td><td>远程武器；攻击者相邻敌方且目标不贴身；必中 / 激光无掩体 100% 不扣</td></tr>' +
       '</tbody></table>' +
       '<p class="dim" style="font-size:11px">UI：武器卡会按 <code>WG.getAttackCost</code> 动态显示本次 AP（含「移动后近战 −' + meleeDisc27 + '」标签）；远程武器说明标「相邻远程 −' + adjRanged27 + '」；目标列表标「相邻远程 −' + adjRanged27 + '」「移动后近战 −' + meleeDisc27 + '」；单位卡天使之羽显示「可穿敌 · 穿格 ×' + passMult27 + '」「近战 ' + angMeleeAP27 + ' AP / 移动后近战 −' + meleeDisc27 + '」。</p>'
+    );
+
+    sec('v28', 'target', '四十三、v0.28：防空导弹 ' + aaMisAcc28 + '/' + aaMisRange28 + ' 范围 ' + aaMisSplash28 + ' · 转场警戒 · 过载机动（闪避 +' + ovBonus28 + '）',
+      '<p><b>v0.28</b> 是机制轮（不做平衡测试）；数值与技能都从当前内容动态读取。<b>注意：v0.29 已修正本节两条口径</b>——防空导弹自带永远警戒（不再要求先开警戒）、<b>任何</b>形态 / 层间转场都触发；导弹命中空中目标的范围伤害只结算空中、不伤地面单位。以「四十四、v0.29」为准。</p>' +
+      '<ul>' +
+      '<li><b>防空车「防空导弹」（v0.28 新数值）</b>：命中 <b>' + aaMisAcc28 + '</b>、射程 <b>' + aaMisRange28 + '</b>、范围伤害 <b>' + aaMisSplash28 + '</b>（<code>splash:' + aaMisSplash28 + '</code>，<code>splashRadius</code> 默认 1）、伤害 ' + aaMisDmg28 + '、仅对空（<code>targets:["air"]</code>、<code>antiAir:true</code>、<code>missile:true</code>、maxAltitude 3）、1 AP；防空车 <code>steadyAim:15</code>（未移动命中 +15，上限 95）不变。目的：让天使之羽不能无代价升降。</li>' +
+      '<li><b>刀劈导弹后仍有一定威胁</b>：命中天使之羽时会被「刀劈导弹」→ 直击 0，只结算半径 1 内所有单位的 <b>' + aaMisSplash28 + '</b> 点范围伤害（护盾 / 护甲照常）；无盾时 ' + aaMisSplash28 + '−甲3 = ' + Math.max(0, aaMisSplash28 - 3) + ' 点生命。单辆防空车每轮最多 2 发（2 AP）→ 每发刀劈后 ' + aaMisSplash28 + '，恰好压平 Angel 每轮护盾回复 10，<b>打不光、更杀不死</b>（不能单靠防空导弹击杀天使之羽）。</li>' +
+      '<li><b>转场警戒射击（地面 ↔ 太空）</b>：只有当单位 <code>switchDomain</code> 且 <b>ground→space</b> 或 <b>space→ground</b> 时；需要敌方防空车<b>已处于警戒</b>（<code>overwatch</code>，花 1 AP 开的警戒）；用 <code>antiAir && missile</code> 的武器（当前为防空导弹），不用速射高炮。上升：离开原战场前用<b>原战场</b>的敌方警戒单位找武器；下降：落地后用<b>目标战场</b>的敌方警戒单位。射程 / 射界照常，<b>忽略目标领域与 LOS</b>（视为经过空中，虽然她不停留）；按目标实际位置取掩体（转场中无掩体；下降落地后 <code>descending</code> 使掩体为 0）。这是<b>警戒射击</b>（−' + owPenalty + ' 命中；CIWS 的免罚不适用）；开火后按普通警戒规则 <code>overwatch=false</code>（一次）；所有满足条件的警戒防空车各打一次；目标死亡则停止；命中天使之羽 → 刀劈、只剩范围伤害 ' + aaMisSplash28 + '；未命中无伤害。引擎 <code>switchDomain</code> 结果带 <code>transitOverwatch</code>，日志用【警戒】。</li>' +
+      '<li><b>其他转场仍不触发</b>：地面 ↔ 空中、空中 ↔ 太空等维持「转场不触发警戒射击」；「深降」安全落点判定不变（<code>_enemyOverwatchCovers</code> 仍只按现有武器范围过滤落地格；防空导弹 targets=air 不覆盖地面落点，所以她仍可落在警戒射程外但被防空导弹射程覆盖的格子，并在转场时被射击）。</li>' +
+      '<li><b>天使之羽新技能「' + UI.esc(ovName28) + '」（<code>apex_overload</code>，仅天使之羽）</b>：<b>' + ovAp28 + ' AP / ' + (ov28.cpCost != null ? ov28.cpCost : 0) + ' CP / 冷却 ' + ovCd28 + ' 轮</b>；<code>target:"self"</code>（只对自己）、<code>effect:"evasionBuff"</code>；<b>闪避 +' + ovBonus28 + '</b>（' + angBaseEv28 + '→' + ovBuffEv28 + '）；<b>持续到施放后的下一轮结束</b>（当轮余下时间也生效；<code>evasionBuffUntil = 当前轮 + ' + ovDur28 + '</code>）；生效中不能重复施放（「仍在生效」）；冷却 ' + ovCd28 + ' 轮。常规攻击命中被压到 <b>5% 下限</b>；<b>必中（autoHit）与激光打无掩体 100% 仍 100%</b>（不吃闪避 / 过载机动）；过期自动恢复（<code>evasionBuffUntil</code> 作废）。</li>' +
+      '<li><b>与旧规则的关系</b>：v0.27（相邻远程 −10、天使之羽 AP' + angAP27 + '、近战 ' + angMeleeAP27 + ' AP、移动后近战折扣、可穿敌）与 v0.26 及更早全部保留不变；v0.28 只叠加以上防空导弹 / 转场警戒 / 过载机动。存档 key 升为 <code>xinghai.content.v28</code>（key v28），旧 v27 及更早存档忽略（不删除）。</li>' +
+      '</ul>' +
+      '<h4>当前内容 v0.28 速查</h4>' +
+      '<table class="help-table"><thead><tr><th>项目</th><th>当前值</th><th>说明</th></tr></thead><tbody>' +
+      '<tr><td><b>防空导弹（防空车）</b></td><td class="num">' + aaMisAcc28 + ' / ' + aaMisRange28 + ' / 范围 ' + aaMisSplash28 + '</td><td>命中 / 射程 / 范围伤害；伤害 ' + aaMisDmg28 + '；刀劈后仅范围 ' + aaMisSplash28 + '；单辆每轮最多 2 发</td></tr>' +
+      '<tr><td><b>转场警戒射击</b></td><td class="num">ground ↔ space</td><td>v0.28 口径：需防空车处于警戒、仅 ground↔space、其他转场不触发。<b>v0.29 已改为：防空导弹自带永警戒（无需开警戒）、任何转场都触发、空中溅射不伤地面</b>（见「四十四、v0.29」）。</td></tr>' +
+      '<tr><td><b>' + UI.esc(ovName28) + '</b></td><td class="num">' + ovAp28 + ' AP / CD ' + ovCd28 + '</td><td>闪避 +' + ovBonus28 + '（' + angBaseEv28 + '→' + ovBuffEv28 + '）；持续到下一轮结束；仅自身；生效中不可重放</td></tr>' +
+      '<tr><td><b>常规攻击命中</b></td><td class="num">5% 下限</td><td>过载机动期间闪避 ' + ovBuffEv28 + '；必中（autoHit）与激光打无掩体仍为 100%</td></tr>' +
+      '</tbody></table>' +
+      '<p class="dim" style="font-size:11px">UI：天使之羽技能列表显示「' + UI.esc(ovName28) + '」（' + ovAp28 + ' AP / CD ' + ovCd28 + ' / 闪避 +' + ovBonus28 + ' / 持续到下一轮结束 / 仅自身；按钮「使用」）；生效时单位卡显示「过载机动生效中：闪避 ' + ovBuffEv28 + '（至第 X 轮）」chip 与 trait，闪避数值同步按有效闪避显示（常规攻击 5% 命中下限）；防空车武器卡显示「防空导弹 · 转场警戒（v0.28）」说明；转场面板提示 ground↔space 可能吃防空导弹警戒射击。</p>'
+    );
+
+    sec('v29', 'target', '四十四、v0.29：防空导弹自带永远警戒 · 任何转场触发 · 空中溅射不伤地面',
+      '<p><b>v0.29</b> 机制轮（不做平衡测试）；以下从当前内容 / 引擎口径读取：</p>' +
+      '<ul>' +
+      '<li><b>防空导弹自带永远警戒（武器级 <code>alwaysOverwatch:' + (aaMisAlways29 ? 'true' : '未设') + '</code>，当前仅防空导弹）</b>：<b>不需要开警戒、不占 AP</b>；敌方单位进入射程 / 射界（并按武器规则可命中）时，防空车自动用防空导弹<b>警戒射击</b>（−' + owPenalty + ' 命中；<code>weaponOverwatchUsed</code> 标记本阶段已用）。<b>每阶段 1 发</b>；<b>自己行动结束后</b>（finishActivation）或<b>下一阶段开始</b>（startPhase）自动重新装填。与战舰「永警戒」同口径（结束自己激活后重新装填）。开火<b>不改变 / 不消耗</b> <code>unit.overwatch</code>（本身不需要开警戒）。</li>' +
+      '<li><b>速射高炮仍需开警戒（1 AP）</b>：防空车其余武器不享受永远警戒；想让速射高炮参与普通移动警戒，仍需花 1 AP 进入普通警戒（<code>unit.overwatch</code>），按普通警戒规则（一轮一次、开后解除；<code>_findOverwatchWeapon</code> 优先级 / 武器顺序不变）。开了普通警戒不会让导弹更强（导弹本来就永警戒）；导弹打完后仍可用其他武器按普通警戒规则打。</li>' +
+      '<li><b>转场：任何形态 / 层间切换都触发（视为经过空中）</b>：<code>ground↔air</code>、<code>air↔space</code>、<code>ground↔space</code> 六个方向全部触发；只要转场单位在敌方防空车「防空导弹」的射程 / 射界内（忽略目标领域与 LOS），该车自动警戒射击一次（−' + owPenalty + ' 命中；<b>不需要、不消耗、不改变</b> <code>unit.overwatch</code>；每次都占该武器本阶段 1 发，未重新装填不连发；每个合格防空车每次转场 1 发；目标死亡则停止）。位置：<b>转入太空</b>在离开原战场前、用原战场（目标=原位置）；<b>其余切换</b>在切换后、用目标战场（目标=新位置，air→ground 即落点）。命中被刀劈 → 直击 0 + 范围伤害 ' + aaMisSplash28 + '；未命中无伤；死亡处理同普通转场。引擎 <code>switchDomain</code> 结果带 <code>transitOverwatch</code>。</li>' +
+      '<li><b>空中溅射：不伤地面单位</b>：当导弹命中<b>空中 / 太空目标</b>，或<b>转场警戒命中</b>（<code>airHit</code>，无论 ground→space / space→ground / ground→air / air→space / air→ground / space→air，都视为在空中被击中）时，范围伤害（半径 1 内）只结算<b>同位置的非地面单位</b>；<b>地面单位（含相邻的地面合成人、地面帝国单位）不吃溅射</b>（<code>splashAirOnly</code>）。<b>打地面目标</b>（例如地面天使之羽被其它导弹击中）仍按原规则范围结算（范围内所有单位）。普通对空导弹主动打空中 / 空中的天使之羽也按空中溅射；无盾时每发 ' + aaMisSplash28 + '−甲3 = ' + Math.max(0, aaMisSplash28 - 3) + ' 点生命。</li>' +
+      '<li><b>与旧规则的关系</b>：v0.28 的防空导弹 85/24/5、过载机动（2AP / 闪避 +40 / 持续到下一轮结束 / 冷却 2）、以及 v0.27 及更早全部保留不变；v0.29 只改：防空导弹武器级永远警戒、任何转场触发、空中溅射只结算空中。存档 key 升为 <code>xinghai.content.v29</code>（key v29），旧 v28 及更早存档忽略（不删除）。</li>' +
+      '</ul>' +
+      '<h4>当前内容 v0.29 速查</h4>' +
+      '<table class="help-table"><thead><tr><th>项目</th><th>当前值</th><th>说明</th></tr></thead><tbody>' +
+      '<tr><td><b>防空导弹</b></td><td class="num">' + aaMisAcc28 + ' / ' + aaMisRange28 + ' / 范围 ' + aaMisSplash28 + '</td><td>命中 / 射程 / 范围伤害；<b>alwaysOverwatch=' + (aaMisAlways29 ? 'true' : '未设') + '</b>：无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填</td></tr>' +
+      '<tr><td><b>速射高炮</b></td><td class="num">' + (aaGun29.accuracy != null ? aaGun29.accuracy : 70) + '% / ' + (aaGun29.range != null ? aaGun29.range : 10) + '</td><td>命中 / 射程；<b>不享受永警戒</b>（alwaysOverwatch=' + (aaGunAlways29 ? 'true（应为 false）' : '未设/否') + '）：仍需 1 AP 开普通警戒</td></tr>' +
+      '<tr><td><b>转场警戒</b></td><td class="num">任何转场</td><td>ground↔air / air↔space / ground↔space 六向都触发；防空导弹自带永警戒；−' + owPenalty + ' 命中；不消耗 unit.overwatch</td></tr>' +
+      '<tr><td><b>空中溅射</b></td><td class="num">不伤地面</td><td>命中空中 / 太空目标或转场命中时，只结算同位置非地面单位；打地面目标仍地面溅射</td></tr>' +
+      '<tr><td><b>装填</b></td><td class="num">每阶段 1 发</td><td><code>weaponOverwatchUsed</code>：startPhase 全清；finishActivation 清自己</td></tr>' +
+      '</tbody></table>' +
+      '<p class="dim" style="font-size:11px">UI：防空车武器卡显示「防空导弹」chip「永警戒」+ 说明「无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填；任何转场触发；空中溅射不伤地面」；「速射高炮」显示「本武器不享受永远警戒：仍需 1 AP 开警戒」；单位卡 chip「导弹永警戒」+ trait；转场面板提示任何转场可能吃防空导弹警戒射击。</p>'
     );
 
     var nav = sections.map(function (s, i) {

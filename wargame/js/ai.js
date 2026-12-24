@@ -473,10 +473,12 @@
     return null;
   }
   // v0.8：有效闪避 = 透支后 1 回合内减半（floor）；v0.12：同格有敌步兵 → ×0.4（floor）。
+  // v0.28：过载机动（evasionBuff）——在透支/同格减益之后相加（55→95，与引擎 _effectiveEvasion 同口径）。
   function effectiveEvasionOf(ctx, target, tx, ty) {
     var e = unitEvasionOf(target); // v0.14 分域闪避（domainStats）
     if (target.evasionDebuffUntil != null && ctx.state.round <= target.evasionDebuffUntil) e = Math.floor(e * 0.5);
     if (target.infiltrator && coLocatedInfantryOf(ctx, target, tx, ty)) e = Math.floor(e * 0.4);
+    if (target.evasionBuffUntil != null && ctx.state.round <= target.evasionBuffUntil) e += Math.max(0, target.evasionBuffBonus || 0);
     return e;
   }
   // v0.8 天使歼击炮：镜像引擎 _damageAngelKiller（只对 orbitalReaction 天使）。
@@ -2658,6 +2660,49 @@
     return v;
   }
 
+  // v0.28：敌方在当前站位打进来的“期望伤害价值”（hp×worth + 盾×worth×0.3）。
+  // 与 evalHex 的 threat 循环同口径：武器可用/领域/射程/arc/LOS/命中/期望伤害/激光抗性；
+  // targetProbe 可传 Object.assign({}, unit, { evasionBuffUntil, evasionBuffBonus }) 估“过载后”的来袭伤害。
+  // 用途：过载机动（evasionBuff）价值 ≈ 来袭伤害价值的差值（被威胁才用；完全安全时为 0）。
+  function incomingDamageValue(ctx, unit, targetProbe) {
+    var arena = ctx.arena, rules = ctx.rules;
+    var target = targetProbe || unit;
+    var myCells = unitCellsAt(unit, target.x, target.y);
+    var selfCover = (unit.domain === 'ground' && !isDescendingNow(ctx, unit)) ? coverAt(ctx, arena, target.x, target.y) : 0;
+    var selfBlocksLaser = blocksLaserAt(ctx, arena, target.x, target.y);
+    var worth = worthOf(ctx, unit);
+    var total = 0;
+    for (var i = 0; i < ctx.enemies.length; i++) {
+      var e = ctx.enemies[i];
+      if (!e || e.hp <= 0 || e.boarded) continue;
+      var eCells = unitCellsNow(e);
+      var d = minDistBetweenCells(myCells, eCells);
+      var myNearCell = nearestCellToHex(myCells, e.x, e.y);
+      var los = null;
+      var losNeed = rules.losEnabled !== false && unit.domain === 'ground' && e.domain === 'ground';
+      for (var ei = 0; ei < e.weapons.length; ei++) {
+        var ew = e.weapons[ei];
+        if (!weaponUsable(e, ei, ctx.state)) continue;
+        if (!weaponDomainOk(ctx, e, ew, unit)) continue;
+        if (d < (ew.minRange || 0) || d > (ew.range != null ? ew.range : 0)) continue;
+        var eMelee = weaponIsMelee(ew);
+        if (rules.facingArcs && !ew.indirect && !eMelee && !WG.arcContains(e.facing, e.arc, e.x, e.y, myNearCell.x, myNearCell.y)) continue;
+        if (losNeed && !ew.indirect && !eMelee && !antiAirVsDescending(ctx, ew, unit)) {
+          if (los === null) los = losClear(ctx, arena, target.x, target.y, e.x, e.y);
+          if (!los) continue;
+        }
+        var hitE = estimateHit(ctx, e, target, ew, target.x, target.y, selfCover, selfBlocksLaser, 0, null, crossfirePenaltyFor(target, e.x, e.y, target.x, target.y));
+        if (hitE < 0) continue;
+        var exE = expectedDamage(ew, target, hitE / 100, e);
+        var thrMul = ew.laser ? (1 - terrainLaserResist(ctx.content, arena, target.x, target.y)) : 1;
+        total += (exE.hpDamage * worth + exE.shieldDamage * worth * 0.3) * thrMul;
+      }
+    }
+    return total;
+  }
+  // v0.29：防空导弹（antiAir && missile 武器）已自带武器级永远警戒（引擎自动开火、无需开警戒），
+  // 所以这里不再有任何“为防空车转场拦截而开警戒”的加成；普通警戒（含速射高炮）按下面的原逻辑评估。
+
   // 警戒的估计价值：可能打出的伤害 × 折扣 + 剩余 AP 仍可攻击的价值。
   function overwatchValue(ctx, unit, nowPairs, ap) {
     var w = ctx.w;
@@ -2785,6 +2830,28 @@
             bestVal = vHeal;
             best = { type: 'ability', abilityId: info.id, ab: ab, target: { x: unit.x, y: unit.y, arenaId: unit.arenaId }, value: vHeal, label: ab.name || info.id };
           }
+        }
+      } else if (ab.effect === 'evasionBuff') {
+        // v0.28 过载机动：被威胁时才用——价值 ≈ 减少的来袭伤害（hp×worth + 盾×worth×0.3）；
+        // 已生效不重复用（引擎也禁止）；完全安全（来袭伤害 0）不浪费 2AP；与当前最佳动作同尺度比较，不放弃明显更高价值的攻击。
+        // 施放是一次行动：消耗 2AP 与移动后近战折扣，之后能打的攻击按无折扣计。
+        if (unit.evasionBuffUntil != null && state.round <= unit.evasionBuffUntil) continue;
+        if (ap < apCost) continue;
+        var ebBonus = ab.evasionBonus != null ? Number(ab.evasionBonus) : 40;
+        var ebDur = ab.durationRounds != null ? Math.max(0, Math.floor(ab.durationRounds)) : 1;
+        if (!(ebBonus > 0)) continue;
+        var ebProbe = Object.assign({}, unit, { evasionBuffUntil: state.round + ebDur, evasionBuffBonus: ebBonus });
+        var dmgNow = incomingDamageValue(ctx, unit, unit);
+        if (!(dmgNow > 0.5)) continue; // 完全安全：不浪费 AP
+        var dmgBuffed = incomingDamageValue(ctx, unit, ebProbe);
+        var buffGain = Math.max(0, dmgNow - dmgBuffed);
+        if (!(buffGain > 0.5)) continue;
+        // 覆盖面：当轮余下 + 下一轮（durationRounds=1）→ 以当前敌方火力估 1 轮为下限，另按 1.5 倍折算下一轮残余威胁（节制估计）。
+        var ebValue = buffGain * 1.5;
+        var vEb = curBase + ebValue + sumPairs(nowPairs, ap - apCost, 0);
+        if (vEb > bestVal + 1e-6) {
+          bestVal = vEb;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: { x: unit.x, y: unit.y, arenaId: unit.arenaId }, value: vEb, label: ab.name || info.id };
         }
       } else if (ab.effect === 'sabotage') {
         var svAb = bestSabotage(ctx, unit, info, ab);

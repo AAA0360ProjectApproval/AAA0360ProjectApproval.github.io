@@ -297,6 +297,8 @@
       weaponAmmoMax: weapons.map(function (w) { return (w.ammo != null && isNum(w.ammo)) ? Math.max(0, Math.floor(w.ammo)) : null; }),
       evasionAura: (tpl.evasionAura && isNum(tpl.evasionAura.penalty)) ? { radius: isNum(tpl.evasionAura.radius) ? Math.max(0, tpl.evasionAura.radius) : 1, penalty: Math.max(0, tpl.evasionAura.penalty) } : null,
       weaponUsed: weapons.map(function () { return false; }),
+      // v0.29：武器级“永远警戒”（如防空导弹）每阶段一次；自己行动结束后/下一轮重新装填
+      weaponOverwatchUsed: weapons.map(function () { return false; }),
       weaponCooldown: weapons.map(function () { return -1; }),
       cooldowns: {},
       suppression: 0,
@@ -304,6 +306,9 @@
       apOverride: isNum(tpl.ap) ? Math.max(0, Math.floor(tpl.ap)) : null,
       nextApPenalty: 0,
       evasionDebuffUntil: -1,
+      // v0.28：过载机动（evasionBuff）；state.round <= evasionBuffUntil 时加 evasionBuffBonus
+      evasionBuffUntil: -1,
+      evasionBuffBonus: 0,
       turnPenalty: 0,
       overwatch: false,
       alwaysOverwatch: !!tpl.alwaysOverwatch,
@@ -1266,13 +1271,18 @@
     for (var i = 0; i < arena.units.length; i++) {
       var e = arena.units[i];
       if (e.side === side || e.hp <= 0) continue;
-      if (!(e.overwatch || e.alwaysOverwatch)) continue;
+      var normalOw = !!(e.overwatch || e.alwaysOverwatch);
+      var autoOw = (e.weapons || []).some(function (w, wi) { return w.alwaysOverwatch && !(e.weaponOverwatchUsed && e.weaponOverwatchUsed[wi]); });
+      if (!normalOw && !autoOw) continue; // v0.29：武器级永警戒（防空导弹）也算警戒覆盖
       var dummy = { side: side, domain: domain, x: x, y: y, hp: 1, maxHp: 1, arenaId: arenaId,
         footprint: [[0, 0]], size: 1,
         altitude: domain === 'air' ? (state.rules.airMaxAltitude || 3) : 0,
         descending: false, descendingRound: -1, attackDirs: [], evasion: 0, shield: 0, armor: 0 };
       for (var k = 0; k < (e.weapons || []).length; k++) {
-        if (_weaponCanHit(state, arena, e, e.weapons[k], dummy)) return true;
+        var wp = e.weapons[k];
+        if (!normalOw && !wp.alwaysOverwatch) continue;
+        if (wp.alwaysOverwatch && e.weaponOverwatchUsed && e.weaponOverwatchUsed[k]) continue;
+        if (_weaponCanHit(state, arena, e, wp, dummy)) return true;
       }
     }
     return false;
@@ -1411,6 +1421,8 @@
     if (target.evasionDebuffUntil != null && state.round <= target.evasionDebuffUntil) e = Math.floor(e * 0.5);
     // v0.12：近战搏杀（同格有敌步兵）→ 闪避×0.4（55→22、30→12…）。
     if (_coLocatedEnemyInfantry(state, target)) e = Math.floor(e * 0.4);
+    // v0.28：过载机动——闪避加成（在透支/同格减益之后相加；55→95 使常规攻击命中压到 5% 下限）。
+    if (target.evasionBuffUntil != null && state.round <= target.evasionBuffUntil) e += Math.max(0, target.evasionBuffBonus || 0);
     return e;
   }
   // v0.27：相邻敌方远程惩罚。远程武器（非近战）攻击时，若攻击者与同战场的某敌方单位相邻
@@ -1527,7 +1539,9 @@
     var targets = weapon.targets || ['ground'];
     // 从太空下降中的单位（本轮刚由 space 降到 ground/air）会被专业防空武器当作空中目标打。
     var antiAirVsDescending = !!weapon.antiAir && !!target.descending && target.descendingRound === state.round;
-    if (targets.indexOf(target.domain) < 0 && !antiAirVsDescending) return false;
+    // v0.28：地面↔太空转场经过空中（不停留）时，antiAir 武器可按“经过空中”处理（忽略领域/LOS）。仅转场警戒射击传 airTransit。
+    var airTransit = !!opts.airTransit && !!weapon.antiAir;
+    if (targets.indexOf(target.domain) < 0 && !antiAirVsDescending && !airTransit) return false;
     // v0.8：烟幕不再硬挡激光，改为在伤害结算里按 laserResist 减伤。
     if (target.domain === 'air') {
       var maxAlt = weapon.maxAltitude != null ? weapon.maxAltitude : 0;
@@ -1544,7 +1558,7 @@
       var effArc = weapon.arc != null ? weapon.arc : attacker.arc; // v0.9：武器自带弧（CIWS 360 / AK 120）优先
       if (!arcContains(attacker.facing, effArc, attacker.x, attacker.y, nc.x, nc.y)) return false;
     }
-    if (state.rules.losEnabled && !weapon.indirect && !melee && attacker.domain === 'ground' && target.domain === 'ground' && !antiAirVsDescending) {
+    if (state.rules.losEnabled && !weapon.indirect && !melee && attacker.domain === 'ground' && target.domain === 'ground' && !antiAirVsDescending && !airTransit) {
       if (!_hasLos(state, arena, attacker, target)) return false;
     }
     return true;
@@ -1727,16 +1741,23 @@
     }
   }
   // 刀劈导弹：直击伤害归零，仅以目标格为中心造成范围伤害（含目标、友军、敌军；目标只算一次）。
-  function _applyMissileDeflection(state, attacker, target, weapon, result) {
+  function _applyMissileDeflection(state, attacker, target, weapon, result, opts) {
     var splash = isNum(weapon.splash) ? Math.max(0, weapon.splash) : 0;
     var sr = weapon.splashRadius != null ? Math.max(0, weapon.splashRadius) : 1;
     var arena = state.arenas[target.arenaId];
     var tx = target.x, ty = target.y;
-    var victims = arena.units.filter(function (u) { return _hexToUnitMinDistance(tx, ty, u) <= sr; });
+    // v0.29：空中命中（转场拦截 airHit，或目标在 air/space 域）→ 范围伤害发生在空中，不伤地面单位（目标本人除外）。
+    var airSplash = !!((opts && opts.airHit) || target.domain === 'air' || target.domain === 'space');
+    var victims = arena.units.filter(function (u) {
+      if (_hexToUnitMinDistance(tx, ty, u) > sr) return false;
+      if (airSplash && u.uid !== target.uid && u.domain === 'ground') return false;
+      return true;
+    });
     var parts = [];
     result.deflected = true;
     result.splash = splash;
     result.splashRadius = sr;
+    result.splashAirOnly = airSplash;
     result.splashTargets = [];
     victims.forEach(function (u) {
       var d = _damageUnit(state, u, splash, attacker.side);
@@ -1848,7 +1869,7 @@
       }
     }
     // 天使之羽等带 deflectMissiles 的单位：刀劈导弹，仅吃范围伤害（导弹不进入多段分支）。
-    if (weapon.missile && target.deflectMissiles) return _applyMissileDeflection(state, attacker, target, weapon, result);
+    if (weapon.missile && target.deflectMissiles) return _applyMissileDeflection(state, attacker, target, weapon, result, opts);
     var dmg = isNum(weapon.damage) ? weapon.damage : 0;
     if (weapon.laser) {
       var lr = _laserResistOf(state, target);
@@ -2072,24 +2093,77 @@
         if (!!w.ciws !== (pass === 0)) continue;
         if (!_hasAmmo(watcher, wi)) continue;
         if (_weaponOnCooldown(state, watcher, wi)) continue;
+        // v0.29：武器级永警戒（防空导弹）本阶段已打过则不再用（普通警戒也不能重复用同一发）。
+        if (w.alwaysOverwatch && watcher.weaponOverwatchUsed && watcher.weaponOverwatchUsed[wi]) continue;
         if (_weaponCanHit(state, arena, watcher, w, target)) return wi;
       }
+    }
+    return -1;
+  }
+  // v0.29：不开普通警戒也能用的武器级“永远警戒”武器（当前只有防空车的防空导弹）。
+  function _findAutoOverwatchWeapon(state, watcher, target) {
+    var arena = state.arenas[watcher.arenaId];
+    for (var wi = 0; wi < (watcher.weapons || []).length; wi++) {
+      var w = watcher.weapons[wi];
+      if (!w.alwaysOverwatch) continue;
+      if (watcher.weaponOverwatchUsed && watcher.weaponOverwatchUsed[wi]) continue;
+      if (!_hasAmmo(watcher, wi)) continue;
+      if (_weaponOnCooldown(state, watcher, wi)) continue;
+      if (_weaponCanHit(state, arena, watcher, w, target)) return wi;
     }
     return -1;
   }
   function _triggerOverwatch(state, movingUnit) {
     if (!state.rules.overwatchEnabled) return;
     var arena = state.arenas[movingUnit.arenaId];
-    var watchers = arena.units.filter(function (u) { return u.side !== movingUnit.side && u.overwatch; });
+    // v0.29：候选不再只限 overwatch 单位——没开警戒也可能有武器级永警戒（防空导弹）。
+    var watchers = arena.units.filter(function (u) { return u.side !== movingUnit.side && u.hp > 0; });
     for (var i = 0; i < watchers.length; i++) {
       if (movingUnit.hp <= 0) break;
       var w = watchers[i];
-      if (!w.overwatch) continue;
-      var wi = _findOverwatchWeapon(state, w, movingUnit);
-      if (wi < 0) continue;
-      w.overwatch = false;
+      var wi = -1, usedNormal = false;
+      if (w.overwatch) {
+        wi = _findOverwatchWeapon(state, w, movingUnit);
+        if (wi < 0) continue;
+        w.overwatch = false;
+        usedNormal = true;
+      } else {
+        wi = _findAutoOverwatchWeapon(state, w, movingUnit);
+        if (wi < 0) continue;
+      }
+      if (w.weapons[wi].alwaysOverwatch && w.weaponOverwatchUsed) w.weaponOverwatchUsed[wi] = true;
       _applyAttack(state, w, movingUnit, wi, { overwatch: true, noOverwatchPenalty: !!w.weapons[wi].ciws });
+      if (!usedNormal) { /* 没开普通警戒：不消耗/不设置 overwatch */ }
     }
+  }
+  // v0.29：任何形态/层间转场（经过空中）→ 武器级永警戒的防空导弹自动警戒射击；不需要、不消耗、不改变 unit.overwatch。
+  // 每次转场每个合格防空车 1 发（用掉该武器的 weaponOverwatchUsed；重新装填后才能再打）；空中命中（airHit）。
+  function _transitMissileOverwatch(state, unit) {
+    var out = [];
+    if (!state || !state.rules || state.rules.overwatchEnabled === false) return out;
+    if (!unit || unit.hp <= 0) return out;
+    var arena = state.arenas[unit.arenaId];
+    if (!arena || !arena.units) return out;
+    var watchers = arena.units.filter(function (u) { return u.side !== unit.side && u.hp > 0; });
+    for (var i = 0; i < watchers.length; i++) {
+      if (unit.hp <= 0) break;
+      var w = watchers[i];
+      var wi = -1;
+      for (var k = 0; k < (w.weapons || []).length; k++) {
+        var wp = w.weapons[k];
+        if (!(wp.alwaysOverwatch && wp.missile && wp.antiAir)) continue; // 只永警戒的防空导弹（速射高炮不算）
+        if (w.weaponOverwatchUsed && w.weaponOverwatchUsed[k]) continue;
+        if (!_hasAmmo(w, k)) continue;
+        if (_weaponOnCooldown(state, w, k)) continue;
+        if (!_weaponCanHit(state, arena, w, wp, unit, { airTransit: true })) continue;
+        wi = k; break;
+      }
+      if (wi < 0) continue;
+      if (w.weaponOverwatchUsed) w.weaponOverwatchUsed[wi] = true;
+      var res = _applyAttack(state, w, unit, wi, { overwatch: true, airHit: true });
+      out.push({ attackerUid: w.uid, attackerName: w.name, weaponIndex: wi, weaponName: w.weapons[wi].name, result: res });
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- 技能
@@ -2099,6 +2173,10 @@
     if (!(unit.abilities || []).some(function (a) { return a === abilityId; })) return { ok: false, reason: '未拥有该技能' };
     var cd = unit.cooldowns[abilityId] || 0;
     if (cd > 0) return { ok: false, reason: '冷却中（还需 ' + cd + ' 轮）', cooldown: cd };
+    // v0.28：过载机动仍在生效时不能重复施放（防止跨战场结算让冷却提前归零后刷新）。
+    if (ab.effect === 'evasionBuff' && unit.evasionBuffUntil != null && state.round <= unit.evasionBuffUntil) {
+      return { ok: false, reason: '「' + (ab.name || abilityId) + '」仍在生效（到第 ' + unit.evasionBuffUntil + ' 轮结束）' };
+    }
     if (state.winner) return { ok: false, reason: '对局已结束' };
     if (state.arenas[unit.arenaId].type === 'orbit' && ab.targetArena === 'same' && ab.effect === 'wreckPush' && !ab.requiresWreckToken) return { ok: false, reason: '只能在战场使用' };
     if (ab.groundOnly && _arenaTypeIsOrbit(state.arenas[unit.arenaId])) return { ok: false, reason: '只能在地面战场使用' };
@@ -2575,6 +2653,15 @@
       result.targetUid = bShip.uid; result.boarded = true; result.shipName = bShip.name;
       _log(state, '【跳帮】' + unit.name + ' 突入「' + bShip.name + '」内部（近战累计 ' + (bShip.meleeDamage || 0) + ' ≥ ' + Math.ceil((bShip.maxHp || 0) * bTh) + '）：不受外来攻击；下回合开始时该舰直接击毁', { type: 'attack', side: unit.side });
       finishActivation(state, unit);
+    } else if (ab.effect === 'evasionBuff') {
+      // v0.28「过载机动」：2AP，闪避 +evasionBonus（55→95），持续到施放轮 +durationRounds 结束（当轮余下 + 下一轮整轮）。
+      var eb = ab.evasionBonus != null ? Number(ab.evasionBonus) : 40;
+      var ebDur = ab.durationRounds != null ? Math.max(0, Math.floor(ab.durationRounds)) : 1;
+      unit.evasionBuffBonus = eb;
+      unit.evasionBuffUntil = state.round + ebDur;
+      result.evasionBonus = eb;
+      result.untilRound = unit.evasionBuffUntil;
+      _log(state, unit.name + ' 使用「' + ab.name + '」：闪避 +' + eb + '（至第 ' + unit.evasionBuffUntil + ' 轮结束）', { type: 'ability', side: unit.side });
     } else if (ab.effect === 'restoreAP') {
       // v0.14「委以重任」：3CP/0AP，每单位一次，为自己恢复 AP（不超过最大 AP）。
       var rGain = ab.apGain != null ? ab.apGain : 2;
@@ -2792,6 +2879,17 @@
     var curArena = state.arenas[unit.arenaId];
     var cost = sw.cost || 0;
     var arenaChanged = choice.arenaId !== unit.arenaId;
+    // v0.29：任何形态/层间转场（ground↔air / air↔space / ground↔space 等，经过空中）→ 武器级永警戒的防空导弹自动打一发；
+    // 不需要防空车开普通警戒。去太空（ground→space、air→space）在离开原战场前用原战场、原位置；其余切换后用目标战场、新位置。
+    var transitKind = (from !== toDomain) ? (from + '>' + toDomain) : null;
+    var transitOverwatch = [];
+    if (transitKind && toDomain === 'space') {
+      transitOverwatch = _transitMissileOverwatch(state, unit);
+      if (unit.hp <= 0) {
+        if (!checkVictory(state)) { state.activeSide = otherSide(state.activeSide); advanceTurn(state); }
+        return { ok: true, unitUid: unit.uid, fromDomain: from, toDomain: from, arenaId: unit.arenaId, x: unit.x, y: unit.y, cost: 0, arenaChanged: false, died: true, transitOverwatch: transitOverwatch };
+      }
+    }
     if (arenaChanged) {
       var idx = curArena.units.indexOf(unit);
       if (idx >= 0) curArena.units.splice(idx, 1);
@@ -2819,7 +2917,15 @@
     var verb = verbMap[from + '>' + toDomain] || '转场';
     _log(state, unit.name + ' ' + verb + '：' + (DOMAIN_NAMES[from] || from) + ' → ' + (DOMAIN_NAMES[toDomain] || toDomain) +
       (arenaChanged ? '（' + (PHASE_NAMES[destArena.type] || destArena.name) + '战场）' : '') + '，AP-' + cost, { type: 'switch', side: unit.side });
-    var result = { ok: true, unitUid: unit.uid, fromDomain: from, toDomain: toDomain, arenaId: unit.arenaId, x: unit.x, y: unit.y, cost: cost, arenaChanged: arenaChanged };
+    // 其余转场（space→ground/air、ground/air→ground/air 等）：切换后用目标战场的永警戒防空导弹；目标位置 = 新位置。
+    if (transitKind && toDomain !== 'space') {
+      transitOverwatch = _transitMissileOverwatch(state, unit);
+      if (unit.hp <= 0) {
+        if (!checkVictory(state)) { state.activeSide = otherSide(state.activeSide); advanceTurn(state); }
+        return { ok: true, unitUid: unit.uid, fromDomain: from, toDomain: toDomain, arenaId: unit.arenaId, x: unit.x, y: unit.y, cost: cost, arenaChanged: arenaChanged, died: true, transitOverwatch: transitOverwatch };
+      }
+    }
+    var result = { ok: true, unitUid: unit.uid, fromDomain: from, toDomain: toDomain, arenaId: unit.arenaId, x: unit.x, y: unit.y, cost: cost, arenaChanged: arenaChanged, transitOverwatch: transitOverwatch };
     if (arenaChanged) {
       if (!checkVictory(state)) finishActivation(state, unit);
     } else {
@@ -2852,6 +2958,8 @@
       unit.nextMeleeDiscount = 0; // v0.27：激活结束清零
       unit.turnPenalty = 0; // 转向命中惩罚只到本次激活结束
       unit.attackDirs = []; // 交叉火力周期：结束自己的激活即清零
+      // v0.29：武器级永警戒（防空导弹）结束自己激活后重新装填（与战舰永警戒同口径）；普通 overwatch 不因此改变
+      unit.weaponOverwatchUsed = (unit.weapons || []).map(function () { return false; });
       if (unit.alwaysOverwatch) unit.overwatch = true; // 帝国战舰：结束激活后自动重新警戒
     }
     if (state.winner) return;
@@ -3096,6 +3204,7 @@
       u.turnPenalty = 0;
       u.overwatch = !!u.alwaysOverwatch; // 帝国战舰永远警戒（一轮一次，触发后本轮不再自动补）
       u.weaponUsed = u.weapons.map(function () { return false; });
+      u.weaponOverwatchUsed = u.weapons.map(function () { return false; }); // v0.29：武器级永警戒（防空导弹）每阶段重新装填
       Object.keys(u.cooldowns).forEach(function (k) {
         if (u.cooldowns[k] > 0) u.cooldowns[k] = Math.max(0, u.cooldowns[k] - 1);
       });

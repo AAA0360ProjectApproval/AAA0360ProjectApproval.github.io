@@ -228,13 +228,13 @@
     var refreshInfo = UI.contentNeedsRefresh ? UI.contentNeedsRefresh() : null;
     var refreshBanner = refreshInfo
       ? '<div class="home-note warn">' + UI.icon('alert') +
-          '<div><b>本地内容为旧版 v' + UI.esc(refreshInfo.stored) + '</b>，默认内容已更新到 <b>v' + UI.esc(refreshInfo.current) + '</b>（v0.27：相邻敌方远程惩罚（远程攻击者相邻敌方、目标不贴身 → 命中 −10）；天使之羽 AP 3→4、近战攻击 1→2 AP、移动后下一次近战 −1 AP（只作用于下一次行动，再移动可刷新）、可穿同层敌方单位所在格（进入敌占格移动力 ×2）；保留 v0.26：移动耗 AP（非舰每次 1；战舰每回合首移免费、之后 1 AP；有 AP 可多次移动）；圣骑反 Angel（圣裁光矛 28/65 AP2、圣盾重锤 27/80 AP2；对天使 +20 命中/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1 最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动命中 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；保留 v0.24 航母 hangar 2→1（HP100/盾50/维修0/轨道力2；开局只放飞 1 架战机）；圣骑回 2 台（tactical@28,12/@30,12、theater@32,14/@33,13、linked 战区@34,14/@35,13、linked 战术@31,4/@30,12）；Apex 各 +1 apex_mage（tactical@5,12、theater@6,15、linked 战区@8,14、linked 战术@5,13）；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.21 航母 120/70/AP3/机库/维修/释放、圣骑移速 10/12/14、机器人 HP8/2×5=10/60；保留 v0.20 Angel「跳帮」（2AP/0CP/射程1；近战累计≥舰最大HP 1/4；跳帮中不可选中；下回合舰毁；提前毁释放）；太空战机 orbitPower 0；orbit/linked orbit 各 +1 护卫（orbit 帝国 9/轨道力 14、linked orbit 帝国 7/轨道力 11:3）；新增「突击机器人」；保留 v0.19 舰船对空/太空 +10、v0.18 轨道太空战机 2→1（各留 (18,8)）；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14：舰船新数值——巡洋 100/60、护卫 70/40、缴获 60/30、炮船 24/8、歼击舰 20/10；CIWS 10×6=60；主炮 minRange 5/4/4/3；Angel 分域 55/14·65/16·75/18、近战 35 必中/对舰无视护盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵单次上限 12/受伤火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧存档仍可使用，但缺少的新字段按无新机制兼容；如需载入新版规则与数值，请在编辑器点「恢复默认」——<b>不会自动删除</b>本地内容。</div>' +
+          '<div><b>本地内容为旧版 v' + UI.esc(refreshInfo.stored) + '</b>，默认内容已更新到 <b>v' + UI.esc(refreshInfo.current) + '</b>（v0.29：防空导弹自带永远警戒（无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填）；速射高炮仍需 1 AP 开警戒；任何形态 / 层间转场（ground↔air / air↔space / ground↔space 等，视为经过空中）都触发防空导弹警戒射击；导弹命中空中目标（含天使之羽）的范围伤害只在空中结算（空中溅射），不伤地面单位（含相邻地面合成人）；保留 v0.28：防空车「防空导弹」85 命中 / 射程 24 / 范围伤害 5（被刀劈后仅范围 5）；地面↔太空转场时，处于警戒的防空车用防空导弹对转场中的单位警戒射击一次（−10 命中、开火后解除警戒；其他转场仍不触发）；天使之羽新技能「过载机动」2 AP / 闪避 +40（55→95）/ 持续到下一轮结束 / 冷却 2（常规攻击命中压到 5% 下限；必中与激光无掩体 100% 不变）；保留 v0.27：相邻敌方远程惩罚（远程攻击者相邻敌方、目标不贴身 → 命中 −10）；天使之羽 AP 3→4、近战攻击 1→2 AP、移动后下一次近战 −1 AP（只作用于下一次行动，再移动可刷新）、可穿同层敌方单位所在格（进入敌占格移动力 ×2）；保留 v0.26：移动耗 AP（非舰每次 1；战舰每回合首移免费、之后 1 AP；有 AP 可多次移动）；圣骑反 Angel（圣裁光矛 28/65 AP2、圣盾重锤 27/80 AP2；对天使 +20 命中/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1 最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动命中 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；保留 v0.24 航母 hangar 2→1（HP100/盾50/维修0/轨道力2；开局只放飞 1 架战机）；圣骑回 2 台（tactical@28,12/@30,12、theater@32,14/@33,13、linked 战区@34,14/@35,13、linked 战术@31,4/@30,12）；Apex 各 +1 apex_mage（tactical@5,12、theater@6,15、linked 战区@8,14、linked 战术@5,13）；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.21 航母 120/70/AP3/机库/维修/释放、圣骑移速 10/12/14、机器人 HP8/2×5=10/60；保留 v0.20 Angel「跳帮」（2AP/0CP/射程1；近战累计≥舰最大HP 1/4；跳帮中不可选中；下回合舰毁；提前毁释放）；太空战机 orbitPower 0；orbit/linked orbit 各 +1 护卫（orbit 帝国 9/轨道力 14、linked orbit 帝国 7/轨道力 11:3）；新增「突击机器人」；保留 v0.19 舰船对空/太空 +10、v0.18 轨道太空战机 2→1（各留 (18,8)）；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14：舰船新数值——巡洋 100/60、护卫 70/40、缴获 60/30、炮船 24/8、歼击舰 20/10；CIWS 10×6=60；主炮 minRange 5/4/4/3；Angel 分域 55/14·65/16·75/18、近战 35 必中/对舰无视护盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵单次上限 12/受伤火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧存档仍可使用，但缺少的新字段按无新机制兼容；如需载入新版规则与数值，请在编辑器点「恢复默认」——<b>不会自动删除</b>本地内容。</div>' +
           '<button class="btn btn-ghost btn-sm" data-action="open-editor">打开编辑器</button>' +
         '</div>'
       : '';
     var ignoredBanner = UI.contentMeta.ignoredLegacy
       ? '<div class="home-note warn">' + UI.icon('alert') +
-          '<div><b>检测到旧版内容存档（v26 或更早），已忽略</b>，当前使用 <b>v0.27 默认内容</b>（v0.27：相邻敌方远程惩罚（远程攻击者相邻敌方、目标不贴身 → 命中 −10）；天使之羽 AP 3→4、近战攻击 1→2 AP、移动后下一次近战 −1 AP（只作用于下一次行动，再移动可刷新）、可穿同层敌方单位所在格（进入敌占格移动力 ×2）；保留 v0.26：移动耗 AP（非舰每次 1；战舰每回合首移免费、之后 1 AP；有 AP 可多次移动）；圣骑反 Angel（圣裁光矛 28/65 AP2、圣盾重锤 27/80 AP2；对天使 +20 命中/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1 最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动命中 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；保留 v0.24 航母 hangar 2→1（HP100/盾50/维修0/轨道力2；开局只放飞 1 架战机）；圣骑回 2 台（tactical@28,12/@30,12、theater@32,14/@33,13、linked 战区@34,14/@35,13、linked 战术@31,4/@30,12）；Apex 各 +1 apex_mage（tactical@5,12、theater@6,15、linked 战区@8,14、linked 战术@5,13）；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.21 航母 120/70/AP3/机库/维修/释放、圣骑移速 10/12/14、机器人 HP8/2×5=10/60；保留 v0.20 Angel「跳帮」（2AP/0CP/射程1；近战累计≥舰最大HP 1/4；跳帮中不可选中；下回合舰毁；提前毁释放）；太空战机 orbitPower 0；orbit/linked orbit 各 +1 护卫（orbit 帝国 9/轨道力 14、linked orbit 帝国 7/轨道力 11:3）；新增「突击机器人」；保留 v0.19 舰船对空/太空 +10、v0.18 轨道太空战机 2→1（各留 (18,8)）；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14 舰船新数值/CIWS 10×6/主炮 min；Angel 分域与近战 35 必中/对舰无视盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵上限 5/火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧版自定义修改不会自动迁移；如需保留旧修改，请使用旧版导出的 JSON（详见文档）。<b>旧存档仍保留在本机，未被删除。</b></div>' +
+          '<div><b>检测到旧版内容存档（v28 或更早），已忽略</b>，当前使用 <b>v0.29 默认内容</b>（v0.29：防空导弹自带永远警戒（无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填）；速射高炮仍需 1 AP 开警戒；任何形态 / 层间转场（ground↔air / air↔space / ground↔space 等，视为经过空中）都触发防空导弹警戒射击；导弹命中空中目标（含天使之羽）的范围伤害只在空中结算（空中溅射），不伤地面单位（含相邻地面合成人）；保留 v0.28：防空车「防空导弹」85 命中 / 射程 24 / 范围伤害 5（被刀劈后仅范围 5）；地面↔太空转场时，处于警戒的防空车用防空导弹对转场中的单位警戒射击一次（−10 命中、开火后解除警戒；其他转场仍不触发）；天使之羽新技能「过载机动」2 AP / 闪避 +40（55→95）/ 持续到下一轮结束 / 冷却 2（常规攻击命中压到 5% 下限；必中与激光无掩体 100% 不变）；保留 v0.27：相邻敌方远程惩罚（远程攻击者相邻敌方、目标不贴身 → 命中 −10）；天使之羽 AP 3→4、近战攻击 1→2 AP、移动后下一次近战 −1 AP（只作用于下一次行动，再移动可刷新）、可穿同层敌方单位所在格（进入敌占格移动力 ×2）；保留 v0.26：移动耗 AP（非舰每次 1；战舰每回合首移免费、之后 1 AP；有 AP 可多次移动）；圣骑反 Angel（圣裁光矛 28/65 AP2、圣盾重锤 27/80 AP2；对天使 +20 命中/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1 最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动命中 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；保留 v0.24 航母 hangar 2→1（HP100/盾50/维修0/轨道力2；开局只放飞 1 架战机）；圣骑回 2 台（tactical@28,12/@30,12、theater@32,14/@33,13、linked 战区@34,14/@35,13、linked 战术@31,4/@30,12）；Apex 各 +1 apex_mage（tactical@5,12、theater@6,15、linked 战区@8,14、linked 战术@5,13）；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.21 航母 120/70/AP3/机库/维修/释放、圣骑移速 10/12/14、机器人 HP8/2×5=10/60；保留 v0.20 Angel「跳帮」（2AP/0CP/射程1；近战累计≥舰最大HP 1/4；跳帮中不可选中；下回合舰毁；提前毁释放）；太空战机 orbitPower 0；orbit/linked orbit 各 +1 护卫（orbit 帝国 9/轨道力 14、linked orbit 帝国 7/轨道力 11:3）；新增「突击机器人」；保留 v0.19 舰船对空/太空 +10、v0.18 轨道太空战机 2→1（各留 (18,8)）；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14 舰船新数值/CIWS 10×6/主炮 min；Angel 分域与近战 35 必中/对舰无视盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵上限 5/火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧版自定义修改不会自动迁移；如需保留旧修改，请使用旧版导出的 JSON（详见文档）。<b>旧存档仍保留在本机，未被删除。</b></div>' +
           '<button class="btn btn-ghost btn-sm" data-action="open-editor">打开编辑器</button>' +
         '</div>'
       : '';
@@ -1443,6 +1443,9 @@
     });
     h += '</div>';
     h += '<div class="domain-meta">' + UI.esc(UI.transitionText(tr)) + (curForm === 'air' && tr.airApPenalty > 0 ? '（当前 AP 上限 ' + apMax + '）' : '') + '</div>';
+    if (domains.length > 1) {
+      h += '<div class="w-note">v0.29：<b>任何形态 / 层间转场</b>（ground↔air / air↔space / ground↔space 等，视为经过空中）时，若被敌方<b>防空车的防空导弹</b>（<code>alwaysOverwatch</code>，自带永远警戒：无需开警戒、不占 AP、每阶段 1 发）射程覆盖，它会用防空导弹对转场中的你<b>警戒射击</b>（−10 命中；开火后该武器本阶段已用；命中会被刀劈 → 仅范围伤害；<b>空中溅射不伤地面单位</b>，含相邻地面合成人）；速射高炮不享受永警戒、转场也不会触发；「深降」安全落点规则不变（防空导弹 targets=air，不计入落点禁入区）。</div>';
+    }
     if (!multi) { h += '</div>'; return h; }
     if (!own) { h += '<div class="field-empty">这是敌方多域单位，仅可查看其形态与转场规则。</div></div>'; return h; }
     var opts = (d.switchInfo && d.switchInfo.ok && Array.isArray(d.switchInfo.options)) ? d.switchInfo.options : [];
@@ -1525,6 +1528,7 @@
     var isMissionU = !!u.mission;
     var isTurret = !!(u.turret || tpl.turret);
     var isAlwaysOv = !!(u.alwaysOverwatch || tpl.alwaysOverwatch);
+    var hasAlwaysOvWU = (u.weapons || []).some(function (wA) { return wA.alwaysOverwatch === true; });
     var turnPen = Number(u.turnPenalty) || 0;
     var nextApPen = Number(u.nextApPenalty) || 0;
     var evDebuff = !!(u.evasionDebuffUntil != null && G.round <= u.evasionDebuffUntil);
@@ -1565,6 +1569,10 @@
     var adjRangedRuleU = (G.rules && G.rules.adjacentRangedPenalty != null) ? Number(G.rules.adjacentRangedPenalty) : 10;
     var meleeDiscRuleU = (G.rules && G.rules.meleeMoveDiscount != null) ? Number(G.rules.meleeMoveDiscount) : 1;
     var passMultRuleU = (G.rules && G.rules.enemyPassCostMult != null) ? Number(G.rules.enemyPassCostMult) : 2;
+    /* v0.28：过载机动（evasionBuff）——闪避加成 / 持续到下一轮结束 */
+    var evasionBuffUntilU = (u.evasionBuffUntil != null) ? Number(u.evasionBuffUntil) : -1;
+    var evasionBuffBonusU = Math.max(0, Number(u.evasionBuffBonus) || 0);
+    var evasionBuffOnU = evasionBuffBonusU > 0 && evasionBuffUntilU >= (G.round || 0);
     /* v0.14：分域属性 / 广域护盾 / 步兵分散 & 火力下降 */
     var domStatsU = u.domainStats || (UI.gUnitDef(u) || {}).domainStats || null;
     var moveNowU = UI.unitMoveOf ? UI.unitMoveOf(u) : (Number(u.move) || 0);
@@ -1620,6 +1628,7 @@
     if (cmdPen) html += '<span class="chip danger" title="' + UI.attr((u.side === 'apex' ? '旗舰损失：Apex 全体命中 ' : '指挥链惩罚：本层命中 ') + cmdPen + '（引擎命中率已自动计入）') + '">' + (u.side === 'apex' ? '旗舰损失 ' : '指挥链 ') + cmdPen + ' 命中</span>';
     if (isTurret) html += '<span class="chip gold" title="炮塔自动朝向：移动后自动把朝向转向威胁最高 / 可击杀的可攻击目标（不改变移动经济）">炮塔自动朝向</span>';
     if (isAlwaysOv) html += '<span class="chip gold" title="帝国战舰永远警戒：每轮开始 / 结束激活后自动警戒；一轮一次；近防炮优先且不吃 −10 命中惩罚">永警戒</span>';
+    if (hasAlwaysOvWU) html += '<span class="chip gold" title="防空导弹自带永远警戒（v0.29）：无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填；速射高炮仍需 1 AP 开警戒">导弹永警戒</span>';
     if (turnPen) html += '<span class="chip danger" title="转向惩罚：本次激活已手动转向 → 之后攻击命中 −15（0 AP，不叠加；攻击后/结束激活清除）">转向 −' + turnPen + ' 命中</span>';
     if (nextApPen) html += '<span class="chip danger" title="透支灵能：下次行动 AP −' + nextApPen + '">透支：下次 AP −' + nextApPen + '</span>';
     if (evDebuff) html += '<span class="chip danger" title="透支灵能：闪避减半至第 ' + u.evasionDebuffUntil + ' 轮">闪避减半</span>';
@@ -1652,6 +1661,7 @@
     }
     if (passEnemyU) html += '<span class="chip gold" title="穿越敌方单位（v0.27）：可穿过与自身同层的敌方单位所在格；每进入一个含同层敌方的格子，该步移动力 ×' + passMultRuleU + '；不能停在敌方非步兵单位格（仍可钻入 1 个敌方步兵同格）；其他单位照旧不能穿敌">可穿敌 · 穿格 ×' + passMultRuleU + '</span>';
     if (hasMeleeU) html += '<span class="chip ' + (nextMeleeDiscU > 0 ? 'gold' : '') + '" title="近战行动点（v0.27）：近战攻击基础 ' + meleeBaseU + ' AP；成功移动后下一次行动若用近战武器 → 该次 −' + meleeDiscRuleU + ' AP（只作用于下一次行动；其他行动会消耗折扣；再移动可刷新）">' + (nextMeleeDiscU > 0 ? '移动后近战 −' + nextMeleeDiscU + '（下次 ' + Math.max(0, meleeBaseU - nextMeleeDiscU) + ' AP）' : '近战 ' + meleeBaseU + ' AP') + '</span>';
+    if (evasionBuffOnU) html += '<span class="chip gold" title="过载机动（v0.28）：闪避 +' + evasionBuffBonusU + '，当前有效闪避 ' + evNow.effective + '%；持续到第 ' + evasionBuffUntilU + ' 轮结束；常规攻击命中被压到 5% 下限；必中 / 激光无掩体 100% 仍 100%">过载机动生效中：闪避 ' + evNow.effective + '（至第 ' + evasionBuffUntilU + ' 轮）</span>';
     if (steadyValU > 0) html += '<span class="chip ' + (steadyOnU ? 'gold' : '') + '" title="稳态射击 steadyAim：本回合未移动 → 命中 +' + steadyValU + '（已计入命中率）；本回合一旦移动（任意一次）即失效">稳定射击 ' + (steadyOnU ? '+' + steadyValU : '已失效') + '</span>';
     if (angelHuntU > 0) html += '<span class="chip danger" title="圣印：被圣骑圣裁命中，下次激活开始时 AP 降低 ' + angelHuntU + '（同轮最多 −2；扣完清零）；下次 AP 预估 ' + Math.max(0, apMax - angelHuntU) + '（基础 ' + apMax + '）">圣印 −' + angelHuntU + ' 下次 AP</span>';
     if (baneApPenU > 0) html += '<span class="chip gold" title="圣印（angelBane.apPenalty=' + baneApPenU + '）：命中天使之羽 → 其下次激活 AP−' + baneApPenU + '；同轮最多累计 −2；下次激活开始时扣 AP 并清零；日志【圣印】">圣印 · 命中天使 AP−' + baneApPenU + '</span>';
@@ -1686,7 +1696,7 @@
       '<span class="stat"><span>压制抗性</span><b>' + (u.suppressionResist || 0) + '</b></span>' +
     '</div>';
     // 围猎光环 / 刀劈导弹 / 下降中 / 轨道反应 / 交叉火力 / 指挥链 / 旗舰 / 临时任务（v0.3~v0.6）
-    if (ownAura || evNow.penalty > 0 || ownDeflect || isDesc || ownReaction || crossDirs.length || cmdPen || isCmdNode || isFlagship || isMissionU || isTurret || isAlwaysOv || turnPen || nextApPen || evDebuff || wreckTok || ownWreckAb || isDeepU || ownSabotAb || duelInfU || duelInfilU || isInfU || isShipU || isFighterU || isCarrierU || isRobotU || boardedShipU || myShipU || (u.ship && meleeDmgU > 0) || steadyValU > 0 || angelHuntU > 0 || baneApPenU > 0 || hasMeleeU || passEnemyU || (u.weapons || []).some(function (w) { return w.angelBane; }) || isDefU || isStructU || moveNoteU || domStatsU || wideMaxU > 0) {
+    if (ownAura || evNow.penalty > 0 || ownDeflect || isDesc || ownReaction || crossDirs.length || cmdPen || isCmdNode || isFlagship || isMissionU || isTurret || isAlwaysOv || turnPen || nextApPen || evDebuff || wreckTok || ownWreckAb || isDeepU || ownSabotAb || duelInfU || duelInfilU || isInfU || isShipU || isFighterU || isCarrierU || isRobotU || boardedShipU || myShipU || (u.ship && meleeDmgU > 0) || steadyValU > 0 || angelHuntU > 0 || baneApPenU > 0 || hasMeleeU || passEnemyU || evasionBuffOnU || hasAlwaysOvWU || (u.weapons || []).some(function (w) { return w.angelBane; }) || isDefU || isStructU || moveNoteU || domStatsU || wideMaxU > 0) {
       html += '<div class="trait-box">';
       if (isRobotU) { var rwU = (u.weapons || [])[0] || {}; html += '<div class="trait-line"><span class="t-ic">' + UI.icon('users') + '</span><span><b>突击机器人（v0.20/v0.21）</b>：Apex 陆军（<code>robot:true</code>）；HP ' + u.hp + ' / 盾 ' + (u.shield || 0) + ' / 甲 ' + (u.armor || 0) + ' / 闪 ' + (u.evasion || 0) + ' / 移 ' + moveNowU + ' / AP 2；机器人群 ' + (rwU.damage || 2) + '×' + (UI.shotsOf ? UI.shotsOf(rwU) : (rwU.shots || 5)) + '=' + ((rwU.damage || 2) * (UI.shotsOf ? UI.shotsOf(rwU) : (rwU.shots || 5))) + '、r' + (rwU.range || 8) + '、' + (rwU.accuracy || 60) + '%、压制 ' + (rwU.suppression || 2) + '、AP1；无技能；<b>不吃步兵分散/火力因子</b>（不是 infantry）；不产舰骸；无 infiltrator/ship；可被同格/范围/近战；用于<b>交叉火力、压制、堵路/挡圣骑</b>，代替合成人清杂。</span></div>'; }
       if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>跳帮中（v0.20）</b>：在「' + UI.esc((myShipU && myShipU.name) || '敌舰') + '」内部；不受任何外来攻击/技能/范围伤害、不可选中、不可行动；<b>下回合开始</b>时该舰直接击毁、你在该舰位置重新出现（存活）；若该舰提前被击毁，你立即脱出（不被陪葬）；跳帮消耗 2 AP 并结束本次激活。</span></div>';
@@ -1704,6 +1714,7 @@
       if (moveNoteU && !isStructU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('move') + '</span><span><b>移动（v0.26）</b>：非舰每次移动耗 <b>' + baseMoveCostU + ' AP</b>；战舰每回合首次移动免费（本回合已用 ' + shipFreeUsedU + ' / ' + shipFreeLimitU + '，剩余 <b>' + freeLeftU + '</b> 次），之后每次 ' + baseMoveCostU + ' AP；<b>有 AP 可多次移动</b>（本回合已移动 ' + moveCountU + ' 次）；下一次移动实付 <b>' + moveCostU + ' AP</b>；<b>移动后若还有 AP 不会自动结束激活</b>；AP 不足且无免费舰移时不可移动；AP 用尽且无免费舰移会自动结束。' + (passEnemyU ? '<b>可穿敌（v0.27）</b>：可穿过同层敌方单位所在格，进入敌占格该步移动力 ×<b>' + passMultRuleU + '</b>（不能停在敌方非步兵单位格）。' : '') + '</span></div>';
       if (hasMeleeU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('sword') + '</span><span><b>近战与行动点（v0.27）</b>：AP 上限 <b>' + apMax + '</b>（天使之羽 v0.27 为 4）；「' + UI.esc(meleeWU.name || '近战攻击') + '」基础 <b>' + meleeBaseU + ' AP</b>（必中 / 对舰无视盾 / 无限）；<b>移动后下一次近战 −' + meleeDiscRuleU + '</b>：<b>成功移动后下一次行动</b>若用带 <code>melee:true</code> 的武器攻击 → 该次行动点 <b>−' + meleeDiscRuleU + '</b>（' + meleeBaseU + '→' + Math.max(0, meleeBaseU - meleeDiscRuleU) + '）；只作用于下一次行动：远程 / 技能 / 转向 / 警戒 / 转场会消耗折扣，再移动会刷新；当前' + (nextMeleeDiscU > 0 ? '<b>有折扣（下次近战 ' + Math.max(0, meleeBaseU - nextMeleeDiscU) + ' AP）</b>' : '无折扣') + '。机动穿插：AP ' + apMax + ' 时可「移动（1 AP）→ 近战（' + Math.max(0, meleeBaseU - meleeDiscRuleU) + ' AP）」连做两次；原地近战每次 ' + meleeBaseU + ' AP（鼓励穿插，不站桩）。</span></div>';
       if (passEnemyU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('move') + '</span><span><b>穿越敌方单位（v0.27）</b>：寻路 / 可达格允许穿过<b>与自身同层</b>的敌方单位所在格；<b>每进入一个含同层敌方的格子，该步移动力 ×' + passMultRuleU + '</b>（地面按地形成本 ×' + passMultRuleU + '，空 / 太每格 1→' + passMultRuleU + '）；<b>不能停在</b>敌方非步兵单位格（仍可钻入恰好 1 个敌方步兵同格）；每次移动仍 1 AP；警戒按路径逐格触发照旧；其他单位不受影响（照旧不能穿敌）。</span></div>';
+      if (evasionBuffOnU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('zap') + '</span><span><b>过载机动生效中（v0.28）</b>：闪避 <b>+' + evasionBuffBonusU + '</b>（基础 ' + evNow.rawBase + '% → 有效 <b>' + evNow.effective + '%</b>）；<b>至第 ' + evasionBuffUntilU + ' 轮结束</b>（施放当轮余下 + 下一轮整轮）；生效中不能重复施放；常规攻击命中被压到 <b>5% 下限</b>，必中 / 激光打无掩体 <b>100%</b> 不变。</span></div>';
       if (angelHuntU > 0) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>圣印（v0.26）</b>：被圣骑「圣裁」命中 → 下次激活开始时 AP 降低 <b>' + angelHuntU + '</b>（同轮最多累计 −2；扣完清零）；<b>下次 AP 预估：基础 ' + apMax + ' − ' + angelHuntU + ' = ' + Math.max(0, apMax - angelHuntU) + '</b>；命中你的圣骑武器带 <code>angelBane.apPenalty</code>。</span></div>';
       if (steadyValU > 0) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>稳态射击（steadyAim，v0.26）</b>：本回合<b>未移动</b> → 命中 <b>+' + steadyValU + '</b>（当前' + (steadyOnU ? '生效' : '已失效') + '；已计入目标命中率/预览）；本回合一旦移动（任意一次，含免费舰移）即失效。</span></div>';
       if ((u.weapons || []).some(function (w) { return w.angelBane; })) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>圣裁（angelBane，v0.26）</b>：对<b>天使之羽</b>命中 <b>+20</b> 且<b>全额伤害</b>；对<b>非天使</b>目标伤害 <b>×0.25</b>（命中 +20 仅对天使；两种加成都已计入目标命中/伤害预览）；<b>圣印</b>：命中天使 → 其下次激活 AP−' + (baneApPenU || 1) + '（同轮最多累计 −2；下次激活开始时扣 AP 并清零；日志【圣印】）。</span></div>';
@@ -1719,6 +1730,7 @@
       if (duelInfilU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>同格搏杀（步兵）</b>：与敌方合成人「' + UI.esc(duelInfilU.name || '合成人') + '」同格；你（步兵）攻击它：<b>25% 自伤</b>（自身承受本次总伤×0.5、攻击不命中它）；其他友军<b>远程（range&gt;1）</b>攻击它：命中后 <b>40%</b> 转打你（同侧=误伤友军，异侧=误中）；合成人攻击你正常。</span></div>';
       else if (isInfU && !duelInfilU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('info') + '</span><span><b>步兵 · 同格搏杀规则</b>：若与你同格的是敌方合成人（Angel / 普通合成人），你攻击它时 <b>25% 自伤</b>（自身承受本次总伤×0.5）；其他友军远程（range&gt;1）攻击它命中后 <b>40%</b> 转打你（同侧=误伤友军，异侧=误中）；合成人同格时闪避 ×0.4。当前未与敌方合成人同格。</span></div>';
       if (isDeepU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('orbit') + '</span><span><b>深降</b>：跨战场转场 / 增援入场时可选<b>任意合法空格</b>，只要不在敌方警戒范围内（敌方 <code>overwatch</code> / <code>alwaysOverwatch</code> 单位的任一武器按 range / arc / targets 覆盖该格；红/斜线格 = 禁入区）。没有安全格时回退原入场规则并警告。进入轨道为制轨贡献 <b>' + orbPowerU + '</b>（轨道力）。</span></div>';
+      if (hasAlwaysOvWU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>防空导弹 · 永远警戒（v0.29）</b>：防空导弹自带 <code>alwaysOverwatch</code>——<b>无需开警戒、不占 AP</b>，敌方进入射程即自动警戒射击；<b>每阶段 1 发</b>，<b>自己行动结束后 / 下一轮重新装填</b>（与战舰永警戒同口径）；开火不改变 / 不消耗 <code>unit.overwatch</code>；<b>任何形态 / 层间转场</b>（ground↔air / air↔space / ground↔space 等，视为经过空中）都会触发防空导弹警戒射击（−10 命中；开火后该武器本阶段已用）；命中被刀劈 → 仅范围伤害，空中溅射不伤地面单位（含相邻地面合成人）；<b>速射高炮仍需 1 AP 开警戒</b>（普通警戒），不享受永警戒。</span></div>';
       if (isTurret) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>炮塔自动朝向</b>：移动结束后，引擎自动把朝向转向射界/射程内可攻击的「一发可击毁」目标，否则威胁最高者；只影响 facing / 射界（炮塔与移动朝向解耦），不消耗额外 AP。攻击前仍可手动转向。</span></div>';
       if (isAlwaysOv) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>永远警戒</b>：帝国战舰（巡洋舰 / 护卫舰 / 天使歼击舰）每轮开始自动进入警戒，结束自己激活后自动重新警戒；无需花 AP；<b>一轮一次</b>警戒射击（用掉后到下次装填 / 下一轮），不是无限连射。警戒射击用 <b>近防炮（CIWS）优先</b>，且近防炮不吃警戒射击的 −10 命中减益；普通武器警戒仍 −10。</span></div>';
       if (turnPen) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>转向惩罚 ' + turnPen + '</b>：本次激活已手动转向 → 之后攻击命中 <b>−' + turnPen + '</b>（转向 0 AP；多次转向不叠加）；攻击后 / 结束激活清除；坦克炮塔自动朝向不触发。</span></div>';
@@ -2022,6 +2034,7 @@
       if (isLaser) tags += ' <span class="cost-chip laser" title="激光：目标无掩体时必中；有掩体按普通公式；烟幕不再挡激光，但激光伤害 −75%">激光</span>';
       if (isAntiAir) tags += ' <span class="cost-chip aa" title="专业防空武器：对空中目标伤害高（数值已直接写在伤害上，不额外乘伤）；仍受对空高度限制">防空</span>';
       if (isMissile) tags += ' <span class="cost-chip missile" title="导弹：命中后溅射半径内所有单位；可被刀劈导弹——直击 0、仅受范围伤害">导弹</span>';
+      if (wd.alwaysOverwatch === true) tags += ' <span class="cost-chip gold" title="永远警戒（v0.29，武器级 alwaysOverwatch）：无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填；开火不改变 unit.overwatch">永警戒</span>';
       if (recoilV > 0) tags += ' <span class="cost-chip recoil" title="后坐力：开火后沿反方向后退 ' + recoilV + ' 格（命中与否）；无合法格则原地">后坐力 ' + recoilV + '</span>';
       if (isAngelKiller) tags += ' <span class="cost-chip ak" title="天使歼击炮：命中天使时若伤害 > 剩余护盾/2 → 护盾过载（盾→0；身体 = 伤害 − 盾/2，不扣甲）；身体伤害会致死时天使自动透支（身体减半、下次 AP −2、闪避减半 1 回合）">天使歼击</span>';
       if (isCiws) tags += ' <span class="cost-chip ciws" title="近防炮（CIWS）：警戒射击优先使用；不吃警戒射击 −10 命中减益；弧 360° / 短射程">近防炮</span>';
@@ -2053,7 +2066,9 @@
       if (isCiws) notes += '<div class="w-note ciws">' + UI.icon('shield') + '<b>近防炮（CIWS，v0.14）</b>：每发 <b>' + (Number(wd.damage) || 0) + ' 伤 × ' + shotsN + ' 发 = ' + ((Number(wd.damage) || 0) * shotsN) + '</b>（主战坦克主炮威力 × ' + shotsN + '）；' + (wd.accuracy || 0) + '%；r' + (wd.range != null ? wd.range : '?') + '；arc ' + (wd.arc != null ? wd.arc : 360) + '°；对空 / 对地；0 AP；近程点防御——<b>警戒射击优先使用</b>，不吃警戒射击 −10 命中惩罚（普通武器仍 −10）；一轮一次警戒。</div>';
       if (cdActive) notes += '<div class="w-note warn">' + UI.icon('alert') + '武器冷却中：发射后下一轮禁射（' + (w.cdUntil === G.round ? '本轮' : '下一轮') + '不能开火；至第 ' + (w.cdUntil + 1) + ' 轮恢复）。</div>';
       if (isAntiAir) notes += '<div class="w-note aa">' + UI.icon('target') + '专业防空：可攻击空中目标，以及本轮从太空降下、处于「下降中」的地面单位（掩体按 0、无视地面视线阻挡）；不额外乘伤。</div>';
-      if (isMissile) notes += '<div class="w-note missile">' + UI.icon('target') + '导弹：命中后对半径 ' + splashR + ' 内所有单位造成 ' + splashV + ' 点范围伤害；若目标会「刀劈导弹」，直击伤害为 0、仅受范围伤害（未命中不触发）。</div>';
+      if (isMissile) notes += '<div class="w-note missile">' + UI.icon('target') + '导弹：命中后对半径 ' + splashR + ' 内所有单位造成 ' + splashV + ' 点范围伤害；若目标会「刀劈导弹」，直击伤害为 0、仅受范围伤害（未命中不触发）。<b>空中溅射（v0.29）</b>：命中空中 / 太空目标，或转场警戒命中（视为在空中）时，范围伤害<b>只结算同位置的空中 / 太空单位，地面单位（含相邻地面合成人）不吃溅射</b>；打地面目标仍按地面溅射（范围内所有单位）。</div>';
+      if (wd.alwaysOverwatch === true) notes += '<div class="w-note aa-transit">' + UI.icon('target') + '<b>防空导弹 · 永远警戒（v0.29）</b>：本武器自带 <code>alwaysOverwatch</code>——<b>无需开警戒、不占 AP</b>，敌方进入射程即自动警戒射击（−10 命中）；<b>每阶段 1 发</b>，<b>自己行动结束后 / 下一轮重新装填</b>；开火不改变 / 不消耗 <code>unit.overwatch</code>；<b>任何形态 / 层间转场</b>（ground↔air / air↔space / ground↔space 等，视为经过空中）都会触发（目标视为经过空中、忽略 LOS 与领域限制；命中被刀劈 → 仅范围伤害 ' + splashV + '；空中溅射不伤地面单位）；普通移动警戒照旧。</div>';
+      else if (hasAlwaysOvWU) notes += '<div class="w-note aa-transit">' + UI.icon('target') + '<b>本武器不享受永远警戒（v0.29）</b>：仍需花 <b>1 AP</b> 进入普通警戒（<code>unit.overwatch</code>）后才能在敌方移动 / 转场时警戒射击；与同单位自带永警戒的防空导弹分开：导弹无需开警戒、每阶段 1 发，本武器要开警戒、普通警戒规则（一轮一次）。</div>';
       if (recoilV > 0) notes += '<div class="w-note recoil">' + UI.icon('move') + '后坐力：开火后（无论命中）向反方向后退 ' + recoilV + ' 格；被挡住则原地不动。</div>';
       if (ammoZero) notes += '<div class="w-note warn">' + UI.icon('alert') + '弹药已耗尽：整场不再恢复，后续阶段也不能使用。</div>';
       html += '<div class="weapon-row' + (used ? ' is-used' : '') + (ammoZero ? ' is-empty-ammo' : '') + (isTargeting ? ' is-targeting' : '') + '">' +
@@ -2084,6 +2099,13 @@
         cost += '<span class="cost-chip" title="0 AP（可在用完 AP 后接；本次已移动且 AP 0 则激活结束不可用）">0 AP</span>';
         cost += '<span class="cost-chip cp" title="每单位（每个 Angel）整局只能使用一次">每单位一次</span>';
         cost += '<span class="cost-chip" title="仅对自己（target: self）">仅自身</span>';
+      }
+      if (ab.effect === 'evasionBuff') {
+        var evBC = ab.evasionBonus != null ? Number(ab.evasionBonus) : 40;
+        cost += '<span class="cost-chip gold" title="闪避加成（在透支 / 同格减益之后相加；55→95）">闪避 +' + evBC + '</span>';
+        cost += '<span class="cost-chip" title="持续到施放后的下一轮结束（当轮余下时间也生效）">持续到下一轮结束</span>';
+        cost += '<span class="cost-chip" title="仅对自己（target: self）">仅自身</span>';
+        if (evasionBuffOnU) cost += '<span class="cost-chip gold" title="仍在生效：不能重复施放">生效中</span>';
       }
       if (ab.requiresOrbitalControl) cost += '<span class="cost-chip cp">需制轨权</span>';
       if (cmdSt && cmdSt.orbitalDisabled && ab.requiresOrbitalControl && u.side === 'concord') cost += '<span class="cost-chip fire" title="轨道指挥节点损失：帝国轨道技能不可用（指挥链中断）">轨道禁用</span>';
@@ -2139,6 +2161,10 @@
         '<div class="ab-main"><div class="ab-name">' + UI.esc(ab.name || a.id) + ' ' + cost + '</div>' +
         (ab.desc ? '<div class="ab-desc">' + UI.esc(ab.desc) + '</div>' : '') +
         (function () {
+          if (ab.effect === 'evasionBuff') {
+            var evBN = ab.evasionBonus != null ? Number(ab.evasionBonus) : 40;
+            return '<div class="ab-note ' + (evasionBuffOnU ? 'warn' : '') + '">' + UI.icon('zap') + '<b>过载机动（v0.28）</b>：<b>' + (ab.apCost != null ? ab.apCost : 2) + ' AP / ' + (ab.cpCost || 0) + ' CP / 冷却 ' + (ab.cooldown != null ? ab.cooldown : 2) + ' 轮</b>；仅自身；<b>闪避 +' + evBN + '</b>（55→95），持续到施放后的<b>下一轮结束</b>（当轮余下也生效）；生效中不能重复施放；常规攻击命中被压到 <b>5% 下限</b>；必中 / 激光打无掩体 <b>100%</b> 仍按原规则。</div>';
+          }
           if (ab.effect === 'boardShip') {
             var bThN = ab.threshold != null ? Number(ab.threshold) : 0.25;
             return '<div class="ab-note warn">' + UI.icon('zap') + '<b>跳帮（v0.20）</b>：<b>2 AP / 0 CP / 射程 1</b>；目标：当前战场内距离 ≤1 的<b>敌方战舰</b>，且该舰累计承受 <b>Angel 近战 HP 伤害 ≥ 最大HP 的 1/4</b>（阈值 ' + bThN + '，向上取整；只累计 Angel 近战、无视盾后；不达标 / 超距 / 已跳帮 / 非舰 → 不可用并给原因）；成功后 Angel 进入舰内（<code>boarded</code>，不受任何外来攻击/技能/范围伤害、不可选中/不可行动，位置跟随该舰、不占格/不阻挡）；<b>下回合开始</b>该舰直接击毁，Angel 在该舰位置重新出现（存活）；若该舰提前被击毁，Angel 立即脱出；每舰只可被跳一次；<b>结束本次激活</b>。</div>';
@@ -2186,7 +2212,7 @@
     if (own) {
       var owOn = !(G.rules && G.rules.overwatchEnabled === false);
       var owLowAp = !u.overwatch && (Number(u.ap) || 0) < 1 && !isAlwaysOv;
-      var ow = '<button class="btn btn-sm" data-action="overwatch" ' + ((!actionable || u.overwatch || !owOn || owLowAp) ? 'disabled' : '') + ' title="' + UI.attr(!owOn ? '本局未启用警戒规则' : u.overwatch ? (isAlwaysOv ? '永远警戒：每轮自动进入；结束激活后自动重新警戒' : '该单位已经进入警戒') : owLowAp ? '行动点不足（警戒需要 1 AP；移动耗 AP（v0.26；战舰首移免费、之后 1 AP），仍需正 AP 才能警戒）' : !actionable ? (blockReason || '当前无法行动') : (u.weapons || []).length ? '警戒：消耗 1 AP，敌方单位进入射程时自动射击一次' : '没有武器，无法警戒') + '">' + UI.icon('eye') + (u.overwatch ? (isAlwaysOv ? '永警戒中' : '警戒中') : '警戒') + '</button>';
+      var ow = '<button class="btn btn-sm" data-action="overwatch" ' + ((!actionable || u.overwatch || !owOn || owLowAp) ? 'disabled' : '') + ' title="' + UI.attr(!owOn ? '本局未启用警戒规则' : u.overwatch ? (isAlwaysOv ? '永远警戒：每轮自动进入；结束激活后自动重新警戒' : '该单位已经进入警戒') : owLowAp ? '行动点不足（警戒需要 1 AP；移动耗 AP（v0.26；战舰首移免费、之后 1 AP），仍需正 AP 才能警戒）' : !actionable ? (blockReason || '当前无法行动') : (u.weapons || []).length ? (hasAlwaysOvWU ? '警戒：消耗 1 AP，为其余武器（如速射高炮）开普通警戒；防空导弹自带永远警戒，无需开警戒、不占 AP' : '警戒：消耗 1 AP，敌方单位进入射程时自动射击一次') : '没有武器，无法警戒') + '">' + UI.icon('eye') + (u.overwatch ? (isAlwaysOv ? '永警戒中' : '警戒中') : '警戒') + '</button>';
       var endBtn = '<button class="btn btn-sm" data-action="end-activation" ' + (!actionable ? 'disabled' : '') + ' title="' + UI.attr(!actionable ? (blockReason || '当前无法行动') : '结束该单位的激活，轮到对方行动') + '">' + UI.icon('check') + '结束行动</button>';
       html += '<div class="action-row">' + ow + endBtn + '</div>';
       html += '<div class="tc-note move-note">移动：<b>' + moveCostU + ' AP</b>' + (isShipU ? '（战舰免费首移剩 ' + freeLeftU + ' 次）' : '') + ' · 本回合已移动 ' + moveCountU + ' 次' + (d && d.canMove ? '；点击蓝色落点移动（有 AP 可多次移动；移动后仍有 AP 不会自动结束）' : '；<b>当前不可移动</b>（AP 不足/无免费舰移）') + '；开火 / 技能仍耗 AP。</div>';

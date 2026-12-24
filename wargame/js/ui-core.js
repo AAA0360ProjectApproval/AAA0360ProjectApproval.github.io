@@ -109,6 +109,11 @@
     var duelInf = (UI.duelInfantryOf && G && unit && unit.arenaId) ? UI.duelInfantryOf(G, unit) : null;
     var baseBeforeDuel = base;
     if (duelInf) base = Math.floor(base * 0.4);
+    /* v0.28：过载机动（evasionBuff）——在透支 / 同格减益之后相加；持续到 evasionBuffUntil 轮结束 */
+    var evBufBonus = 0;
+    if (G && unit && unit.evasionBuffUntil != null && G.round <= unit.evasionBuffUntil) evBufBonus = Math.max(0, Number(unit.evasionBuffBonus) || 0);
+    var baseBeforeBuff = base;
+    if (evBufBonus) base += evBufBonus;
     var arena = G && G.arenas && G.arenas[unit.arenaId];
     var W = global.WG;
     if (arena && W && W.hexDistance) {
@@ -122,7 +127,7 @@
         }
       });
     }
-    return { base: base, baseBeforeDuel: baseBeforeDuel, rawBase: rawBase, debuff: debuff, duel: !!duelInf, duelInf: duelInf, penalty: pen, effective: Math.max(0, base - pen), sources: sources };
+    return { base: base, baseBeforeBuff: baseBeforeBuff, evasionBuff: evBufBonus > 0, evasionBuffBonus: evBufBonus, baseBeforeDuel: baseBeforeDuel, rawBase: rawBase, debuff: debuff, duel: !!duelInf, duelInf: duelInf, penalty: pen, effective: Math.max(0, base - pen), sources: sources };
   };
   /** v0.4 轨道特批：判断以 (x,y) 为中心的 strike 是否触发 friendlyFireWhen（半径内有敌方、地面、该模板单位） */
   UI.strikeSpecial = function (G, ab, arenaId, x, y) {
@@ -954,9 +959,9 @@
   };
 
   /* ============================== 内容与本地存储 ============================== */
-  /* v0.3：内容存档升到 v3，旧 v2 / v1 存档一律忽略（v0.3 设定与用户的天使之羽等修改已并入新默认内容）；v0.27：key 升到 v27，旧 v26 及更早存档忽略 */
-  UI.KEYS = { content: 'xinghai.content.v27', settings: 'xinghai.settings.v1', lastGame: 'xinghai.lastgame.v1' };
-  UI.LEGACY_CONTENT_KEYS = ['xinghai.content.v26', 'xinghai.content.v25', 'xinghai.content.v24', 'xinghai.content.v23', 'xinghai.content.v22', 'xinghai.content.v21', 'xinghai.content.v20', 'xinghai.content.v19', 'xinghai.content.v18', 'xinghai.content.v17', 'xinghai.content.v16', 'xinghai.content.v15', 'xinghai.content.v14', 'xinghai.content.v13', 'xinghai.content.v12', 'xinghai.content.v11', 'xinghai.content.v10', 'xinghai.content.v9', 'xinghai.content.v8', 'xinghai.content.v7', 'xinghai.content.v6', 'xinghai.content.v5', 'xinghai.content.v4', 'xinghai.content.v3', 'xinghai.content.v2', 'xinghai.content.v1'];
+  /* v0.3：内容存档升到 v3，旧 v2 / v1 存档一律忽略（v0.3 设定与用户的天使之羽等修改已并入新默认内容）；v0.27：key 升到 v27，旧 v26 及更早存档忽略；v0.28：key 升到 v28，旧 v27 及更早存档忽略；v0.29：key 升到 v29，旧 v28 及更早存档忽略 */
+  UI.KEYS = { content: 'xinghai.content.v29', settings: 'xinghai.settings.v1', lastGame: 'xinghai.lastgame.v1' };
+  UI.LEGACY_CONTENT_KEYS = ['xinghai.content.v28', 'xinghai.content.v27', 'xinghai.content.v26', 'xinghai.content.v25', 'xinghai.content.v24', 'xinghai.content.v23', 'xinghai.content.v22', 'xinghai.content.v21', 'xinghai.content.v20', 'xinghai.content.v19', 'xinghai.content.v18', 'xinghai.content.v17', 'xinghai.content.v16', 'xinghai.content.v15', 'xinghai.content.v14', 'xinghai.content.v13', 'xinghai.content.v12', 'xinghai.content.v11', 'xinghai.content.v10', 'xinghai.content.v9', 'xinghai.content.v8', 'xinghai.content.v7', 'xinghai.content.v6', 'xinghai.content.v5', 'xinghai.content.v4', 'xinghai.content.v3', 'xinghai.content.v2', 'xinghai.content.v1'];
   UI.DEFAULT_CONTENT = null;
   UI.masterContent = null;
   UI.content = null;
