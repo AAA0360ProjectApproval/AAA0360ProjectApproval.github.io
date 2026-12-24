@@ -1,0 +1,5160 @@
+/* 自动生成：由 data/content.draft.json 生成；请勿手改，改 draft 后重跑 data/build-content.cjs */
+(function (root, factory) {
+  var content = factory();
+  root.WG_CONTENT = content;
+  if (typeof module === 'object' && module.exports) module.exports = content;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  return {
+  "meta": {
+    "title": "星海推演",
+    "version": "0.27.0",
+    "tagline": "黑棱帝国的钢铁阵列，对高萌联合体的合成人。",
+    "description": "《星海推演》是一套三层联动的星际不对称兵棋：黑棱帝国拥有工业与科技优势——激光、重炮、航空与轨道舰队；高萌联合体则资源与科技处于劣势，没有正规战舰，只能依靠合成人个体、一次性裂星炮船、缴获的帝国巡洋舰，以及以对舰为主职的天使之羽。轨道胜负决定轨道轰炸权；击沉的舰船化作坠舰可被合成人用陨星之手砸向地面；战区增援通道决定战术层补员；战术层的每一次占点与击杀，都会改变整场战役的天平。 v0.4：轨道齐射只打地面（对地面天使特批无差别、对天使 +12）、专业防空克制空中单位、天使之羽可刀劈导弹、裂星炮船开炮后有后坐力；占格按同格容量权重放大（hexCapacity 7，不是跨多格）。 v0.5：单位改为真实跨格 footprint（步兵班 5 格=5 人、重武器班 2 格、坦克/巡洋/缴获 7 格、机甲/火炮/防空/激光/指挥/护卫 6 格、炮艇/战机 4 格、天使/星术士/统领/无人机 1 格），一 hex 只容一个单位；地图放大约 1.5 倍。轨道齐射改为无差别 + 距离衰减 32/20/12、取消天使特攻；新增帝国轨道激光（追踪、持续 3 轮、12/4、可打地面）；天使之羽会用闪避/压制/围猎尝试规避轨道（普通合成人不躲）；连续受到不同方向攻击会累积交叉火力闪避惩罚。 v0.6：每层指挥节点与失去惩罚（轨道层失守→帝国轨道技能禁用+战区/战术命中 −5；战区→战区 −10、战术 −5；战术→战术 −10；高层连坐低层）；联合体没有指挥节点，但缴获巡洋舰是旗舰——被击沉则全体命中 −8；高层可向失去节点的低层增派新指挥节点（1 AP+2 CP，2 轮到达，0~2 架太空战机护航；联合体高层占优时 60% 察觉并拦截，在战术层爆发遭遇战：临时指挥车+护航 vs 2 拦截者）。新增太空战机/拦截者（仅遭遇战临时单位）；linked 战术层新增 1 辆指挥车。 v0.7（体验修复）：地图×1.5（20×14 / 30×20 / 36×24 / 20×12），武器射程×2、移动×1.5（空天战机 18，可横穿战术区；炮艇 8、无人机 9、天使 7、太空战机 10、拦截者 8），基础 AP 2（精英 3）；射程/近战按两个 footprint 的最近格，近战/range1 忽略射界；坦克炮塔移动后自动朝向最优目标；空中与地面可同格叠放（同层仍不叠），友军可穿越；导弹伤害显著提高（反装甲 24、防空 32、格斗 24、近程 20、微型 12；刀劈只挡直击仍生效）；新增「战略火力支援」（战区火炮/重武器班，1 AP+1 CP，半径 2 伤害 14/8/4，无差别，可从战区打向战术层；完整部队编制留 v0.8）。 v0.8：AP 回 2（天使/圣骑/统领保 3；天使歼击舰 AP1）；转向 0 AP 但本次激活命中 −15；普通合成人全面弱化（铁壁18/8、星术士14/8、统领18/10，移除灵能只留烟雾）并增员；裂星炮船 HP4/0/0；烟幕改为激光伤害 −75%（不再硬挡激光）；天使陨星之手 2 AP/0 CP/anyGround/需舰骸标记（附近任意舰船被毁获得；v0.9 起含炮船、可跨层）；交叉火力 8/16/24 + 交叉压制 1/2/3（引擎）；天使歼击炮（过载/透支/AP−2/闪避减半）、天使歼击舰（AP1/近防炮/永警戒）、陆军炮车、巡洋加天使歼击炮+近防炮、战舰永警戒+CIWS；orbit/linked 加天使歼击舰 3~4、陆军炮车 1~2、普通合成人增员。 v0.9（基于用户 v8 自定义保留）：所有战舰（含裂星炮船）被击毁均会坠舰并产可用残骸/舰骸标记——4 格内任何存活天使各得 1 枚（敌我舰皆算、联动可跨层）；陨星之手升级：目标格+周围6格直击 40、距离2 24、距离3 12（半径3，无差别；仍 2AP/0CP/anyGround/消耗1枚舰骸标记，比轨道齐射 32 更强）；天使之羽 orbitPower 2、deepStrike（转场/增援可在敌方警戒射程外任意合法空格入场）；基线保留用户 v8 存档中的全部自定义（Angel 25/25/甲3/闪55/移14/AP3、普通合成人 10 HP、天使歼击炮 25/70 与 20/65、防空导弹 10、反装甲导弹 splash7、天使一次性导弹巢等）。 v0.10（世界观推演，不是追 50/50）：Angel HP15/盾35（总耐久 50 < 护卫 60 / 巡洋 85，不比正规舰肉；回盾10/甲3/闪55/移14/AP3）；普通合成人适度加强——铁壁 18/盾10/甲2/闪30（肩炮 12/70、3 发）、星术士 14/盾12/甲2/闪38（星火 12/75、4 发）、统领 16/盾14/甲2/闪34（裂空 11/75、3 发），仍全弱于 Angel（闪避<55、总耐久 28/26/30、仅烟雾）；速射多段（shots 每段伤害、逐段命中/甲盾）：脉冲步枪 3×10=30、高射机枪 5×2=10、速射高炮 5×3=15、机炮/脉冲机炮/拦截机炮 5×2=10、蜂群 2×2=4、同轴 3×2=6、自卫 2×2=4、近防炮 2×3=6、火箭巢 4×2=8；导弹/激光/火炮/主炮/天使歼击炮/近战不拆；VP：帝国杀 Angel +1VP、杀普通 +1CP；Apex 杀指挥 +1VP；Apex 清空 orbit +3 / theater +2 / tactical +2 VP（每层一次；占点 VP 不变）；rules.vp 可调；key v10。 v0.11（大兵团 vs 小体量突袭 / 断点破坏）：帝国扩军（教学 +1 步枪班 5→6；战术 +2 步枪班+1 坦克+1 重武器班 14→18；战区 +2 步枪班+1 坦克+1 防空车 24→28；联动战区 +2 步枪班+1 坦克 11→14；轨道不加；联合体体量不变）；Angel 新技能「断点破坏」apex_sabotage（2 AP/0 CP/冷却0；当前战场 ≤3 格内一个未破坏据点；使据点受损（仍可占领、收益降低）、双方收益降低；Apex 立刻 +3 VP（rules.vp.sabotage）；每据点一次；仅 Angel）；rules.vp.sabotage=3；占点/杀 Angel/普通 CP/指挥 VP/清层 VP 全部保留。 v0.12：断点破坏 3 AP / 射程1 / +2VP（rules.vp.sabotage=2；每据点一次、受损（仍可占领、收益降低）、仅 Angel）；地图再 ×1.25（tutorial 25×18、tactical 38×25、theater 45×30、orbit/linked orbit 25×15；地形/据点/单位/入口重排）；双方远程武器 range ×1.25（range≥2 向上取整；近战 1 不变；minRange 同乘；技能 range 不乘；新陆行巡洋舰给定值不乘）；合成人/Angel 可钻入敌步兵同格（infiltrator: Angel/铁壁/星术士/统领；infantry: 步枪班/重武器班；近身降闪避、自伤/误伤由引擎）；新单位 concord_landcruiser 陆行巡洋舰（ground HP60/盾20/甲4/闪5/移3/AP4/size12/4×3 footprint/alwaysOverwatch/4 武器：舰载天使歼击炮25/70 r10 ammo2 angelKiller、重主炮14/65 r15 min2 sup3、副炮9/70 r10 sup2、近防炮2×3=6 r2 arc360 ciws 可对空对地；不指挥/不占轨道/不坠舰）；战术 +1、战区 +1、linked 战区 +1；教学不加；帝国 6/19/29/15，联合体不变；key v12。 v0.13：战区轨道防御设施（`concord_orbital_defense`，**只加入 linked 战区**；theater 单想定无 orbit 层故不放；ground/structure/AP0/移0/HP40/盾10/甲4/闪0/2×2；orbitalDefense:true；轨道防御炮24/70 r99 targets space crossArena arc360 ignoreCover suppression2 apCost0；每回合开始先手自动打 orbit ship，优先旗舰；不 commandNode/不 wreck/不 ship；帝国底线东侧）；轨道据点 VP：orbit dock2/well2/relay3、linked relay3；断点后据点**受损**（仍可占领；effectiveVp=max(1,ceil(vp/2))；+2VP/每据点一次/3AP/range1）；战舰=武器平台：`ship:true` 于 cruiser/frigate/angel_hunter/captured/fireboat，全部船武器 **apCost0**（每激活每武器一次、可全武器/多目标）；加武器：cruiser 导弹发射器16/65 r14、frigate 副炮组9/70 r10、captured 近防炮2×3 r2 arc360、fireboat 自卫机枪2×2 r2、angel_hunter 副炮8/70 r10（均 apCost0）；移动不耗 AP（每激活 1 次；AP 用尽未移动仍可移动；引擎）；轨道齐射命中 Angel +1CP（引擎）；linked 战区帝国 15→16（theater 29 不变；tutorial 6、tactical 19、orbit 7、linked tactical 8、linked orbit 5；Apex 不变）；key v13。 v0.14：战舰断档强于地面（`ship`：巡洋 HP100/盾60/甲4 主炮26/65 r20 min5、副炮18/70 r13、AK48/70 r15、导弹24/65 r14；护卫 70/40 磁轨20/65 r15 min4、近程导弹28/65 r13、副炮14/70 r10；缴获 60/30 主炮26 min5、副炮18/70 r13；炮船 24/8 裂星40/65 r15 min4、自卫2×2；歼击舰 20/10 AK30/70 r13 min3、副炮14/70 r10；全舰 CIWS **10×6=60** r3 arc360 antiAir ciws ap0；全部船武器 apCost0）；Angel 分域（域属性 domainStats：地面闪55/移14、空中闪65/移16、太空闪75/移18）；近战35/必中(autoHit)/对舰无视护盾(ignoreShieldVsShip)/有AP无限用(unlimited)；LC `wideShield 40/40/radius3`（范围外远程直击全额吸盾，不计规避/护甲/命中；近战/范围/技能不受）；步兵 `infantryDamageCap:12`（非范围直接伤害单次上限；受伤后火力×0.5+0.5×hp/maxHp；引擎）；新技能 `apex_entrust`「委以重任」（仅 Angel；3CP/0AP/每单位一次/+2AP；effect restoreAP）；旧/用户值保留；key v14。 v0.15 小补（analyst v0.14 审计）：步兵 HP 提高——步枪班 10→**14**、重武器班 8→**12**（仍<坦克22；infantryDamageCap 12 不变；Angel 近战35 经上限12−甲1=11 后步枪剩3/重武器剩1，第二刀才死；火力因子也能触发）；陆行巡洋舰 HP 60→**70**、盾 20→**25**（wideShield 40/半径3/地面单位/非 ship 不变）；引擎新增：`attacker.ship` 对 target.domain air/space 命中 **+10**（不降 Angel 75）；v14 全部保留；key v15。 v0.16：引擎舰船对 air/space 命中下调为 **+10**（不降 Angel 75）；内容数值不变（步兵14/12、LC70/25、近战/广域护盾/委任/cap 等全部保留）；key v16。 v0.17：① 步兵单次直接伤害 cap 12→**5**；步枪 HP 14→**10**、重武器 HP 12→**8**（Armor1；5−1=4；步枪 10/4=**三刀**、重武器 8/4=**两刀**；火力因子仍可触发；覆盖 v0.15 的 14/12 与 cap12）；② 轨道帝国编成：orbit 与 linked orbit 各 +2 架 `concord_spacefighter`（orbit 7→9、linked orbit 5→7）；太空战机 evasion 15→**60**、move 10→**20**、`fighter:true`（本回合朝目标接近移动 +15 命中；远离后对方直到下次移动对战机 −20 命中；交叉火力仍走 attackDirs）；空空格斗弹 24→**12**、脉冲机炮 5×2→**3×2=6**（不威胁 Angel）；HP8/盾0/甲1/rapid/domain/orbitPower 保留；③ key v17；v16 全部保留（LC70/25、Angel/近战/舰船/广域护盾/委任/设施等）。 v0.18：太空战机 2→1（仅保留 (18,8)，删 (17,10)；合法/不压据点）：orbit 帝国 9→**8**、轨道力 13→**12**；linked orbit 帝国 7→**6**、轨道力 10:3→**11:3**；Apex 不变（7/5）；linked 战区 17/战术 8 不变；其余全部保留（步兵10/8 cap5、LC70/25、Angel 75/35/近战、舰船/CIWS/+10、设施/VP/同格、v13 遗留等）；key v18。 v0.19：引擎 `ship` 对 air/space 命中由 +10 下调为 **+10**（不降 Angel 75）；content 仅 **key v19** + desc/brief/meta 本轮下调为 +10（旧加成字样清除）；**数值/编成/其余文案全部保留**（步兵10/8 cap5、LC70/25、Angel/近战、舰船/CIWS、设施/VP/同格、orbit8/linked orbit6 等）；key v19。 v0.20：① 新技能 `apex_board`「跳帮」（仅 Angel；2AP/0CP/射程1；目标当前战场距离≤1 的敌方战舰，且该舰累计承受 Angel 近战 HP 伤害 ≥ 最大HP×**1/4**（threshold 0.25；1/3→1/4：巡洋100HP、一刀31→1/4=25，一刀+2AP=3AP；两刀62<剩69；`ship.meleeDamage` 只记 Angel 近战 HP 伤害；每舰一次；跳帮后 Angel 不受外来攻击/技能/范围伤害、跟随该舰；下回合开始该舰直接击毁（先于轨道防御），Angel 在该舰位置出现；舰提前被毁则立即出现；结束激活）；② 太空战机 `orbitPower` 1→**0**（仍 fighter/60/20/接近+15/远离−20/交叉火力）；③ orbit 与 linked orbit 各 +1 艘护卫舰（orbit 帝国 8→**9**、轨道力 12→**14**；linked orbit 6→**7**、轨道力 9:3→**11:3**；Apex 8/6 不变）；④ 新单位 `apex_robot`「突击机器人」（ground/robot:true/size1/HP6/盾0/甲0/闪20/移5/AP2/1格；武器机器人群 2×4=8 r8 55% sup2 ap1；无技能/无护盾/无 infiltrator/infantry/ship、不产残骸；tactical +3、theater +4、linked 战区 +3、linked 战术 +2；Apex tactical4→7、theater4→8、linked 战区4→7、linked 战术2→4）；⑤ key v20；v19 全部保留（步兵10/8 cap5、LC70/25、Angel/近战、舰船/CIWS/+10、设施/VP/同格、1 太空战机等）。 v0.21：① `concord_paladin` move 5→**10**、`domainStats` 地面10/空中12/太空14（闪10/HP24/盾12/甲3/AP3/光环/武器/rapidSwitch 保留）；入编 tactical +2、theater +2、linked 战区 +2、linked 战术 +1（合法落位）；② 新 `concord_carrier`「航空母舰」：space/ship/carrier:true/HP120/盾70/甲4/闪0/移3/AP3/orbitPower3/hangar1/carrierRepair1/fighterTemplate concord_spacefighter/4×3(12格)；武器 CIWS 10×6 + 导弹发射器 24/65 r14（ap0；不设主炮）；③ orbit/linked orbit 删除预置太空战机与 v0.20 的 +1 护卫，改放 1 艘航母（orbit 帝国 8、轨道力 14；linked orbit 帝国 6、轨道力 11:3；Apex 8/6 不变）；战机由航母释放（初始 hangar 1；轨道阶段开始释放；航母3格内己方战机回2HP；航母毁则已放飞仍在、未放飞机库丢失）；④ `apex_robot` HP 6→**8**、机器人群 **2×4→2×5=10**、命中 **55→60**（数量不加）；⑤ key v21；v20 全部保留。 v0.22：① 航母 hangar 3→2、carrierRepair 2→1、orbitPower 4→3（HP120/盾70/甲4/闪0/移3/AP3/CIWS 10×6/导弹24/65 r14/4×3 不变；orbit 轨道力 15→14、linked 轨道力 12:3→11:3）；② 圣骑入编各 1 台：tactical 2→1（删 @30,12，保留 @28,12）、theater 2→1（删 @33,13，保留 @32,14）、linked 战区 2→1（删 @35,13，保留 @34,14）、linked 战术删新增 @30,12、保留既有 @31,4（共 1 台）；帝国 tactical 21→20、theater 31→30、linked 战区 18→17、linked 战术 9→8；③ 其余全部保留（robot HP8/2×5/60、步兵10/8 cap5、LC70/25、Angel/跳帮、舰船/CIWS/+10、orbit 8/7、linked 6/5、Apex 8/6/7/4 等）；key v22。  v0.23：① 航母 HP120→**100**、盾70→**50**、`carrierRepair` 1→**0**、`orbitPower` 3→**2**（hangar 1、CIWS 10×6、导弹24/65 r14、4×3 不变）；orbit 帝国 8、轨道力 14→**13**；linked orbit 帝国 6、轨道力 11:3→**10:3**；② 圣骑回 **2 台**：tactical @(28,12)/(30,12)（帝国 21）、theater @(32,14)/(33,13)（31）、linked 战区 @(34,14)/(35,13)（18）、linked 战术 @(31,4)/(30,12)（9）；③ Apex 各层 +1 普通 `apex_mage`：tactical @(5,12)（Apex 8）、theater @(6,15)（Apex 9）、linked 战区 @(8,14)（Apex 8）、linked 战术 @(5,13)（Apex 6）；orbit 不加（Apex 8、linked 6）；④ 其余全部保留（robot HP8/2×5/60、步兵10/8 cap5、LC70/25、Angel/跳帮、舰船/CIWS/+10 等）；key v23。 v0.24 单变量对照（只改一项）：航母 hangar 2→**1**（HP100/盾50/维修0/轨道力2/CIWS 10×6/导弹24/65 r14/4×3 全保留；orbit/linked orbit 仍各 1 航母；无预置战机）；圣骑 2 台、Apex +1 法师、robot、其余全部保留；key v24。 v0.25 单变量对照（只一项）：Apex 轨道 +1 艘 `apex_fireboat`（orbit 7→8 @(8,7)、linked orbit 5→6 @(8,7)；炮船 orbitPower0，Apex 轨道力不变 5/3；帝国 8/6、轨道力 13/10:3 不变）；其余全部保留（航母 hangar1/HP100/盾50/维修0/轨道力2、圣骑 2 台、Apex 法师 +1、robot、步兵/LC/Angel/舰船/设施/跳帮）；key v25。 v0.26：**移动改为消耗 AP**——`rules.moveAPCost:1`、`rules.shipFreeMoves:1`；非舰每次移动 **1 AP**；舰（ship）每回合**首次移动 0 AP**、之后每次 1 AP；同一单位每回合可**多次移动**（每次最多 move 值；不再限 1 次），移动后可继续行动（有 AP 时）；**重武器单位 steadyAim**：concord_tank/concord_artillery/concord_heavy/concord_aa/concord_laser/concord_landcruiser/concord_angel_hunter_ground 均 `steadyAim:15`（本回合未移动时所有武器命中 **+15**；移动后失效；舰船/轨道防御设施/机甲不标）；**拟造圣骑**：圣裁光矛 10→**24**/命中 60→**65**/apCost 1→**2**，圣盾重锤 8→**18**/命中 75→**80**/apCost 1→**2**，两者新增 `angelBane:{nonAngelMult:0.25, accuracyBonus:20}`（**只对 apex_vanguard 全额伤害并 +20 命中**；对任何非 Angel 目标伤害 ×0.25、至少 1；2 AP 换低伤害=打别的亏；desc/role 写清“只猎天使、打别的亏”）；围猎光环 radius 1→**2**、penalty 10→**15**（仍叠加）；其余 HP24/盾12/甲3/闪10/移10·12·14/AP3/逐级 1AP/airApPenalty1/orbitPower3/护盾再充/数量 2 保留；key v26。 v0.26 追加：圣骑两武器 `angelBane.apPenalty:1`（圣印）：命中 Angel → 其下次激活 AP-1，同轮多次命中最多累计 -2；对非 Angel 不触发；desc/role 已写「圣印」；其余数值/字段不变（damage 见下方实测调值：28/27）。 v0.26 实测调值：圣骑圣裁光矛 damage 24→**28**、圣盾重锤 18→**27**（accuracy 65/80、AP2、angelBane 不变；非 Angel ×0.25 → 7/7；AP 仍 2）；其他数值/编成不动。 v0.27：① **相邻远程惩罚** `adjacentRangedPenalty:10`——用远程武器攻击时，若攻击者相邻（最近格距≤1，含同格）有敌方单位、且目标不是贴身敌人，命中 −10（相邻远程 −10）；贴身的敌人不扣，必中（autoHit）与激光打无掩体 100% 不扣；所有单位生效（含警戒射击，只看同一战场）。② **天使之羽（apex_vanguard）**：AP 3→4（AP4）；新增 `passThroughEnemy:true`（可穿敌：可穿过同层敌方单位所在格，每进入一个敌方占格移动力 ×2，即 `enemyPassCostMult:2`；不能停在敌方非步兵格，仍可钻入恰好 1 个敌方步兵同格）。③ 武器「近战攻击」：apCost 1→2（近战 2AP），并标 `melee:true`（只有这件武器带 melee；其他 range 1 武器不加、不享受移动折扣）；伤害 35/必中/对舰无视盾/无限次不变。④ `meleeMoveDiscount:1`——成功移动后下一次行动若为近战攻击则少耗 1 AP，即**移动后下一次近战 −1**（2→1，最低 0）；下一次行动不是近战（远程/技能/转向/警戒/转场）则折扣失效，再移动刷新；原地近战每次 2AP（AP4 可砍 2 次），移动(1AP)+近战(1AP) 可连续两次 → **不是站桩、鼓励穿插**。⑤ 其余单位/编成/想定/规则数值不变；key v27。"
+  },
+  "rules": {
+    "baseAP": 2,
+    "stackingMode": "single",
+    "hexCapacity": 1,
+    "facingArcs": true,
+    "losEnabled": true,
+    "coverPenalty": 8,
+    "overwatchEnabled": true,
+    "overwatchPenalty": 10,
+    "suppressionEnabled": true,
+    "suppressionPenalty": 5,
+    "suppressionDecay": 1,
+    "airMaxAltitude": 3,
+    "cpPerRound": 2,
+    "cpCap": 6,
+    "reinforceCP": 1,
+    "maxReinforcePerRound": 1,
+    "command": {
+      "orbit": {
+        "hit": 0,
+        "cascade": {
+          "theater": -5,
+          "tactical": -5
+        },
+        "orbitalDisabled": true
+      },
+      "theater": {
+        "hit": -10,
+        "cascade": {
+          "tactical": -5
+        }
+      },
+      "tactical": {
+        "hit": -10,
+        "cascade": {}
+      },
+      "flagship": {
+        "apexHit": -8
+      }
+    },
+    "crossfireSuppression": true,
+    "vp": {
+      "angelKill": 1,
+      "ordinaryKillCP": 1,
+      "commandKill": 1,
+      "layerClear": {
+        "orbit": 3,
+        "theater": 2,
+        "tactical": 2
+      },
+      "sabotage": 2
+    },
+    "moveAPCost": 1,
+    "shipFreeMoves": 1,
+    "adjacentRangedPenalty": 10,
+    "meleeMoveDiscount": 1,
+    "enemyPassCostMult": 2
+  },
+  "terrains": {
+    "plains": {
+      "name": "平原",
+      "char": ".",
+      "moveCost": 1,
+      "cover": 0,
+      "blocksLos": false,
+      "passable": true,
+      "color": "#31405a",
+      "ink": "#cbd5e1"
+    },
+    "ruins": {
+      "name": "废墟",
+      "char": "r",
+      "moveCost": 2,
+      "cover": 1,
+      "blocksLos": false,
+      "passable": true,
+      "color": "#5d6679",
+      "ink": "#e2e8f0"
+    },
+    "forest": {
+      "name": "密林",
+      "char": "f",
+      "moveCost": 2,
+      "cover": 2,
+      "blocksLos": true,
+      "passable": true,
+      "color": "#24503c",
+      "ink": "#d1fae5"
+    },
+    "building": {
+      "name": "建筑",
+      "char": "b",
+      "moveCost": 2,
+      "cover": 2,
+      "blocksLos": true,
+      "passable": true,
+      "color": "#665a4a",
+      "ink": "#fde68a"
+    },
+    "water": {
+      "name": "水域",
+      "char": "w",
+      "moveCost": 99,
+      "cover": 0,
+      "blocksLos": false,
+      "passable": false,
+      "color": "#173a5e",
+      "ink": "#7dd3fc"
+    },
+    "highground": {
+      "name": "高地",
+      "char": "h",
+      "moveCost": 2,
+      "cover": 1,
+      "blocksLos": false,
+      "passable": true,
+      "color": "#55657d",
+      "ink": "#e2e8f0"
+    },
+    "wreck": {
+      "name": "舰骸",
+      "char": "x",
+      "moveCost": 2,
+      "cover": 2,
+      "blocksLos": true,
+      "passable": true,
+      "color": "#6d5c7b",
+      "ink": "#f5d0fe"
+    },
+    "crater": {
+      "name": "弹坑",
+      "char": "c",
+      "moveCost": 2,
+      "cover": 1,
+      "blocksLos": false,
+      "passable": true,
+      "color": "#443f39",
+      "ink": "#e7e5e4"
+    },
+    "void": {
+      "name": "虚空",
+      "char": " ",
+      "moveCost": 1,
+      "cover": 0,
+      "blocksLos": false,
+      "passable": false,
+      "color": "#070b14",
+      "ink": "#334155"
+    },
+    "void_orbit": {
+      "name": "深空",
+      "char": "v",
+      "moveCost": 1,
+      "cover": 0,
+      "blocksLos": false,
+      "passable": false,
+      "color": "#070b14",
+      "ink": "#334155"
+    },
+    "smoke": {
+      "name": "烟幕",
+      "char": "s",
+      "moveCost": 1,
+      "cover": 2,
+      "blocksLos": false,
+      "passable": true,
+      "color": "#4b5563",
+      "ink": "#e5e7eb",
+      "laserResist": 0.75
+    }
+  },
+  "abilities": {
+    "concord_orbital_strike": {
+      "name": "轨道齐射",
+      "desc": "帝国舰队以轨道炮对任一地面战场实施无差别齐射：半径 2 内所有地面单位（敌友皆伤）按距离受到 32/20/12 伤害（中心/1 格/2 格；按 footprint 最近格距）；只打地面，升空/入轨不吃；中心半径 1 变弹坑。无天使特攻、不误伤豁免。需要己方掌握轨道控制权；2 CP、1 AP、冷却 2 轮。",
+      "effect": "strike",
+      "apCost": 1,
+      "cpCost": 2,
+      "cooldown": 2,
+      "target": "hex",
+      "range": 99,
+      "radius": 2,
+      "affects": "all",
+      "damage": 20,
+      "addTerrain": "crater",
+      "terrainRadius": 1,
+      "requiresOrbitalControl": true,
+      "targetArena": "anyGround",
+      "targetDomains": [
+        "ground"
+      ],
+      "damageByDistance": [
+        32,
+        20,
+        12
+      ]
+    },
+    "apex_orbital_strike": {
+      "name": "缴获齐射",
+      "desc": "缴获巡洋舰保留的轨道齐射系统：对任一地面战场半径 2 内所有地面单位（敌友皆伤）按距离造成 32/20/12 伤害（中心/1 格/2 格；按 footprint 最近格距）；只打地面；无天使特攻；中心弹坑。需要己方掌握轨道控制权；2 CP、1 AP、冷却 2 轮；缴获舰被击沉则高萌失去轨道齐射。",
+      "effect": "strike",
+      "apCost": 1,
+      "cpCost": 2,
+      "cooldown": 2,
+      "target": "hex",
+      "range": 99,
+      "radius": 2,
+      "affects": "all",
+      "damage": 20,
+      "addTerrain": "crater",
+      "terrainRadius": 1,
+      "requiresOrbitalControl": true,
+      "targetArena": "anyGround",
+      "targetDomains": [
+        "ground"
+      ],
+      "damageByDistance": [
+        32,
+        20,
+        12
+      ]
+    },
+    "concord_emp_burst": {
+      "name": "电磁脉冲蜂群",
+      "desc": "无人机群过载放电：对 6 格内一个半径 2 的区域造成 4 点伤害。不改变地形，消耗 1 AP，冷却 3 轮。",
+      "effect": "strike",
+      "apCost": 1,
+      "cpCost": 0,
+      "cooldown": 3,
+      "target": "hex",
+      "range": 9,
+      "radius": 2,
+      "affects": "enemies",
+      "damage": 4
+    },
+    "concord_shield_cycle": {
+      "name": "护盾再充",
+      "desc": "重新分配反应堆能量：自身恢复 4 点结构与 6 点护盾。消耗 1 AP，冷却 3 轮。",
+      "effect": "heal",
+      "apCost": 1,
+      "cpCost": 0,
+      "cooldown": 3,
+      "target": "self",
+      "heal": 4,
+      "shield": 6
+    },
+    "concord_joint_fire": {
+      "name": "联合火力网",
+      "desc": "指挥车呼叫后方炮兵对 8 格内一个半径 1 的区域校射：敌方单位受 6 点伤害。消耗 1 CP、1 AP，冷却 2 轮。",
+      "effect": "strike",
+      "apCost": 1,
+      "cpCost": 1,
+      "cooldown": 2,
+      "target": "hex",
+      "range": 12,
+      "radius": 1,
+      "affects": "enemies",
+      "damage": 6
+    },
+    "apex_blink": {
+      "name": "星跃",
+      "desc": "折叠空间跃迁至 5 格内一个空格：无视地形与路径，但仍受占格限制。消耗 1 AP，冷却 2 轮。",
+      "effect": "blink",
+      "apCost": 1,
+      "cpCost": 0,
+      "cooldown": 2,
+      "target": "emptyHex",
+      "range": 8
+    },
+    "apex_heal": {
+      "name": "星穹回响",
+      "desc": "以星辉修复自身：恢复 8 点结构与 10 点护盾。消耗 1 AP，冷却 3 轮。",
+      "effect": "heal",
+      "apCost": 1,
+      "cpCost": 0,
+      "cooldown": 3,
+      "target": "self",
+      "heal": 8,
+      "shield": 10
+    },
+    "apex_wreck_push": {
+      "name": "陨星之手",
+      "desc": "陨星之手：指定任一地面战场的目标格（anyGround），把整艘战舰的残骸砸下去——目标格及周围 6 格（距离 ≤1）直击 **40** 伤害，距离 2 为 **24**、距离 3 为 **12**（半径 3；无差别，敌我友都吃；比轨道齐射中心 32 更强；无天使特攻）；并生成半径 2 的舰骸地形。需要至少 1 枚舰骸标记（任意舰船——含炮船，敌我皆算——被击毁时，4 格内的任何存活天使各得 1 枚；联动可跨层；可累计；同一舰只给最近/一只天使 1 枚），消耗 1 枚；2 AP、0 CP、无冷却。仅天使之羽拥有（普通合成人没有灵能技能）；未抓取的坠舰仍回合末自动落。",
+      "effect": "wreckPush",
+      "apCost": 2,
+      "cpCost": 0,
+      "cooldown": 0,
+      "target": "hex",
+      "range": 99,
+      "impactRadius": 3,
+      "terrainRadius": 2,
+      "damage": 40,
+      "terrain": "wreck",
+      "targetArena": "anyGround",
+      "requiresWreckToken": true,
+      "damageByDistance": [
+        40,
+        40,
+        24,
+        12
+      ],
+      "directRadius": 1,
+      "affects": "all"
+    },
+    "apex_sunder": {
+      "name": "裂穹震",
+      "desc": "对 3 格内一个半径 1 的区域释放星辉震爆：敌方单位受 8 点伤害。消耗 1 AP，冷却 2 轮。",
+      "effect": "strike",
+      "apCost": 1,
+      "cpCost": 0,
+      "cooldown": 2,
+      "target": "hex",
+      "range": 5,
+      "radius": 1,
+      "affects": "enemies",
+      "damage": 8
+    },
+    "apex_smoke": {
+      "name": "散射烟雾",
+      "desc": "散射烟雾：在目标格生成烟幕（半径 1，cover 2、可通行、不挡视线）；激光（含轨道激光光束）穿过烟幕时伤害 −75%（laserResist 0.75），不再完全挡住激光。1 AP，冷却 2 轮。",
+      "effect": "strike",
+      "apCost": 1,
+      "cpCost": 0,
+      "cooldown": 2,
+      "target": "hex",
+      "range": 5,
+      "radius": 1,
+      "damage": 0,
+      "addTerrain": "smoke",
+      "terrainRadius": 1,
+      "groundOnly": true
+    },
+    "concord_orbital_laser": {
+      "name": "轨道激光",
+      "desc": "帝国轨道激光：锁定任一地面战场上的一个敌方地面单位（目标格），立即结算并在此后每轮轨道阶段开始时追踪结算，持续 3 轮；中心格 12 伤、周围一圈 4 伤（无差别，友军也伤；按 footprint 最近格距；固定伤害、无天使特攻）；只打地面；锁定目标死亡/离开地面/升空则光束结束。需要己方掌握轨道控制权；2 CP、1 AP、冷却 2 轮。",
+      "effect": "orbitalLaser",
+      "apCost": 1,
+      "cpCost": 2,
+      "cooldown": 2,
+      "target": "hex",
+      "range": 99,
+      "radius": 1,
+      "duration": 3,
+      "damageByDistance": [
+        12,
+        4
+      ],
+      "targetArena": "anyGround",
+      "targetDomains": [
+        "ground"
+      ],
+      "affects": "all",
+      "requiresOrbitalControl": true
+    },
+    "concord_strategic_support": {
+      "name": "战略火力支援",
+      "desc": "战区层的远程火力支援：仅可在战区层（theater）使用，向任一地面战场（含别的战术层）的目标格实施无差别火力覆盖——半径 2 内所有地面单位按距离 14/8/4 受伤（中心/1 格/2 格；敌友皆伤；无天使特攻；只打地面）；不消耗轨道控制。消耗 1 CP、1 AP，冷却 2 轮。",
+      "effect": "strike",
+      "target": "hex",
+      "range": 99,
+      "radius": 2,
+      "damageByDistance": [
+        14,
+        8,
+        4
+      ],
+      "damage": 8,
+      "targetArena": "anyGround",
+      "targetDomains": [
+        "ground"
+      ],
+      "affects": "all",
+      "cpCost": 1,
+      "apCost": 1,
+      "cooldown": 2,
+      "requiresOrbitalControl": false,
+      "sourceArenaType": "theater",
+      "noOrbitalReaction": true
+    },
+    "apex_sabotage": {
+      "name": "断点破坏",
+      "desc": "断点破坏：3 AP、0 CP、冷却 0；指定当前战场内距离 ≤1 的一个未破坏据点（必须站到据点格或相邻格；target objective；targetArena same），使其**受损**（destroyed:true）：双方**仍可占领**，但该据点收益降低为 effectiveVp = max(1, ceil(vp/2))（1→1、2→1、3→2）；Apex 一次性获得 +2 VP（rules.vp.sabotage；每据点只能破坏一次；与 2 分点持平但立即得分+削弱）。需要天使之羽在据点 1 格内（锚点距离）；据点仍留在地图上；当前战场任意据点均可破坏（含轨道 relay 等）；只有天使之羽拥有，普通合成人没有。",
+      "effect": "sabotage",
+      "target": "objective",
+      "range": 1,
+      "targetArena": "same",
+      "apCost": 3,
+      "cpCost": 0,
+      "cooldown": 0,
+      "vp": 2
+    },
+    "apex_entrust": {
+      "name": "委以重任",
+      "desc": "委以重任：3 CP、0 AP、无冷却；仅对天使之羽自己使用，立刻恢复 2 AP（min(maxAP, ap+2)；0 AP 也可用，但本次已移动且 AP0 则激活结束不可用）；每个 Angel 整局只能用一次（oncePerUnit/usedOnce）；不占 AP，所以可在用完 AP 后接。3CP 换 2AP：用于关键回合多打两次近战/多一次技能；每局一次，不能刷。",
+      "effect": "restoreAP",
+      "target": "self",
+      "range": 0,
+      "apCost": 0,
+      "cpCost": 3,
+      "cooldown": 0,
+      "apGain": 2,
+      "oncePerUnit": true
+    },
+    "apex_board": {
+      "name": "跳帮",
+      "desc": "跳帮：2 AP、0 CP、无冷却；仅天使之羽；目标当前战场内距离 ≤1 的敌方战舰（ship），且该舰累计承受 Angel 近战造成的 HP 伤害 ≥ 其最大 HP 的 1/4（threshold 0.25；maxHp×0.25 向上取整；1/3 太保守：巡洋 100HP、近战一刀 31，1/3 要两刀+2AP=4AP；1/4=25，一刀+2AP=3AP）；累计值 ship.meleeDamage 只记 Angel 近战造成的 HP 伤害（无视盾、装甲后）；每舰可被跳一次（boardedBy）。跳帮后 Angel boarded=true，不受任何外来攻击/技能/范围伤害（_weaponCanHit/目标列表/_isActiveUnit 跳过），位置跟随该舰（不占格/不阻挡）；该舰仍可被攻击；下回合开始时直接击毁该舰（_resolveBoarding，先于轨道防御），Angel 在该舰位置重新出现（存活）；若该舰提前被击毁，Angel 立即在该舰位置出现；跳帮耗 2AP 并结束 Angel 本次激活。",
+      "effect": "boardShip",
+      "target": "ship",
+      "targetArena": "same",
+      "range": 1,
+      "apCost": 2,
+      "cpCost": 0,
+      "cooldown": 0,
+      "threshold": 0.25
+    }
+  },
+  "units": {
+    "concord_rifle": {
+      "name": "机动步兵班",
+      "short": "步",
+      "side": "concord",
+      "role": "战线基石 · 中距压制",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "五名士兵与一具枪挂榴弹。高射速扫射与枪挂榴弹负责压制；合成人个体极强，反步兵火力必须集火才能消灭一个合成人。 **v0.10 多段**：脉冲步枪 3×10=30（每段 3 伤害、10 段；每段单独掷命中、单独扣盾/甲；一段击杀则余段不再结算；一次攻击只耗 1 AP/1 发弹药）。 **v0.12**：`infantry:true`；可被合成人/Angel 钻入同格（同格时合成人闪避 ×0.4；你对同格合成人攻击有 25% 自伤；其他友军远程对其有 40% 误伤）；脉冲步枪射程 10（3×10=30）。 **v0.14**：步兵分散——非范围直接伤害（含多段/导弹/近战/单发）单次受伤上限 **5**（`infantryDamageCap:5`；按原始总伤封顶再走盾/甲；范围技能/轨道/陨星不受）；作为攻击者受伤后火力下降：伤害 ×(0.5+0.5×hp/maxHp)（满血100%/半血75%/残血50%，至少1；多段每段同样）；命中不变。 **v0.17**：HP **10**（由 v0.15 的 14 回调）、`infantryDamageCap:5`（由 12 下调）；Armor1：Angel 近战 35 经单次上限 5−甲1=4 后，步枪 10−4=6、再一刀 6→2、第三刀死（**三刀**）；重武器 8−4=4、再一刀死（**两刀**）；火力因子仍可触发。",
+      "hp": 10,
+      "shield": 0,
+      "shieldRegen": 0,
+      "armor": 1,
+      "evasion": 15,
+      "move": 5,
+      "size": 5,
+      "arc": 180,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 0,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "脉冲步枪",
+          "range": 10,
+          "minRange": 0,
+          "damage": 3,
+          "accuracy": 60,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 1,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "shots": 10
+        },
+        {
+          "name": "枪挂榴弹",
+          "range": 8,
+          "minRange": 0,
+          "damage": 4,
+          "accuracy": 50,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false
+        }
+      ],
+      "abilities": [],
+      "footprints": [
+        {
+          "name": "楔形",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              1,
+              -1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "personnel": 5,
+      "infantry": true,
+      "infantryDamageCap": 5
+    },
+    "concord_heavy": {
+      "name": "重武器班",
+      "short": "重",
+      "side": "concord",
+      "role": "火力支点 · 反装甲 / 防空",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "一挺高射机枪、一具反装甲导弹与一门高射炮（保留用户 v8 自定义）：高射机枪 **5×2=10**（每段 5 / 命中 60 / 射程10 / 可打到高度3、专业防空）负责压制与对空；反装甲导弹（伤 24 / 命中 50 / 射程10 / **splash 7**）对付重型目标；高射炮（伤 18 / 命中 70 / 射程14 / 可打到高度3、专业防空、纯对空）是步兵班的防空重火力——不是导弹，天使刀劈挡不住。**战略火力支援**：仅战区层可用（1 AP+1 CP，半径2，14/8/4 无差别，可支援任一地面战场）；自身只有 8 点结构（v0.17 回调；v0.15 曾为 12），被近身仍危险。 **v0.12**：`infantry:true`（可被钻入同格；近战/远程自伤/误伤风险见帮助）；高射机枪 5×2、反装甲导弹 24、高射炮 18，射程按 ×1.25。 **v0.14**：步兵分散——非范围直接伤害单次上限 **5**（`infantryDamageCap:5`；多段合计也封顶；范围/轨道/陨星不受）；受伤后火力下降 ×(0.5+0.5×hp/maxHp)（至少1）；命中不变。 **v0.17**：HP **8**（由 v0.15 的 12 回调）、`infantryDamageCap:5`（由 12 下调）；Armor1：Angel 近战 35 经单次上限 5−甲1=4 后，重武器 8−4=4、再一刀死（**两刀**）；步枪 10−4=6、第三刀死（三刀）；火力因子仍可触发。 **v0.26**：`steadyAim:15`——本回合**未移动**时，该单位所有武器命中 **+15**（移动后失效；下回合未移动重新生效）。",
+      "hp": 8,
+      "shield": 0,
+      "shieldRegen": 0,
+      "armor": 1,
+      "evasion": 5,
+      "move": 4,
+      "size": 2,
+      "arc": 180,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 1,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "高射机枪",
+          "range": 13,
+          "minRange": 0,
+          "damage": 5,
+          "accuracy": 60,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false,
+          "antiAir": true,
+          "shots": 2
+        },
+        {
+          "name": "反装甲导弹",
+          "range": 13,
+          "minRange": 0,
+          "damage": 24,
+          "accuracy": 50,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "missile": true,
+          "splash": 7
+        },
+        {
+          "name": "高射炮",
+          "range": 18,
+          "minRange": 0,
+          "damage": 18,
+          "accuracy": 70,
+          "targets": [
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false,
+          "antiAir": true
+        }
+      ],
+      "abilities": [
+        "concord_strategic_support"
+      ],
+      "footprints": [
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "name": "纵列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "personnel": 2,
+      "infantry": true,
+      "infantryDamageCap": 5,
+      "steadyAim": 15
+    },
+    "concord_tank": {
+      "name": "主战坦克",
+      "short": "坦",
+      "side": "concord",
+      "role": "装甲突破 · 远程直射",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "计算机辅助控制的主战坦克，150 毫米级电磁主炮能对合成人造成重伤；但实弹对高闪避目标命中偏低，需要步兵、无人机或激光战车替它创造命中窗口。120° 射界与最小射程 2 仍需步兵保护侧后。**炮塔（turret）**：移动后自动把朝向对准最优可攻击目标（优先一发可击毁、否则威胁最高），不改变移动朝向规则；射程/近战按 footprint 最近格。 **v0.10**：同轴机枪 3×2=6（每段 3、2 段）；主炮不拆（10，minRange2）。 **v0.26**：`steadyAim:15`——本回合**未移动**时，该单位所有武器命中 **+15**（移动后失效；下回合未移动重新生效）。",
+      "hp": 22,
+      "shield": 0,
+      "shieldRegen": 0,
+      "armor": 3,
+      "evasion": 5,
+      "move": 6,
+      "size": 7,
+      "arc": 120,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 2,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "主炮",
+          "range": 15,
+          "minRange": 3,
+          "damage": 10,
+          "accuracy": 60,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false
+        },
+        {
+          "name": "同轴机枪",
+          "range": 8,
+          "minRange": 0,
+          "damage": 3,
+          "accuracy": 55,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 1,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "shots": 2
+        }
+      ],
+      "abilities": [],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              1,
+              -1
+            ],
+            [
+              -1,
+              1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              -2,
+              0
+            ],
+            [
+              -3,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "turret": true,
+      "steadyAim": 15
+    },
+    "concord_mech": {
+      "name": "突击机甲",
+      "short": "甲",
+      "side": "concord",
+      "role": "重装突击 · 中近距",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "计算机辅助控制的突击机甲，等离子炮与格斗刃兼顾中近距；大威力武器能重创合成人，但同样受高闪避影响。自带护盾与护盾再充，让它能在合成人的一轮突进里多撑半拍。",
+      "hp": 18,
+      "shield": 8,
+      "shieldRegen": 2,
+      "armor": 2,
+      "evasion": 15,
+      "move": 8,
+      "size": 7,
+      "arc": 180,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 1,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "等离子炮",
+          "range": 13,
+          "minRange": 0,
+          "damage": 8,
+          "accuracy": 60,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 2,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false
+        },
+        {
+          "name": "格斗刃",
+          "range": 1,
+          "minRange": 0,
+          "damage": 6,
+          "accuracy": 65,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 0,
+          "ignoreCover": false
+        }
+      ],
+      "abilities": [
+        "concord_shield_cycle"
+      ],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              -1
+            ],
+            [
+              -1,
+              1
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              0,
+              -2
+            ],
+            [
+              0,
+              -3
+            ],
+            [
+              -1,
+              -3
+            ],
+            [
+              -2,
+              -3
+            ],
+            [
+              -3,
+              -3
+            ]
+          ]
+        }
+      ],
+      "shape": 0
+    },
+    "concord_drone": {
+      "name": "无人机蜂群",
+      "short": "蜂",
+      "side": "concord",
+      "role": "空中侦察 · 电磁压制",
+      "domain": "air",
+      "domains": [
+        "air"
+      ],
+      "desc": "廉价蜂群无人机，载有电磁脉冲弹。它们飞得高、活得短（7 点结构、30% 闪避），却是帝国少有的能稳定剥掉合成人护盾的手段。 **v0.10**：蜂群机枪 2×2=4（每段 2、2 段）；微型导弹不拆（12，missile/splash1）。",
+      "hp": 7,
+      "shield": 0,
+      "shieldRegen": 0,
+      "armor": 0,
+      "evasion": 30,
+      "move": 11,
+      "size": 1,
+      "arc": 360,
+      "altitude": 2,
+      "orbitPower": 0,
+      "suppressionResist": 0,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "蜂群机枪",
+          "range": 8,
+          "minRange": 0,
+          "damage": 2,
+          "accuracy": 55,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false,
+          "shots": 2
+        },
+        {
+          "name": "微型导弹",
+          "range": 10,
+          "minRange": 0,
+          "damage": 12,
+          "accuracy": 50,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "missile": true,
+          "splash": 1
+        }
+      ],
+      "abilities": [
+        "concord_emp_burst"
+      ],
+      "footprints": [
+        {
+          "name": "单格",
+          "cells": [
+            [
+              0,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0
+    },
+    "concord_gunship": {
+      "name": "武装炮艇",
+      "short": "艇",
+      "side": "concord",
+      "role": "低空火力支援",
+      "domain": "air",
+      "domains": [
+        "air"
+      ],
+      "desc": "低空火力支援炮艇，火箭巢 **4×2=8**（每段 4）负责覆盖，机炮 **5×2=10**（每段 5 / 命中 70，专业防空）兼顾对空。高机动让它能越过地形打，但 14 点结构与 20% 闪避意味着它怕任何能打到高度 2 的对空火力。",
+      "hp": 14,
+      "shield": 4,
+      "shieldRegen": 1,
+      "armor": 1,
+      "evasion": 20,
+      "move": 12,
+      "size": 4,
+      "arc": 180,
+      "altitude": 2,
+      "orbitPower": 0,
+      "suppressionResist": 1,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "火箭巢",
+          "range": 13,
+          "minRange": 0,
+          "damage": 4,
+          "accuracy": 55,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false,
+          "shots": 2
+        },
+        {
+          "name": "机炮",
+          "range": 10,
+          "minRange": 0,
+          "damage": 5,
+          "accuracy": 70,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "antiAir": true,
+          "shots": 2
+        }
+      ],
+      "abilities": [
+        "concord_shield_cycle"
+      ],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              -1
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              0,
+              -2
+            ],
+            [
+              0,
+              -3
+            ]
+          ]
+        }
+      ],
+      "shape": 0
+    },
+    "concord_artillery": {
+      "name": "自行火炮",
+      "short": "炮",
+      "side": "concord",
+      "role": "远程间接火力",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "远程自行榴弹炮，间接射击无视视线与射界，是清除密林与建筑内合成人的首选；最小射程 8 让它在被贴身时几乎无能为力。**战略火力支援**：仅可在战区层使用（1 AP + 1 CP，冷却 2 轮），半径 2 内地面单位按 14/8/4 无差别受伤，可打向任一地面战场（含战术层），不消耗轨道控制。 **v0.26**：`steadyAim:15`——本回合**未移动**时，该单位所有武器命中 **+15**（移动后失效；下回合未移动重新生效）。",
+      "hp": 14,
+      "shield": 0,
+      "shieldRegen": 0,
+      "armor": 1,
+      "evasion": 5,
+      "move": 3,
+      "size": 5,
+      "arc": 360,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 1,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "155毫米榴弹",
+          "range": 23,
+          "minRange": 10,
+          "damage": 9,
+          "accuracy": 55,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": true,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false
+        }
+      ],
+      "abilities": [
+        "concord_strategic_support"
+      ],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              -1,
+              1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              0,
+              -2
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "steadyAim": 15
+    },
+    "concord_aa": {
+      "name": "防空车",
+      "short": "防",
+      "side": "concord",
+      "role": "专业防空 · 兼职对地",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "防空导弹与速射高炮的组合，是帝国专业防空的核心（保留用户 v8 自定义）：防空导弹 **10 伤** / 75 命中 / 射程14 / 对空高度3（splash 3），速射高炮 **5×3=15**（每段 5 / 命中 70 / 射程8 / 可打到高度3）。高萌没有专门空中单位，但天使之羽升空后会成为高度 3 的目标——专业防空是帝国对付空中天使的主要手段；高炮同时仍可兼职对地。 **v0.26**：`steadyAim:15`——本回合**未移动**时，该单位所有武器命中 **+15**（移动后失效；下回合未移动重新生效）。",
+      "hp": 12,
+      "shield": 0,
+      "shieldRegen": 0,
+      "armor": 1,
+      "evasion": 10,
+      "move": 5,
+      "size": 2,
+      "arc": 360,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 1,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "防空导弹",
+          "range": 18,
+          "minRange": 0,
+          "damage": 10,
+          "accuracy": 75,
+          "targets": [
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false,
+          "antiAir": true,
+          "missile": true,
+          "splash": 3
+        },
+        {
+          "name": "速射高炮",
+          "range": 10,
+          "minRange": 0,
+          "damage": 5,
+          "accuracy": 70,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false,
+          "antiAir": true,
+          "shots": 3
+        }
+      ],
+      "abilities": [],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              -1,
+              0
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              -1
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "steadyAim": 15
+    },
+    "concord_laser": {
+      "name": "激光战车",
+      "short": "激",
+      "side": "concord",
+      "role": "定向能 · 反合成人",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "定向能战车：高能激光只要目标没有掩体就会 100% 命中（无视闪避与压制），但目标躲进掩体或烟幕后就能规避；需要持续照射，单发伤害中等。合成人必须找掩体或放烟，才能从它的光束下活下来。 **v0.26**：`steadyAim:15`——本回合**未移动**时，该单位所有武器命中 **+15**（移动后失效；下回合未移动重新生效）。",
+      "hp": 16,
+      "shield": 4,
+      "shieldRegen": 1,
+      "armor": 2,
+      "evasion": 5,
+      "move": 3,
+      "size": 7,
+      "arc": 120,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 1,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "高能激光",
+          "range": 18,
+          "minRange": 0,
+          "damage": 8,
+          "accuracy": 70,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "laser": true
+        }
+      ],
+      "abilities": [],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              1,
+              -1
+            ],
+            [
+              -1,
+              1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              -2,
+              0
+            ],
+            [
+              -2,
+              -1
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "steadyAim": 15
+    },
+    "concord_cmd": {
+      "name": "指挥车",
+      "short": "指",
+      "side": "concord",
+      "role": "指挥节点 · 联合火力",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "营级指挥车，车载数据链可呼叫后方炮兵网；它同时是**指挥节点**：失去它，该层指挥链断裂——战区层命中 −10 并连带战术 −5；战术层命中 −10。高层（轨道巡洋舰/战区指挥车）可派新的指挥车补回（1 AP + 2 CP，2 轮到达，可带 0~2 架太空战机护航；联合体高层占优时可能察觉并拦截，在战术层爆发遭遇战）。它自身很脆，是合成人斩首名单上的头号目标。 **v0.10**：自卫机枪 2×2=4（每段 2、2 段）。",
+      "hp": 12,
+      "shield": 6,
+      "shieldRegen": 1,
+      "armor": 1,
+      "evasion": 5,
+      "move": 3,
+      "size": 7,
+      "arc": 360,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 1,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "自卫机枪",
+          "range": 8,
+          "minRange": 0,
+          "damage": 2,
+          "accuracy": 45,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 1,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "shots": 2
+        }
+      ],
+      "abilities": [
+        "concord_joint_fire"
+      ],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              1,
+              -1
+            ],
+            [
+              -1,
+              1
+            ],
+            [
+              -1,
+              0
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              -1,
+              -1
+            ],
+            [
+              -1,
+              -2
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "commandNode": true
+    },
+    "concord_frigate": {
+      "name": "护卫舰",
+      "short": "护",
+      "side": "concord",
+      "role": "轨道护航 · 高机动",
+      "domain": "space",
+      "domains": [
+        "space"
+      ],
+      "desc": "机动、射界有限、单舰火力平平，但轨道力 3，是帝国压制轨道的骨架（v0.14：HP70 / 盾40 / 甲3）。高萌没有正规战舰，它的对手是缴获巡洋舰、一次性裂星炮船与以对舰为主职的天使之羽。**武器**（`ship:true`、apCost0）：磁轨炮 20/65、r15、**min4**；近程导弹 28/65、r13；副炮组 14/70、r10；近防炮 **10×6=60**、r3、arc360、antiAir、`ciws`。**v0.8~v0.13**：加装近防炮+永警戒；所有舰船（含炮船）被毁均坠舰产残骸/标记。",
+      "hp": 70,
+      "shield": 40,
+      "shieldRegen": 4,
+      "armor": 3,
+      "evasion": 10,
+      "move": 6,
+      "size": 4,
+      "arc": 120,
+      "altitude": 0,
+      "orbitPower": 3,
+      "suppressionResist": 2,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "磁轨炮",
+          "range": 15,
+          "minRange": 4,
+          "damage": 20,
+          "accuracy": 65,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 1,
+          "ignoreCover": false
+        },
+        {
+          "name": "近程导弹",
+          "range": 13,
+          "minRange": 0,
+          "damage": 28,
+          "accuracy": 65,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 1,
+          "ignoreCover": false,
+          "missile": true,
+          "splash": 2
+        },
+        {
+          "name": "近防炮",
+          "range": 3,
+          "minRange": 0,
+          "damage": 10,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "ciws": true,
+          "arc": 360,
+          "shots": 6,
+          "antiAir": true
+        },
+        {
+          "name": "副炮组",
+          "range": 10,
+          "minRange": 0,
+          "damage": 14,
+          "accuracy": 70,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "arc": 120
+        }
+      ],
+      "abilities": [
+        "concord_orbital_strike",
+        "concord_orbital_laser"
+      ],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              1,
+              -1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "alwaysOverwatch": true,
+      "wreckOnDeath": true,
+      "ship": true
+    },
+    "concord_cruiser": {
+      "name": "巡洋舰",
+      "short": "巡",
+      "side": "concord",
+      "role": "轨道主力 · 控制权核心",
+      "domain": "space",
+      "domains": [
+        "space"
+      ],
+      "desc": "慢、笨重、射界只有 120°，但护盾厚、主炮狠、轨道力 5（v0.14 战舰级差：HP100 / 盾60 / 甲4）。高萌没有正规战舰，只能靠缴获巡洋舰、一次性炮船与天使之羽反舰；击沉缴获舰会让高萌失去轨道齐射，击沉主力舰则会改变轨道控制。**轨道层指挥节点**：被击沉后帝国轨道技能禁用，并连带战区/战术命中 −5；轨道节点不可补。**武器**（`ship:true`、全部 apCost0，每激活每武器一次、可全武器/多目标）：重离子主炮 26/65、r20、**min5**；副炮组 18/70、r13；天使歼击炮 48/70、r15、arc120、`angelKiller`（过载/透支）；导弹发射器 24/65、r14、导弹 splash1；近防炮 **10×6=60**、r3、arc360、antiAir、`ciws`（对地/空/太空）。**v0.9~v0.13**：所有舰船（含炮船）被毁均坠舰产残骸/舰骸标记；加装近防炮+永警戒；炮船也坠舰。",
+      "hp": 100,
+      "shield": 60,
+      "shieldRegen": 5,
+      "armor": 4,
+      "evasion": 5,
+      "move": 3,
+      "size": 7,
+      "arc": 120,
+      "altitude": 0,
+      "orbitPower": 5,
+      "suppressionResist": 3,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "重离子主炮",
+          "range": 20,
+          "minRange": 5,
+          "damage": 26,
+          "accuracy": 65,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false
+        },
+        {
+          "name": "副炮组",
+          "range": 13,
+          "minRange": 0,
+          "damage": 18,
+          "accuracy": 70,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 1,
+          "ignoreCover": false
+        },
+        {
+          "name": "天使歼击炮",
+          "range": 15,
+          "minRange": 0,
+          "damage": 48,
+          "accuracy": 70,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "angelKiller": true,
+          "arc": 120
+        },
+        {
+          "name": "近防炮",
+          "range": 3,
+          "minRange": 0,
+          "damage": 10,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "ciws": true,
+          "arc": 360,
+          "shots": 6,
+          "antiAir": true
+        },
+        {
+          "name": "导弹发射器",
+          "range": 14,
+          "minRange": 0,
+          "damage": 24,
+          "accuracy": 65,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "missile": true,
+          "splash": 1,
+          "arc": 120
+        }
+      ],
+      "abilities": [
+        "concord_orbital_strike",
+        "concord_orbital_laser"
+      ],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              1,
+              -1
+            ],
+            [
+              -1,
+              1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              -2,
+              0
+            ],
+            [
+              -3,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "commandNode": true,
+      "alwaysOverwatch": true,
+      "wreckOnDeath": true,
+      "ship": true
+    },
+    "concord_fighter": {
+      "name": "空天战机",
+      "short": "战",
+      "side": "concord",
+      "role": "制空 · 高空猎手",
+      "domain": "air",
+      "domains": [
+        "air"
+      ],
+      "desc": "空天战机高居第三高度层（高度 3、闪避 30%），只有具备 3 级对空射程的高萌单位才够得着。**移动 18：一次移动可横穿一张 30×20 战术地图的大半**。空空格斗弹（伤 16 / 命中 75 / 射程8，专业防空、导弹、splash 2）与脉冲机炮 **5×2=10**（每段 5 / 命中 65 / 射程6，专业防空）让它成为帝国制空与猎杀空中单位的主力；12 点结构经不起集火。",
+      "hp": 12,
+      "shield": 3,
+      "shieldRegen": 1,
+      "armor": 1,
+      "evasion": 30,
+      "move": 18,
+      "size": 3,
+      "arc": 180,
+      "altitude": 3,
+      "orbitPower": 0,
+      "suppressionResist": 0,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "空空格斗弹",
+          "range": 10,
+          "minRange": 0,
+          "damage": 16,
+          "accuracy": 75,
+          "targets": [
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "antiAir": true,
+          "missile": true,
+          "splash": 2
+        },
+        {
+          "name": "脉冲机炮",
+          "range": 8,
+          "minRange": 0,
+          "damage": 5,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "antiAir": true,
+          "shots": 2
+        }
+      ],
+      "abilities": [],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              -1,
+              0
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0
+    },
+    "concord_paladin": {
+      "name": "拟造圣骑",
+      "short": "骑",
+      "side": "concord",
+      "role": "三域重装 · 围猎光环 · 猎天使 · 圣印",
+      "domain": "ground",
+      "domains": [
+        "ground",
+        "air",
+        "space"
+      ],
+      "rapidSwitch": false,
+      "switchAPCost": 1,
+      "airApPenalty": 1,
+      "evasionAura": {
+        "radius": 2,
+        "penalty": 15
+      },
+      "desc": "黑棱帝国『圣骑计划』的产物：以骑士团为名、以三域战甲为实的重装单位。地面形态披重甲、持圣裁光矛与圣盾重锤；展开反重力翼进入空中形态（每阶段 AP 上限 -1）；再入太空后挂载轨道战甲并计入轨道力 3。它是帝国对位天使之羽的手段：附近 **2** 格内的敌方单位闪避 **−15**，多台靠近可压缩她的闪避空间，并让舰船更容易命中她。它不能像天使之羽那样一键跨介质，必须按 地面→空中→太空 逐级展翼，每次转场 1 AP；但两件武器在三种形态下都能开火。 **v0.21**：移动 5→**10**（分域 `domainStats`：地面 移10、空中 移12、太空 移14；闪避10 不变；仍 `rapidSwitch:false`、逐级 1AP、`airApPenalty:1`、围猎光环 radius1/penalty10）；HP24/盾12/甲3/AP3/武器（圣裁光矛10 r18 + 圣盾重锤8）保留。对位 Angel：单台追不上（Angel 14/16/18），多台+围猎+其他帝国兵围杀；“多个能对标一个 Angel”。 **v0.26 对位天使之羽**：圣裁光矛 **28/65、r18、apCost2**；圣盾重锤 **27/80、r1、apCost2**；两武器均加 `angelBane:{nonAngelMult:0.25, accuracyBonus:20, apPenalty:1}`——**只对 `apex_vanguard` 全额伤害并 +20 命中**；对任何非 Angel 目标伤害 ×0.25（至少 1），2AP 换低伤害=**打别的亏**。**只猎天使、打别的亏**。围猎光环 `evasionAura`：**radius 2 / penalty 15**（仍可叠加）；其余 HP24/盾12/甲3/闪10/移10·12·14/AP3/逐级转场 1AP/airApPenalty1/orbitPower3/护盾再充/数量 2 保留。 **圣印追加（v0.26）**：`angelBane.apPenalty:1`——命中**天使之羽**（apex_vanguard）时，其**下次激活 AP-1**；同轮多次命中最多累计 **-2**（引擎 `unit.angelHuntPenalty`，startPhase 扣 AP 并清零）；对非 Angel 不触发。 **v0.26 实测调值**：圣裁光矛 damage 24→**28**、圣盾重锤 18→**27**（accuracy 65/80、AP2、angelBane 不变；对非 Angel ×0.25 → **7/7**；2 击可杀 Angel：28+28 / 27+27 / 28+27 均过阈值；AP 仍 2）。",
+      "hp": 24,
+      "shield": 12,
+      "shieldRegen": 3,
+      "armor": 3,
+      "evasion": 10,
+      "move": 10,
+      "size": 2,
+      "arc": 180,
+      "altitude": 2,
+      "orbitPower": 3,
+      "suppressionResist": 3,
+      "color": "#38bdf8",
+      "weapons": [
+        {
+          "name": "圣裁光矛",
+          "range": 18,
+          "minRange": 0,
+          "damage": 28,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 2,
+          "suppression": 2,
+          "ignoreCover": false,
+          "angelBane": {
+            "nonAngelMult": 0.25,
+            "accuracyBonus": 20,
+            "apPenalty": 1
+          }
+        },
+        {
+          "name": "圣盾重锤",
+          "range": 1,
+          "minRange": 0,
+          "damage": 27,
+          "accuracy": 80,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 2,
+          "suppression": 2,
+          "ignoreCover": false,
+          "angelBane": {
+            "nonAngelMult": 0.25,
+            "accuracyBonus": 20,
+            "apPenalty": 1
+          }
+        }
+      ],
+      "abilities": [
+        "concord_shield_cycle"
+      ],
+      "footprints": [
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "name": "纵列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "ap": 3,
+      "domainStats": {
+        "ground": {
+          "move": 10,
+          "evasion": 10
+        },
+        "air": {
+          "move": 12,
+          "evasion": 10
+        },
+        "space": {
+          "move": 14,
+          "evasion": 10
+        }
+      }
+    },
+    "apex_vanguard": {
+      "name": "天使之羽",
+      "short": "羽",
+      "side": "apex",
+      "role": "对舰主力 · 完全升级版 · 机动穿插",
+      "domain": "ground",
+      "domains": [
+        "ground",
+        "air",
+        "space"
+      ],
+      "rapidSwitch": true,
+      "switchAPCost": 0,
+      "airApPenalty": 0,
+      "desc": "合成人中最强大的个体（v0.9 基线保留用户 v8 自定义）：**HP15 / 盾35（总耐久 50；主要耐久在护盾）** / 护盾回复10 / 甲3 / 闪避55 / 移动14 / AP3（总 50 < 护卫 60 / 巡洋 85，不比正规舰肉；缴获 44 不是正规舰）；足以一刀劈开一个步兵班，星跃让它无视地形直取后排。她是完全升级版的合成人：以灵能护盾与机动规避对抗帝国火力，能切开战舰装甲、从内部将其击沉——以对舰为主职；也能释放散射烟雾（激光伤害 −75%，不再硬挡）。武器：近战攻击 25/95（近战、忽略射界，压制 4）、追星飞刃 15/75（射程8，压制 3）、一次性导弹巢 18/65（射程15，对地/空/太空，导弹、压制 2）。刀劈导弹：直击伤害消失，仅受范围伤害；升空会吃专业防空，落回地面则可能吃帝国的轨道齐射。轨道规避：轨道攻击落下前，她会按有效闪避尝试移动规避——每 10 点有效闪避移动 1 步（上限 3 步），火力压制与拟造圣骑的围猎光环会降低有效闪避；普通合成人不会躲。**orbitPower 2**（进轨道对制轨贡献更大）；**deepStrike**：跨战场转场/增援可落在敌方警戒射程外的任意合法空格（不再只限 entry；无安全格才回退）。**陨星之手**：2 AP / 0 CP、指定任一地面战场（anyGround），目标格+周围6格直击 40 / 距离2 24 / 距离3 12（半径3，无差别，比轨道齐射 32 更强），需 1 枚舰骸标记（任意舰船——含炮船、敌我皆算——在 4 格内被毁时获得，联动可跨层；可累计），消耗 1 枚并生成半径 2 舰骸地形。 **断点破坏（apex_sabotage）**：3 AP / 0 CP / 冷却 0；指定当前战场内距离 ≤1 的一个未破坏据点（必须站到据点格或相邻格；target objective；targetArena same）——该据点**受损**（destroyed:true）：双方**仍可占领**，但收益降低为 effectiveVp = max(1, ceil(vp/2))（1→1、2→1、3→2）；Apex **立刻 +2 VP**（rules.vp.sabotage；每据点只能破坏一次）。需要 Angel 在据点 1 格内；当前战场任意据点均可破坏（含轨道 relay）；只有 Angel 拥有，普通合成人没有。 **v0.12**：`infiltrator:true`——可钻入敌方步兵（`infantry`）同格近战（同格时她的有效闪避 ×0.4，如 55→22；敌步兵攻击同格有 25% 自伤、其他远程有 40% 误伤/转打，详见引擎/帮助）。 **v0.13**：断点后据点改为「受损」——双方仍可占领，收益 effectiveVp=max(1,ceil(vp/2))；轨道据点 VP 提高（orbit dock2/well2/relay3；linked relay3）；轨道轰炸命中你时帝国 +1CP（每发齐射最多 1）；移动不耗 AP（每激活 1 次；AP 用尽未移动仍可移动）。 **v0.14**：**分域属性** `domainStats`：地面 闪55/移14；空中 闪65/移16；太空 闪75/移18（HP15/盾35/甲3/AP3 不变，UI/AI 读当前形态）。**近战攻击** 25→**35**、**必中**（`autoHit:true`；不掷骰/不算闪避/掩体）、**对战舰无视护盾**（`ignoreShieldVsShip`；直接扣 HP，护盾保留；装甲仍生效）、**有 AP 就无限次用**（`unlimited:true`；每次 1AP；AP3 可近战 3 次；可移动后全打）；其他武器不变。**委以重任**（`apex_entrust`，仅 Angel）：3 CP/0 AP/无冷却，恢复 2 AP（min(maxAP, ap+2)；0AP 也可用，但已移动且 AP0 则激活结束不可用）；每个 Angel 整局一次；不占 AP，可接在 AP 用尽后。 **v0.20 跳帮**（`apex_board`）：2 AP/0 CP/射程1；目标当前战场距离 ≤1 的敌方战舰，且该舰累计承受 Angel 近战 HP 伤害 ≥ 最大 HP 的 **1/4**（threshold 0.25；`ship.meleeDamage` 只记 Angel 近战造成的 HP 伤害；1/3 太保守，1/4 使巡洋 100HP 一刀 31 后+2AP=3AP 可跳；两刀 62<剩 69，跳帮更值）；每舰一次（`boardedBy`）。跳帮后 Angel `boarded`、不受外来攻击/技能/范围伤害、位置跟随该舰、不占格/不阻挡；下回合开始该舰直接击毁（先于轨道防御），Angel 在该舰位置出现；舰提前被毁则 Angel 立即出现；跳帮结束本次激活。 **v0.27**：**AP 3→4（AP4）**；新增 `passThroughEnemy:true`（**可穿敌**）：寻路/可达格可穿过同层敌方单位所在格，每进入一个敌方占格移动力 ×2（`enemyPassCostMult:2`；地面按地形成本×2、空/太每格 1→2；移动仍每次 1AP），但不能停在敌方非步兵格，仍可按 `infiltrator` 钻入恰好 1 个敌方步兵同格。**近战 2AP**：近战攻击 apCost 1→**2**，并标 `melee:true`（只有这件武器带 melee；追星飞刃/一次性导弹巢等远程不加，也不享受移动折扣）；伤害 35/必中/对舰无视盾/无限次不变。`meleeMoveDiscount:1`：成功移动后下一次行动若为近战攻击则少耗 1 AP，即**移动后下一次近战 −1**（2→1，最低 0）；下一次行动不是近战（远程/技能/转向/警戒/转场）则折扣失效，再移动刷新。AP4 下「移动(1AP)+近战(1AP)」可连续两次，原地近战每次 2AP（AP4 可砍 2 次）——**不是站桩、鼓励穿插**。**相邻远程惩罚** `adjacentRangedPenalty:10`：用远程武器攻击时，若自己相邻（最近格距≤1，含同格）有敌方单位、且目标不是贴身敌人，命中 **−10（相邻远程 −10）**；贴身的敌人不扣，必中/激光打无掩体 100% 不扣；对所有单位生效（含警戒射击，只看同一战场）。",
+      "hp": 15,
+      "shield": 35,
+      "shieldRegen": 10,
+      "armor": 3,
+      "evasion": 55,
+      "move": 14,
+      "size": 1,
+      "arc": 360,
+      "altitude": 3,
+      "orbitPower": 2,
+      "suppressionResist": 4,
+      "color": "#f0439b",
+      "weapons": [
+        {
+          "name": "近战攻击",
+          "range": 1,
+          "minRange": 0,
+          "damage": 35,
+          "accuracy": 100,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 2,
+          "melee": true,
+          "suppression": 4,
+          "ignoreCover": false,
+          "autoHit": true,
+          "ignoreShieldVsShip": true,
+          "unlimited": true
+        },
+        {
+          "name": "追星飞刃",
+          "range": 10,
+          "minRange": 0,
+          "damage": 15,
+          "accuracy": 75,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 3,
+          "ignoreCover": false
+        },
+        {
+          "name": "一次性导弹巢",
+          "range": 19,
+          "minRange": 0,
+          "damage": 18,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": true,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": true,
+          "ammo": 1,
+          "missile": true
+        }
+      ],
+      "abilities": [
+        "apex_blink",
+        "apex_heal",
+        "apex_wreck_push",
+        "apex_smoke",
+        "apex_sabotage",
+        "apex_entrust",
+        "apex_board"
+      ],
+      "deflectMissiles": true,
+      "footprints": [
+        {
+          "name": "单格",
+          "cells": [
+            [
+              0,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "orbitalReaction": true,
+      "ap": 4,
+      "deepStrike": true,
+      "infiltrator": true,
+      "passThroughEnemy": true,
+      "domainStats": {
+        "ground": {
+          "move": 14,
+          "evasion": 55
+        },
+        "air": {
+          "move": 16,
+          "evasion": 65
+        },
+        "space": {
+          "move": 18,
+          "evasion": 75
+        }
+      }
+    },
+    "apex_bulwark": {
+      "name": "铁壁守卫",
+      "short": "壁",
+      "side": "apex",
+      "role": "重装守护 · 堵线",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "身披重盾与肩炮的普通合成人（v0.10 加强）：HP18 / 盾10 / 甲2 / 闪避30 / 移动7（HP < 坦克22；仍远弱于 Angel：闪避 30<55、总耐久 28<50）。重盾冲撞 9/85（近战、忽略射界）；肩载重炮 12/70（射程10，3 发，有限弹药）。没有灵能技能，只保留科技烟雾；靠大兵团/掩体/烟雾牵制 Angel、压制帝国步兵。 **v0.12**：`infiltrator:true`——可钻入敌方步兵（步枪班/重武器班）同格；同格时有效闪避 ×0.4。",
+      "hp": 18,
+      "shield": 10,
+      "shieldRegen": 6,
+      "armor": 2,
+      "evasion": 30,
+      "move": 7,
+      "size": 2,
+      "arc": 180,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 3,
+      "color": "#f0439b",
+      "weapons": [
+        {
+          "name": "重盾冲撞",
+          "range": 1,
+          "minRange": 0,
+          "damage": 9,
+          "accuracy": 85,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 0,
+          "ignoreCover": false
+        },
+        {
+          "name": "肩载重炮",
+          "range": 13,
+          "minRange": 0,
+          "damage": 12,
+          "accuracy": 70,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 2,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 0,
+          "ignoreCover": false,
+          "ammo": 3
+        }
+      ],
+      "abilities": [
+        "apex_smoke"
+      ],
+      "footprints": [
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "name": "纵列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "infiltrator": true
+    },
+    "apex_mage": {
+      "name": "星术士",
+      "short": "术",
+      "side": "apex",
+      "role": "星辉术士 · 远程范围",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "操控星辉的普通合成人术士（v0.10 加强）：HP14 / 盾12 / 甲2 / 闪避38 / 移动4；星火术 12/75（射程10，4 发，有限弹药）；没有灵能技能，只保留科技烟雾。仍在 HP/盾/闪避/总耐久上远弱于 Angel。 **v0.12**：`infiltrator:true`——可钻入敌方步兵同格；同格时有效闪避 ×0.4。",
+      "hp": 14,
+      "shield": 12,
+      "shieldRegen": 6,
+      "armor": 2,
+      "evasion": 38,
+      "move": 4,
+      "size": 1,
+      "arc": 360,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 1,
+      "color": "#f0439b",
+      "weapons": [
+        {
+          "name": "星火术",
+          "range": 13,
+          "minRange": 0,
+          "damage": 12,
+          "accuracy": 75,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 0,
+          "ignoreCover": false,
+          "ammo": 4
+        }
+      ],
+      "abilities": [
+        "apex_smoke"
+      ],
+      "footprints": [
+        {
+          "name": "单格",
+          "cells": [
+            [
+              0,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "infiltrator": true
+    },
+    "apex_commander": {
+      "name": "高萌统领",
+      "short": "统",
+      "side": "apex",
+      "role": "战团统领 · 斩首核心",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "高萌战团的统领（v0.10 加强）：HP16 / 盾14 / 甲2 / 闪避34 / 移动5；高萌裁决 9/90（近战，不耗弹）；裂空光束 11/75（射程10，3 发）；**AP 3**（精英）；没有灵能技能，只保留科技烟雾。HP < 坦克22、闪避 34<55、总耐久 30<50，仍全弱于 Angel。 **v0.12**：`infiltrator:true`——可钻入敌方步兵同格；同格时有效闪避 ×0.4；AP3。",
+      "hp": 16,
+      "shield": 14,
+      "shieldRegen": 5,
+      "armor": 2,
+      "evasion": 34,
+      "move": 5,
+      "size": 1,
+      "arc": 360,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 2,
+      "color": "#f0439b",
+      "weapons": [
+        {
+          "name": "高萌裁决",
+          "range": 1,
+          "minRange": 0,
+          "damage": 9,
+          "accuracy": 90,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 0,
+          "ignoreCover": false
+        },
+        {
+          "name": "裂空光束",
+          "range": 13,
+          "minRange": 0,
+          "damage": 11,
+          "accuracy": 75,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 0,
+          "ignoreCover": false,
+          "ammo": 3
+        }
+      ],
+      "abilities": [
+        "apex_smoke"
+      ],
+      "footprints": [
+        {
+          "name": "单格",
+          "cells": [
+            [
+              0,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "ap": 3,
+      "infiltrator": true
+    },
+    "apex_captured": {
+      "name": "缴获巡洋舰",
+      "short": "俘",
+      "side": "apex",
+      "role": "缴获舰 · AI 操控",
+      "domain": "space",
+      "domains": [
+        "space"
+      ],
+      "desc": "高萌从帝国手里缴获并强行 AI 操控的巡洋舰（v0.14：HP60 / 盾30 / 甲3）：护盾与船体打折，但主炮与副炮威力不降。**武器**（`ship:true`、apCost0）：重离子主炮 26/65、r20、**min5**；副炮组 18/70、r13；近防炮 **10×6=60**、r3、arc360、antiAir、`ciws`。轨道力 3，保留轨道齐射系统；是高萌唯一能轨道轰炸的舰；**联合体旗舰**——被击沉后联合体全体命中 −8（永久、整场）；联合体没有指挥链。**v0.9~v0.13**：所有舰船（含炮船）被毁均坠舰产残骸/标记。",
+      "hp": 60,
+      "shield": 30,
+      "shieldRegen": 2,
+      "armor": 3,
+      "evasion": 5,
+      "move": 2,
+      "size": 7,
+      "arc": 120,
+      "altitude": 0,
+      "orbitPower": 3,
+      "suppressionResist": 2,
+      "color": "#f0439b",
+      "wreckOnDeath": true,
+      "weapons": [
+        {
+          "name": "重离子主炮",
+          "range": 20,
+          "minRange": 5,
+          "damage": 26,
+          "accuracy": 65,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false
+        },
+        {
+          "name": "副炮组",
+          "range": 13,
+          "minRange": 0,
+          "damage": 18,
+          "accuracy": 70,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 1,
+          "ignoreCover": false
+        },
+        {
+          "name": "近防炮",
+          "range": 3,
+          "minRange": 0,
+          "damage": 10,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "shots": 6,
+          "arc": 360,
+          "ciws": true,
+          "antiAir": true
+        }
+      ],
+      "abilities": [
+        "apex_orbital_strike"
+      ],
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              -1
+            ],
+            [
+              1,
+              -1
+            ],
+            [
+              -1,
+              1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              -2,
+              0
+            ],
+            [
+              -3,
+              0
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "flagship": true,
+      "ship": true
+    },
+    "apex_fireboat": {
+      "name": "裂星炮船",
+      "short": "雷",
+      "side": "apex",
+      "role": "一次性炮船 · 反舰",
+      "domain": "space",
+      "domains": [
+        "space"
+      ],
+      "desc": "高萌没有正规战舰，只能把资源压进一次性炮船（v0.14：HP24 / 盾8 / 甲2）：靠 30% 闪避与 6 点移动贴近帝国舰船，把裂星重雷打出去。**武器**（`ship:true`、apCost0）：裂星重雷 26→**40/65、r15、min4**（一次性、后坐力）；自卫机枪 2×2=4、r2、arc360；近防炮 **10×6=60**、r3、arc360、antiAir、`ciws`。开炮后会顺发射方向的反方向后退一格（后坐力，命中/未命中都退；退路被挡则原地不动）。**v0.9~v0.13**：炮船也会坠舰（产残骸/舰骸标记）；仍 orbitPower0、一次性。",
+      "hp": 24,
+      "shield": 8,
+      "shieldRegen": 0,
+      "armor": 2,
+      "evasion": 30,
+      "move": 6,
+      "size": 2,
+      "arc": 360,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 0,
+      "color": "#f0439b",
+      "wreckOnDeath": true,
+      "weapons": [
+        {
+          "name": "裂星重雷",
+          "range": 15,
+          "minRange": 4,
+          "damage": 40,
+          "accuracy": 65,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "ammo": 1,
+          "recoil": 1
+        },
+        {
+          "name": "自卫机枪",
+          "range": 2,
+          "minRange": 0,
+          "damage": 2,
+          "accuracy": 50,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 1,
+          "ignoreCover": false,
+          "shots": 2,
+          "arc": 360
+        },
+        {
+          "name": "近防炮",
+          "range": 3,
+          "minRange": 0,
+          "damage": 10,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "shots": 6,
+          "arc": 360,
+          "antiAir": true,
+          "ciws": true
+        }
+      ],
+      "abilities": [],
+      "footprints": [
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "name": "纵列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        }
+      ],
+      "shape": 0,
+      "ship": true
+    },
+    "concord_spacefighter": {
+      "name": "太空战机",
+      "short": "太",
+      "side": "concord",
+      "role": "太空护航 · 多域战机",
+      "domain": "air",
+      "domains": [
+        "air",
+        "space"
+      ],
+      "desc": "帝国为高层临时任务护航研制的多域战机：可在太空与大气层内作战；处于 air 形态时每阶段 AP −1（比在太空慢）。4 格；HP8 / 盾0 / 甲1 / **闪60 / 移20** / 轨道力 **0**（v0.20：战机不贡献制轨；fighter/60闪/20移/交叉火力仍保留）；`fighter:true`（v0.17：本回合朝目标接近的移动 +15 命中；远离某单位后，该单位直到战机下次移动前对战机 −20 命中；交叉火力仍走 attackDirs）。**武器**：空空格斗弹 **12/75**（射程10，导弹、splash 5）、脉冲机炮 **3×2=6**（每段3/命中65，射程8），均可打 air/space；`rapidSwitch`、domain（air/space）保留。仅由指挥节点增派任务的护送/遭遇战临时生成；现已可产残骸/舰骸标记（v0.9 所有战舰）。**v0.17**：闪避15→**60**、移动10→**20**（略高于 Angel 太空 18）；空空格斗弹 24→**12**、脉冲机炮 5×2→**3×2=6**（不再威胁 Angel）；HP8/盾0/甲1/rapid/domain 保留。 **v0.21**：不再初始上场（orbit/linked orbit 删除预置）；由航母 `concord_carrier` 在轨道阶段开始时从 hangar（初始1）释放；已放飞战机在航母被毁后仍在；战机 orbitPower 0 保留。",
+      "hp": 8,
+      "shield": 0,
+      "shieldRegen": 0,
+      "armor": 1,
+      "evasion": 60,
+      "move": 20,
+      "size": 4,
+      "arc": 180,
+      "altitude": 3,
+      "orbitPower": 0,
+      "rapidSwitch": true,
+      "switchAPCost": 0,
+      "airApPenalty": 1,
+      "suppressionResist": 0,
+      "color": "#8fd3ff",
+      "shape": 0,
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              -1,
+              0
+            ]
+          ]
+        }
+      ],
+      "abilities": [],
+      "weapons": [
+        {
+          "name": "空空格斗弹",
+          "range": 10,
+          "minRange": 0,
+          "damage": 12,
+          "accuracy": 75,
+          "targets": [
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "missile": true,
+          "splash": 5
+        },
+        {
+          "name": "脉冲机炮",
+          "range": 8,
+          "minRange": 0,
+          "damage": 3,
+          "accuracy": 65,
+          "targets": [
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "shots": 2
+        }
+      ],
+      "fighter": true
+    },
+    "apex_interceptor": {
+      "name": "拦截者",
+      "short": "拦",
+      "side": "apex",
+      "role": "空中拦截 · 临时任务",
+      "domain": "air",
+      "domains": [
+        "air",
+        "space"
+      ],
+      "desc": "联合体为拦截帝国临时指挥节点而派出的空中拦截机：可在 air/space/ground 间作战（能打地面的指挥车）。2 格；HP14 / 盾 6 / 甲 1 / 闪 20，移动 8；空空格斗弹 24/75（射程 8，air/space）、拦截机炮 5×2=10（每段5/命中70，射程6，air/space/ground）。仅由联合体的拦截/遭遇战临时生成，不入常规编成。",
+      "hp": 14,
+      "shield": 6,
+      "shieldRegen": 0,
+      "armor": 1,
+      "evasion": 20,
+      "move": 8,
+      "size": 2,
+      "arc": 360,
+      "altitude": 3,
+      "orbitPower": 1,
+      "rapidSwitch": true,
+      "switchAPCost": 0,
+      "airApPenalty": 0,
+      "suppressionResist": 0,
+      "color": "#ff6b6b",
+      "shape": 0,
+      "footprints": [
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "name": "纵列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        }
+      ],
+      "abilities": [],
+      "weapons": [
+        {
+          "name": "空空格斗弹",
+          "range": 10,
+          "minRange": 0,
+          "damage": 24,
+          "accuracy": 75,
+          "targets": [
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false
+        },
+        {
+          "name": "拦截机炮",
+          "range": 8,
+          "minRange": 0,
+          "damage": 5,
+          "accuracy": 70,
+          "targets": [
+            "air",
+            "space",
+            "ground"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "shots": 2
+        }
+      ]
+    },
+    "concord_angel_hunter": {
+      "name": "天使歼击舰",
+      "short": "歼",
+      "side": "concord",
+      "role": "反天使 · 廉价歼击舰",
+      "domain": "space",
+      "domains": [
+        "space"
+      ],
+      "desc": "为猎杀天使之羽而造的廉价歼击舰（v0.14：HP20 / 盾10 / 甲1；保留用户 v8 自定义的船体/机动）：HP20 / 盾10 / 甲1 / 闪避25 / 移动4 / 2 格 / AP1 / orbitPower0；`alwaysOverwatch`。**武器**（`ship:true`、apCost0）：天使歼击炮 **30/70、r13、min3**、arc120、ammo2、`angelKiller`（过载/透支）；副炮 14/70、r10、arc120；近防炮 **10×6=60**、r3、arc360、antiAir、`ciws`。**v0.9~v0.13**：所有舰船被毁产残骸/标记。",
+      "hp": 20,
+      "shield": 10,
+      "shieldRegen": 0,
+      "armor": 1,
+      "evasion": 25,
+      "move": 4,
+      "size": 2,
+      "arc": 120,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 0,
+      "color": "#ffb84d",
+      "shape": 0,
+      "footprints": [
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "name": "纵列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        }
+      ],
+      "abilities": [],
+      "ap": 1,
+      "alwaysOverwatch": true,
+      "fragile": true,
+      "weapons": [
+        {
+          "name": "天使歼击炮",
+          "range": 13,
+          "minRange": 3,
+          "damage": 30,
+          "accuracy": 70,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 1,
+          "ignoreCover": false,
+          "angelKiller": true,
+          "cooldown": 1,
+          "arc": 120,
+          "ammo": 2
+        },
+        {
+          "name": "近防炮",
+          "range": 3,
+          "minRange": 0,
+          "damage": 10,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "ciws": true,
+          "arc": 360,
+          "shots": 6,
+          "antiAir": true
+        },
+        {
+          "name": "副炮",
+          "range": 10,
+          "minRange": 0,
+          "damage": 14,
+          "accuracy": 70,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "arc": 120
+        }
+      ],
+      "wreckOnDeath": true,
+      "ship": true
+    },
+    "concord_angel_hunter_ground": {
+      "name": "天使歼击炮车",
+      "short": "炮",
+      "side": "concord",
+      "role": "反天使 · 陆军炮车",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "伴随步兵的陆军炮车（保留用户 v8 自定义）：HP10 / 盾0 / 甲1 / 闪避10 / 移动2（慢）/ 4 格，AP2；「天使歼击炮」**20/65**、射程10、arc120、冷却1轮（`angelKiller`：过载/透支），自卫机枪 **2×2=4**（每段 2 / 命中 50）、射程**2**、arc180。火力足以惩戒落地的天使，但自身慢且脆，需要步兵掩护。 **v0.26**：`steadyAim:15`——本回合**未移动**时，该单位所有武器命中 **+15**（移动后失效；下回合未移动重新生效）。",
+      "hp": 10,
+      "shield": 0,
+      "shieldRegen": 0,
+      "armor": 1,
+      "evasion": 10,
+      "move": 2,
+      "size": 4,
+      "arc": 120,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 0,
+      "color": "#ffb84d",
+      "shape": 0,
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              1
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              -1,
+              0
+            ]
+          ]
+        }
+      ],
+      "abilities": [],
+      "ap": 2,
+      "weapons": [
+        {
+          "name": "天使歼击炮",
+          "range": 13,
+          "minRange": 0,
+          "damage": 20,
+          "accuracy": 65,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "angelKiller": true,
+          "cooldown": 1,
+          "arc": 120,
+          "ammo": 1
+        },
+        {
+          "name": "自卫机枪",
+          "range": 3,
+          "minRange": 0,
+          "damage": 2,
+          "accuracy": 50,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 1,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "arc": 180,
+          "shots": 2
+        }
+      ],
+      "steadyAim": 15
+    },
+    "concord_landcruiser": {
+      "name": "陆行巡洋舰",
+      "short": "陆",
+      "side": "concord",
+      "role": "陆行旗舰 · 重炮平台",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "帝国把巡洋舰的火力搬上陆地的庞然大物：HP70 / 盾25（v0.15：60/20→70/25） / 甲4 / 闪5 / 移3 / 12 格（4×3 密集/横列，比坦克/机甲大得多）/ **AP 4** / `alwaysOverwatch`（永远警戒；近防炮 CIWS 警戒不吃 −10）；不设指挥节点、不占轨道、不算战舰（不坠舰/不产舰骸）。四门武器：舰载天使歼击炮 25/70、r10、arc120、ammo2、`angelKiller`（对 Angel 过载/透支，可对地/空）；重型主炮 14/65、r15、minRange2、suppression3；副炮组 9/70、r10、suppression2；近防炮 2×3=6、r2、arc360、suppression2、`ciws`、可对空/对地。是帝国大兵团的支点，但体积大、闪避低、怕近身/侧后。 **v0.14 广域护盾**：`wideShield 40 / wideShieldMax 40 / wideShieldRadius 3`（不随普通盾 25 混用、不自动回充、LC 被毁失效）；敌方从范围外对范围内（含 LC）目标发动 range>1 直接攻击（含多段/导弹；不含近战/范围技能/轨道/陨星）→ 不计算规避/护甲/命中，直接扣全额伤害（damage×shots）从 wideShield 扣；护盾为 0 后正常结算；攻击者在半径内或目标在半径外 → 正常计算；近战/范围攻击/技能不受影响。 **v0.15**：HP 60→**70**、盾 20→**25**（`wideShield 40 / 半径3` 不变；仍地面单位，不按舰船档、不占轨道、不坠舰）。 **v0.26**：`steadyAim:15`——本回合**未移动**时，该单位所有武器命中 **+15**（移动后失效；下回合未移动重新生效）。",
+      "hp": 70,
+      "shield": 25,
+      "shieldRegen": 5,
+      "armor": 4,
+      "evasion": 5,
+      "move": 3,
+      "size": 12,
+      "arc": 120,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 0,
+      "color": "#ffd166",
+      "shape": 0,
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              0,
+              2
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              3,
+              2
+            ]
+          ]
+        },
+        {
+          "name": "横列",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              0
+            ],
+            [
+              5,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              5,
+              1
+            ]
+          ]
+        }
+      ],
+      "abilities": [],
+      "ap": 4,
+      "alwaysOverwatch": true,
+      "weapons": [
+        {
+          "name": "舰载天使歼击炮",
+          "range": 10,
+          "minRange": 0,
+          "damage": 25,
+          "accuracy": 70,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 1,
+          "ignoreCover": false,
+          "angelKiller": true,
+          "ammo": 2,
+          "arc": 120
+        },
+        {
+          "name": "重型主炮",
+          "range": 15,
+          "minRange": 2,
+          "damage": 14,
+          "accuracy": 65,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 3,
+          "ignoreCover": false,
+          "arc": 120
+        },
+        {
+          "name": "副炮组",
+          "range": 10,
+          "minRange": 0,
+          "damage": 9,
+          "accuracy": 70,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false,
+          "arc": 120
+        },
+        {
+          "name": "近防炮",
+          "range": 2,
+          "minRange": 0,
+          "damage": 2,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false,
+          "ciws": true,
+          "shots": 3,
+          "arc": 360
+        }
+      ],
+      "wideShield": 40,
+      "wideShieldMax": 40,
+      "wideShieldRadius": 3,
+      "steadyAim": 15
+    },
+    "concord_orbital_defense": {
+      "name": "轨道防御设施",
+      "short": "防",
+      "side": "concord",
+      "role": "轨道防御 · 建筑",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "部署在战区帝国底线的轨道防御设施（建筑/设施）：HP40 / 盾10 / 甲4 / 闪0 / 2×2（4 格）/ AP0 / 移0（不主动行动）；不设指挥节点、不产舰骸、不是战舰（`ship` 无）。每回合开始时先手自动开火 1 次（不耗 AP；无舰则不开火）：轨道防御炮 **24/70、r99、targets:['space']、crossArena、arc360、ignoreCover、suppression2、apCost0**，只打轨道上的敌方战舰（`ship:true`），优先旗舰 apex_captured→orbitPower/HP/威胁；命中按武器公式、伤害走护盾/装甲，击毁触发击沉/VP/清层。设施可被地面单位攻击/摧毁（HP40/甲4/闪0）；被毁后不再射击。是帝国“战区设施→轨道战舰”的联动一环，轨道是帝国强项。",
+      "hp": 40,
+      "shield": 10,
+      "shieldRegen": 0,
+      "armor": 4,
+      "evasion": 0,
+      "move": 0,
+      "size": 4,
+      "arc": 360,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 0,
+      "color": "#7fd6ff",
+      "shape": 0,
+      "footprints": [
+        {
+          "name": "方阵",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "abilities": [],
+      "ap": 0,
+      "structure": true,
+      "orbitalDefense": true,
+      "weapons": [
+        {
+          "name": "轨道防御炮",
+          "range": 99,
+          "minRange": 0,
+          "damage": 24,
+          "accuracy": 70,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": true,
+          "arc": 360,
+          "crossArena": true
+        }
+      ]
+    },
+    "apex_robot": {
+      "name": "突击机器人",
+      "short": "机",
+      "side": "apex",
+      "role": "突击机器人 · 牵制/交叉火力",
+      "domain": "ground",
+      "domains": [
+        "ground"
+      ],
+      "desc": "联合体的量产突击机器人：HP8 / 盾0 / 甲0 / 闪20 / 移5 / AP2 / 1 格；`robot:true`（不是人、不是步兵、不是舰；不吃步兵 cap/火力因子；被毁不产舰骸）。武器「机器人群」**2×5=10**、r8、60%、suppression2、ap1（多段 4 段，每段2；可打 ground）。无技能/无护盾/无 infiltrator/infantry/ship；比帝国步兵班（HP10、3×10=30、甲1）弱，但多台铺开可制造 **crossfire attackDirs** + 压制、用身体堵路/挡拟造圣骑、代替合成人清杂；让 Apex 没有 Angel 时也有一战之力，解放 Angel 上轨道。 **v0.21**：HP 6→**8**；机器人群 **2×4→2×5=10**、命中 **55→60**（数量不加；仍 robot/不吃步兵 cap/不产残骸）。",
+      "hp": 8,
+      "shield": 0,
+      "shieldRegen": 0,
+      "armor": 0,
+      "evasion": 20,
+      "move": 5,
+      "size": 1,
+      "arc": 360,
+      "altitude": 0,
+      "orbitPower": 0,
+      "suppressionResist": 0,
+      "color": "#c9a7ff",
+      "shape": 0,
+      "footprints": [
+        {
+          "name": "单格",
+          "cells": [
+            [
+              0,
+              0
+            ]
+          ]
+        }
+      ],
+      "abilities": [],
+      "ap": 2,
+      "robot": true,
+      "weapons": [
+        {
+          "name": "机器人群",
+          "range": 8,
+          "minRange": 0,
+          "damage": 2,
+          "accuracy": 60,
+          "targets": [
+            "ground"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 1,
+          "suppression": 2,
+          "ignoreCover": false,
+          "shots": 5,
+          "arc": 360
+        }
+      ]
+    },
+    "concord_carrier": {
+      "name": "航空母舰",
+      "short": "母",
+      "side": "concord",
+      "role": "航空母舰 · 舰载机平台",
+      "domain": "space",
+      "domains": [
+        "space"
+      ],
+      "desc": "帝国舰队的核心：**航空母舰**（space；`ship:true`、`carrier:true`）。HP **100** / 盾 **50** / 甲4 / 闪0 / 移3 / AP3 / **orbitPower2** / **hangar 1** / **carrierRepair 0** / `fighterTemplate:\"concord_spacefighter\"`；4×3（12 格）合法 footprint；不设主炮（靠舰载机/CIWS）；不 commandNode。**武器**（全部 apCost0）：近防炮 **10×6=60**、r3、arc360、antiAir、ciws、对地/空/太空；导弹发射器 **24/65 r14**、arc120、导弹 splash1、suppression2。**航母机制（v0.21）**：轨道阶段开始时（`_launchCarriers`），每艘存活航母把 hangar 内战机依次放到航母周围 1~2 格合法空格（优先相邻；放不下留到下一轮）；新机当回合可行动；每艘初始 hangar 1 台；`carrierRepair:0`——轨道阶段开始时航母 3 格内的己方太空战机各回复 2 HP（不超过上限；航母本身不修；只修战机）；航母被毁：已放飞战机仍在、未放飞机库丢失；太空战机不再初始上场，由航母释放（战机 orbitPower 0 保留）。",
+      "hp": 100,
+      "shield": 50,
+      "shieldRegen": 5,
+      "armor": 4,
+      "evasion": 0,
+      "move": 3,
+      "size": 12,
+      "arc": 360,
+      "altitude": 0,
+      "orbitPower": 2,
+      "suppressionResist": 0,
+      "color": "#ffe9a8",
+      "shape": 0,
+      "footprints": [
+        {
+          "name": "密集",
+          "cells": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              0,
+              2
+            ],
+            [
+              1,
+              2
+            ],
+            [
+              2,
+              2
+            ],
+            [
+              3,
+              2
+            ]
+          ]
+        }
+      ],
+      "abilities": [],
+      "ap": 3,
+      "ship": true,
+      "carrier": true,
+      "hangar": 1,
+      "carrierRepair": 0,
+      "fighterTemplate": "concord_spacefighter",
+      "wreckOnDeath": true,
+      "weapons": [
+        {
+          "name": "近防炮",
+          "range": 3,
+          "minRange": 0,
+          "damage": 10,
+          "accuracy": 65,
+          "targets": [
+            "ground",
+            "air",
+            "space"
+          ],
+          "maxAltitude": 3,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "shots": 6,
+          "arc": 360,
+          "antiAir": true,
+          "ciws": true
+        },
+        {
+          "name": "导弹发射器",
+          "range": 14,
+          "minRange": 0,
+          "damage": 24,
+          "accuracy": 65,
+          "targets": [
+            "space"
+          ],
+          "maxAltitude": 0,
+          "indirect": false,
+          "apCost": 0,
+          "suppression": 2,
+          "ignoreCover": false,
+          "missile": true,
+          "splash": 1,
+          "arc": 120
+        }
+      ]
+    }
+  },
+  "scenarios": [
+    {
+      "id": "tutorial",
+      "name": "教学 · 孤星初阵",
+      "tagline": "一名合成人，冲破一个帝国加强排的封锁，夺下中央信标。",
+      "mode": "tactical",
+      "difficulty": "入门",
+      "desc": "残垣前哨：20×14 小图，天使之羽从左侧废墟与密林间接近中央信标，黑棱帝国 6 个单位（4 个步枪班、1 个重武器班、1 辆指挥车）在右侧布防。信标每轮 1 分，4 分或击杀对手即胜，6 轮为止。没有预备队，适合熟悉移动、掩体、射界、压制、警戒与占点。 v0.5：单位按真实多格 footprint 占位（步兵班 5 格、重武器班 2 格、指挥车 6 格；一 hex 只容一个单位）；从不同方向连续攻击会累积交叉火力闪避惩罚。 v0.6：指挥车是帝国战术层唯一指挥节点——失去它，战术命中 −10；联合体没有指挥链（本局无旗舰）。 v0.7：AP 2（精英 3）；射程×2、近战/射程按 footprint 最近格；友军可穿越、空中/地面可同格（同层不叠）；本局无坦克/导弹，战略支援不可用。 v0.8：AP 2（天使/圣骑/统领 3）；转向 0 AP 但本次激活命中 −15；普通合成人全面弱化（本局无普通合成人）；烟雾改为激光 −75%；本局无天使歼击舰/炮车/舰骸。 v0.9：本局无舰船→无舰骸标记/陨星之手不可用；天使 orbitPower 2、deepStrike（本局无转场/增援入口可验证）；所有战舰坠舰仅影响有舰想定。 v0.10：Angel HP15/盾35（总50）；脉冲步枪 3×10=30 多段；帝国杀 Angel +1VP、Apex 杀指挥车 +1VP、清空战术层 +2VP（占点 VP 不变）；本局无普通合成人、无舰船。 v0.11：帝国 +1 步枪班（6 单位）；Angel 新技能「断点破坏」（2 AP/0 CP；当前战场 ≤3 格一个未破坏据点 → +3 VP 且据点受损（仍可占领、收益降低）；每据点一次；本局信标可被断）；Apex 靠断点/斩首/清层拿 VP，帝国靠占点与杀 Angel；联合体体量不变。 v0.12：地图 25×18；断点破坏改为 3 AP/射程1/+2VP（须站到信标旁；信标受损（仍可占领、收益降低））；Angel/合成人可钻入步枪班/重武器班同格（同格闪避×0.4；步兵对同格攻击 25% 自伤、其他远程 40% 误伤）；远程武器射程×1.25；教学不加陆行巡洋舰。 v0.13：移动不耗 AP（每激活 1 次移动；AP 用尽未移动仍可移动；移动后可继续开火）；轨道齐射命中 Angel 时帝国 +1CP（本局无轨道齐射）；断点后据点改为受损（仍可占、收益降低 effectiveVp=max(1,ceil(vp/2))）；本局无轨道设施。 v0.14：战舰级差（本局无舰）；Angel 分域（空中闪65/移16、太空闪75/移18）；近战35/必中/对舰无视护盾/有AP无限用；新技能委以重任（3CP/0AP/每单位一次/+2AP，仅 Angel）；步兵单次受伤上限12、受伤后火力下降；本局无 LC/舰船。 v0.15：步枪班 HP14/重武器班 HP12（仍<坦克22；单次上限12、两刀才死）；本局无 LC/舰船。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；本局无舰；数值不变。 v0.17：步兵单次直接伤害 cap 12→5；步枪 HP10、重武器 HP8（Armor1：5−1=4；步枪三刀、重武器两刀）；本局无太空战机/LC。 v0.19：舰船对 air/space 命中 **+10**（本轮下调；Angel 75 不降）；数值不变。 v0.20：Angel 新技能「跳帮」（2AP/0CP/射程1；目标舰累计 Angel 近战 HP 伤害 ≥ 最大 HP×1/4）；本局无舰；无机器人。 v0.21：本局无航母/圣骑/机器人变化（保留 v20）；Angel 跳帮/步兵 cap5 等保留。 v0.22：本局无航母/圣骑变化（保留 v21）。 v0.23：本局无航母/圣骑/Apex 普通变化（保留 v22）。 v0.24：本局无航母/编成变化（保留 v23）。 v0.25：本局无轨道；其余保留 v24。",
+      "brief": {
+        "concord": "守住中央信标，或击杀天使之羽。步兵班 5 格、重武器班 2 格真实跨格，一 hex 只容一个单位——别把路堵死；让步兵进入废墟与建筑获得掩体，重武器班与步兵班集中火力，并尽量从不同方向夹击（交叉火力会让她的闪避下降）；若她升空，重武器班的高射机枪与高射炮能造成可观伤害（高射炮是纯对空重火力，不会被刀劈）；**指挥车是你唯一的战术指挥节点：失去它战术命中 −10**，务必护住；必要时用指挥车的联合火力网补刀。 v0.7：AP 2（精英 3）（走+打更从容）；射程×2、紧贴即可近战（按最近格）；友军可穿越、空中/地面可同格；本局无坦克/导弹。 v0.8：AP 2；转向不耗 AP 但本次激活命中 −15；本局无炮车/歼击舰；烟雾只减激光 75%，不再完全挡住激光。 v0.9：本局无舰船，天使拿不到舰骸标记、陨星不可用；其他不变。 v0.10：Angel 变为 HP15/盾35（总50，护盾为主）——破盾后本体更脆；你的脉冲步枪 3×10 多段（每段单独掷命中/扣甲）；击杀 Angel +1VP（最大战果）。 v0.11：帝国增至 6 单位（+1 步枪班）——铺开战线；Angel 会来断点（2AP/0CP，站到信标 3 格内 → +3VP 且信标受损（仍可占领、收益降低））——务必在信标附近拦截/击杀她，或至少让她无法靠近；占点 VP 仍是你主要来源。 v0.12：Angel 断点需站到信标旁（3AP/1格/+2VP）；她能钻进你的步枪班/重武器班同格——同格时她闪避×0.4，但你的步兵打她有 25% 自伤，其他友军远程有 40% 误伤；地图 25×18、射程×1.25。 v0.13：移动不耗 AP（每激活 1 次；AP 用尽未移动仍可移动）；断点后信标受损仍可占（收益降低）；本局无轨道设施。 v0.14：Angel 近战35必中、有AP无限用、可委以重任（3CP/0AP/每次一次/+2AP）；你的步枪班/重武器班单次直接伤害上限12、受伤后火力下降；Angel 分域（空中闪65/移16）。 v0.15：步枪班 HP14、重武器班 HP12——Angel 近战一刀（上限12−甲1=11）杀不死，第二刀才死；本局无 LC/战舰。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：你的步枪班 HP10、重武器班 HP8、单次直接伤害 cap5（Armor1：5−1=4；Angel 近战要三刀/两刀才清一队）。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.20：Angel 可跳帮（2AP/0CP/射程1；目标舰累计 Angel 近战 HP 伤害 ≥ 最大HP×1/4；本局无舰）。 v0.21：圣骑/航母/机器人为本轮调参，本局无变化；保留 v20。 v0.22：本局无航母/圣骑变化；保留 v21。 v0.23：本局无航母/圣骑/Apex 变化；保留 v22。 v0.24：本局无航母/编成变化；保留 v23。 v0.25：本局无轨道；其余保留 v24。",
+        "apex": "抢在帝国合围前占住中央信标并守到第 4 轮结束；你只占 1 格，帝国步兵班 5 格、重武器班 2 格会堵路——利用废墟与密林接近，**优先击杀指挥车（帝国失去战术节点后命中 −10）**与脆弱的步枪班，不要在开阔地停留；被多方向夹击会累积交叉火力闪避惩罚；升空会被重武器班的高射机枪/高射炮盯上（高射炮是纯对空重火力，刀劈导弹挡不住），留在掩体里更安全。你没有指挥链/旗舰顾虑。 v0.7：AP 2（精英 3）；射程/近战按 footprint 最近格；你升空后可与地面单位同格（同层仍不叠），地面可穿过你；导弹增强但本局无导弹。 v0.8：AP 3（天使精英）；转向 0 AP 但本次激活命中 −15；本局无普通合成人/舰骸。 v0.9：本局无舰船→无舰骸标记、陨星不可用；Angel orbitPower 2/deepStrike 在本局无舰可打、无增援可落。 v0.10：你 HP15/盾35（总50）——护盾厚但本体更脆；击杀帝国指挥车 +1VP、清空战术层 +2VP；占点 VP 不变。 v0.11：帝国 6 单位（+1 步枪班）——兵更多，别硬冲；你可用「断点破坏」（2AP/0CP，信标 3 格内）亲手毁掉信标：立刻 +3VP 且信标受损（仍可占领、收益降低）（仍可占领但收益降低）；比占 1 分点更值；每据点一次。 v0.12：断点 3AP/射程1/+2VP（站到信标旁；信标受损（仍可占领、收益降低））；你可钻进帝国步枪班/重武器班同格（她闪避×0.4，但敌步兵打你 25% 自伤、其他远程 40% 误伤）；地图 25×18、射程×1.25。 v0.13：移动不耗 AP/开火分离；断点后信标受损仍可占（收益降低）；本局无轨道设施。 v0.14：Angel 近战35必中、有AP无限用；可委以重任（3CP/0AP/整局一次/+2AP）；你分域：地面闪55/移14、空中闪65/移16、太空闪75/移18。 v0.15：帝国步兵 HP 提高（步枪14/重武器12），单次上限12仍在——一刀杀不死，第二刀才死；本局无 LC/战舰。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：帝国步兵单次直接伤害上限 5；步枪 HP10、重武器 HP8（Armor1：5−1=4；三刀/两刀才死）——清杂兵更耗刀但更稳。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.20：Angel 可跳帮（2AP/0CP/射程1；目标舰累计 Angel 近战 HP 伤害 ≥ 最大HP×1/4；本局无舰）。 v0.21：本局无航母/圣骑变化；保留 v20。 v0.22：本局无航母/圣骑变化；保留 v21。 v0.23：本局无变化；保留 v22。 v0.24：本局无航母/编成变化；保留 v23。 v0.25：本局无轨道；其余保留 v24。"
+      },
+      "campaign": {
+        "maxRounds": 6,
+        "vpToWin": 4,
+        "startCP": {
+          "concord": 1,
+          "apex": 1
+        },
+        "aiDoctrines": {
+          "concord": "balanced",
+          "apex": "balanced"
+        }
+      },
+      "reserves": {
+        "concord": [],
+        "apex": []
+      },
+      "arenas": {
+        "tactical": {
+          "type": "tactical",
+          "name": "残垣前哨",
+          "width": 25,
+          "height": 18,
+          "map": [
+            ".....ffff.......r........",
+            "..............rr.........",
+            "..............rr.........",
+            "..............r..........",
+            ".........................",
+            ".....fff.................",
+            ".........................",
+            ".........................",
+            ".........................",
+            ".........................",
+            ".........................",
+            ".........................",
+            ".........................",
+            ".........................",
+            ".........................",
+            ".....................wwww",
+            ".....................wwww",
+            "...........rrr......wwwww"
+          ],
+          "initiative": "apex",
+          "objectives": [
+            {
+              "id": "beacon",
+              "name": "中央信标",
+              "x": 11,
+              "y": 9,
+              "vp": 1
+            }
+          ],
+          "units": [
+            {
+              "type": "concord_cmd",
+              "x": 21,
+              "y": 5,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 19,
+              "y": 3,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 20,
+              "y": 9,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 19,
+              "y": 13,
+              "facing": 3
+            },
+            {
+              "type": "concord_heavy",
+              "x": 16,
+              "y": 5,
+              "facing": 3
+            },
+            {
+              "type": "apex_vanguard",
+              "x": 4,
+              "y": 9,
+              "facing": 0
+            },
+            {
+              "type": "concord_rifle",
+              "x": 21,
+              "y": 11,
+              "facing": 3
+            }
+          ],
+          "entry": {
+            "concord": [
+              [
+                23,
+                8
+              ],
+              [
+                23,
+                3
+              ],
+              [
+                23,
+                12
+              ]
+            ],
+            "apex": [
+              [
+                1,
+                3
+              ],
+              [
+                1,
+                8
+              ],
+              [
+                1,
+                14
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "tactical",
+      "name": "战术 · 铁砧与星火",
+      "tagline": "两名合成人，对上一整个帝国合成营的钢铁防线。",
+      "mode": "tactical",
+      "difficulty": "进阶",
+      "desc": "30×20 的混合地形：左侧密林与废墟、右侧建筑与水域、中央信标周围是弹坑与高地。高萌联合体方为天使之羽 + 星术士；黑棱帝国方 21 个单位（5 个步枪班、1 辆激光战车、3 个重武器班、2 辆坦克、1 个机甲、1 门自行火炮、1 辆防空车、1 辆指挥车、1 组无人机、1 架炮艇、1 辆天使歼击炮车、1 辆陆行巡洋舰）。中央信标 2 分，两侧前哨各 1 分，9 分或 8 轮定胜负；双方各有预备队（黑棱帝国 3、高萌联合体 2）从地图左右边缘入场。 v0.5：坦克 7 格、机甲/火炮/防空/激光/指挥/护卫 6 格、炮艇 4 格、步兵班 5 格；一 hex 一单位；从不同方向夹击可触发交叉火力闪避惩罚。 v0.6：指挥车是帝国战术层唯一指挥节点——失去它，战术命中 −10；联合体没有指挥链（本局无旗舰）。 v0.7：AP 2（精英 3）；射程×2、近战按最近格；坦克移动后炮塔自动朝向；导弹增强（反装甲 24 / 防空 32 / 格斗 24）；友军穿越、空中/地面叠放；战略火力支援仅限战区层（本局无战区，不能用）。 v0.8：AP 2（天使/圣骑/统领保 3）；普通合成人弱化（铁壁/星术士/统领 HP/盾/闪全面低于天使，无灵能只留烟雾）并增员（1 天使 + 3 普通）；帝国 +1 天使歼击炮车（22/75 专打天使，过载/透支）；烟雾激光 −75%；交叉火力 8/16/24 + 交叉压制 1/2/3；天使陨星之手 2 AP/0 CP/anyGround/需舰骸标记。 v0.9：本局无舰船→无舰骸标记/陨星不可用；普通/Angel 数值保留用户 v8 自定义（Angel 25/25/甲3/闪55/移14/AP3；普通 10 HP；炮车 AK 20/65；天使歼击炮等）；所有战舰坠舰规则本局不触发。 v0.10：Angel 15/盾35（总50<护卫60/巡洋85）；普通加强（18/14/16 HP、闪30/38/34、肩炮12/70·3发、星火12/75·4发、裂空11/75·3发）；速射多段（脉冲步枪3×10、高射机枪5×2、速射高炮5×3、机炮5×2、脉冲机炮5×2、蜂群2×2、同轴3×2、自卫2×2）；VP：帝国杀Angel+1VP、杀普通+1CP；Apex杀指挥+1VP、清空战术层+2VP。 v0.11：帝国 +2 步枪班 +1 坦克 +1 重武器班（14→18）+1 陆行巡洋舰（→19）；联合体体量不变（1 Angel + 3 普通，含 1 炮车）；Angel「断点破坏」（2 AP/0 CP；当前战场 ≤3 格一个未破坏据点 → +3 VP 且据点受损（仍可占领、收益降低）；每据点一次）；Apex 靠断点/清层/斩首拿 VP，帝国靠占点与杀 Angel；占点 VP 不变。 v0.12：地图 38×25；断点 3 AP/射程1/+2VP；双方远程 range×1.25（如主炮 15、脉冲步枪 10、重主炮 15）；Angel/普通可钻入步枪班/重武器班同格（同格闪避×0.4、自伤25%/误伤40%）；帝国 +1 陆行巡洋舰（HP60/盾20/甲4/AP4/12格/永警戒/4 武器，天使歼击炮25/70等）→ 19 单位；教学不加。 v0.13：移动不耗 AP、移动/开火 AP 分离；轨道齐射命中 Angel +1CP（本局无轨道齐射）；断点后据点受损仍可占（收益降低）；本局无轨道设施（设施只在 linked 战区，因 theater 单想定无轨道层）。 v0.14：Angel 分域/近战35必中/有AP无限用/委以重任（3CP/0AP/每次一次/+2AP）；步兵（步枪班/重武器班）单次直接伤害上限12、受伤后火力下降；本局无战舰/LC（LC 在战区）。 v0.15：步枪班 HP14/重武器班 HP12（单次上限12不变；两刀才死；火力因子）；本局无 LC/战舰。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；本局无舰；数值不变。 v0.17：cap 12→5；步枪 HP10、重武器 HP8（5−1=4；三刀/两刀）；火力因子仍触发；本局无太空战机/LC。 v0.19：舰船对 air/space 命中 **+10**（本轮下调；Angel 75 不降）；数值不变。 v0.20：Apex +3 突击机器人（→7 个 Apex；HP6/盾0/甲0/闪20/移5/AP2/1格；robot:true；机器人群 2×4=8 r8 55% sup2 ap1；无技能/无护盾/不产残骸；screen/crossfire）；Angel「跳帮」；本局无舰。 v0.21：+2 拟造圣骑（move10/分域10·12·14；围猎光环/圣裁光矛/圣盾重锤保留）→ 帝国 21 个单位；机器人 HP8/机器人群 2×5=10/命中60（数量不变；Apex 仍 7）。 v0.22：圣骑 2→1 台 @(28,12)（删 @30,12）→ 帝国 21 个单位；机器人/其余保留。 v0.23：圣骑回 2 台 @(28,12)/(30,12)（帝国 21）；Apex +1 普通 `apex_mage` @(5,12)（Apex 8）；其余保留。 v0.24：航母 hangar 2→1（仅此项）；本局无航母；编成/其余 v23 保留。 v0.25：本局无轨道；其余保留 v24。",
+      "brief": {
+        "concord": "守住帝国前哨与中央信标。大单位真实跨格（坦克 7 格、机甲/火炮/防空/激光/指挥车 6 格），展开时留出 footprint 空间，别自己堵住阵型；先让无人机与火炮逼出合成人的掩体，再用坦克与重武器班补射，并尽量从不同方向夹击（交叉火力会降低她的闪避）；天使升空时，防空车的高炮/导弹、炮艇机炮、重武器班的高射机枪/高射炮可集火她（高射炮/高炮/机炮/高射机枪都是非导弹，她刀劈不了；只有导弹会被刀劈）；**指挥车是战术层唯一指挥节点：失去它战术命中 −10**，别让它被切入；注意别让星术士的裂穹震与合成人的星跃切掉指挥车和火炮。 v0.7：AP 2（精英 3）；射程×2；坦克移动后炮塔自动瞄准最优目标；导弹大幅增强（反装甲 24、防空 32、格斗 24）；友军可穿越、空中/地面可同格；战略火力支援仅限战区层（本局不能用）。 v0.8：AP 2（精英 3）；转向 0 AP 但命中 −15；普通合成人已弱化且只有烟雾（无星跃/回响/裂穹震/陨星）；新增炮车「天使歼击炮车」：用天使歼击炮打天使（过载/透支，AP−2/闪避减半），优先集火她；烟雾只减激光 75%；交叉火力可叠交叉压制（8/16/24）。 v0.9：本局无舰船→陨星不可用；数值保留用户 v8 自定义（天使 25/25/甲3/闪55/移14；普通仅 10 HP 但盾甲更厚；炮车 AK 20/65、自卫机枪射程2）。 v0.10：Angel 15/盾35（总50）——用多段速射磨盾/破盾后集火；普通合成人加强（HP18/14/16、高闪避、强武器但弹药有限：肩炮3发/星火4发/裂空3发）——别让其近身；脉冲步枪 3×10、高射机枪 5×2、速射高炮 5×3、机炮/脉冲机炮 5×2；杀 Angel +1VP，杀普通 +1CP。 v0.11：帝国增至 18 单位（+2 步枪班+1 坦克+1 重武器班）——铺开战线、守好信标/前哨（Angel 会来断点：2AP/0CP，3 格内 → +3VP 且该据点受损（仍可占领、收益降低））；别让她靠近 2 分信标；占点仍是主要 VP 来源。 v0.12：地图 38×25、远程射程×1.25；断点 3AP/1格/+2VP（守好信标/前哨，别让 Angel 贴到 1 格）；Angel/普通会钻进步枪班/重武器班同格（她闪避×0.4；你的步兵打她 25% 自伤、其他远程 40% 误伤；用非步兵/远程围杀）；帝国 +1 陆行巡洋舰（60/20/甲4/AP4/12格、永警戒、4 武器含天使歼击炮 25/70）→19 单位。 v0.13：移动不耗 AP、移动后仍可开火；断点后据点受损仍可占（收益 1 或 2）；本局无轨道设施；轨道齐射 +CP 不适用。 v0.14：Angel 近战35必中/有AP无限用/委以重任；你的步枪班/重武器班单次直接伤害上限12、受伤后火力下降（别指望单发秒她；用分散/掩体/多单位）；Angel 分域（空中65/移16）。 v0.15：步枪班 HP14、重武器班 HP12——现在两刀才死（单次上限12−甲1=11 后剩3/1）；本局无 LC/战舰。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：步兵 cap5、HP10/8（5−1=4；三刀/两刀），Angel 近战清队更慢；本局无太空战机/LC。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.20：Apex +3 突击机器人（→7；HP6/盾0/甲0/闪20/移5/AP2/1格；2×4=8 r8 55% sup2；screen/crossfire；不产残骸）；Angel 跳帮（本局无舰）。 v0.21：帝国 +2 拟造圣骑（移10/分域10·12·14；围猎光环）→ 21 单位；Apex 机器人 HP8/2×5=10/60（数量不变，仍 7）。 v0.22：圣骑 2→1 台（@28,12）→ 帝国 21 单位；其余不变。 v0.23：帝国圣骑回 2 台（@28,12/@30,12）→ 21 单位；Apex +1 法师 @(5,12)（Apex 8）；机器人不变。 v0.24：仅航母 hangar 2→1；本局无航母；编成/其余保留。 v0.25：本局无轨道；其余保留 v24。",
+        "apex": "利用左侧密林接近，抢下中央信标并从侧翼吃掉落单的步兵班与指挥车。**优先斩首指挥车：帝国失去战术节点后命中 −10**；星术士负责远程点杀火炮与无人机；不要同时暴露在坦克主炮与炮艇火箭巢之下，也别被多方向夹击（交叉火力会累积闪避惩罚）；升空会吃防空车与炮艇机炮，落地后导弹直击会被刀劈，但普通火力仍按掩体结算。你没有指挥链/旗舰顾虑（本局无旗舰）。 v0.7：AP 2（精英 3）；格斗弹 24；帝国坦克移动后炮塔会自动转向你（注意侧后/掩体）；空中/地面可同格，近战按最近格。 v0.8：AP 2（天使 3）；普通合成人（铁壁/星术士/统领）已弱化、无灵能只留烟雾；新增 1 辆天使歼击炮车专打你的天使（过载/透支）——优先击毁它；交叉火力 8/16/24 + 交叉压制 1/2/3；你的天使可用陨星之手（2AP/0CP/anyGround，需附近任意舰船（含炮船）被毁的舰骸标记；本局无敌方舰船→本局不可用）。 v0.9：本局无舰船→无舰骸标记/陨星不可用；你的天使保留用户自定义（25/25/甲3/闪55/移14/AP3；近战25/95、飞刃15/75、一次性导弹巢18/65）；普通合成人 10 HP 但盾/甲更厚；deepStrike 无跨层可落。 v0.10：你 HP15/盾35（总50，护盾为主，本体更脆）；普通同伴加强（HP18/14/16、高闪避、肩炮12/70·3发、星火12/75·4发、裂空11/75·3发）——但仍全弱于你；击杀帝国指挥车 +1VP、清空战术层 +2VP；帝国杀你 +1VP。 v0.11：帝国 18 单位（大兵团、多坦克/重武器）——硬冲更难；用「断点破坏」（2AP/0CP，当前战场 3 格内未破坏据点）毁掉帝国据点：立刻 +3VP、该据点仍可占领但收益降低（尤其 2 分信标）；仍可靠清层/斩首/击杀拿 VP；普通同伴加强但别浪费。 v0.12：地图 38×25、远程射程×1.25；断点 3AP/射程1/+2VP（先杀到信标旁）；你可钻进帝国步枪班/重武器班同格（同格闪避×0.4；敌步兵打你 25% 自伤、其他远程 40% 误伤）；帝国 +1 陆行巡洋舰（HP60/盾20/甲4/AP4，天使歼击炮25/70+重主炮15+副炮+近防炮；怕近身/侧后）——优先断它/绕侧。 v0.13：移动不耗 AP/开火分离；断点后据点受损仍可占（收益降低）；本局无轨道设施。 v0.14：Angel 近战35必中、有AP无限用、可委以重任（3CP/+2AP/整局一次）；分域（空中65/移16）；帝国步兵单次伤害上限12、受伤降火力（你清杂兵更亏，优先断点/斩首/清层）。 v0.15：帝国步兵 HP14/12，单次上限12仍在——Angel 近战一刀杀不死（步枪剩3/重武器剩1），两刀才死，清杂兵更亏；本局无 LC/战舰。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：帝国步兵 cap5、HP10/8——Angel 近战三刀/两刀才清一队，清杂兵亏；优先断点/斩首/清层。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.20：+3 突击机器人（→7；HP6/闪20/移5/AP2；机器人群 2×4=8 r8 55% sup2；可交叉火力/挡路/清杂）；Angel 跳帮（本局无舰）。 v0.21：圣骑移10/分域10·12·14（围猎光环）更会追；帝国 21 单位；你的机器人 HP8/2×5=10/60（数量不变；Apex 8）。 v0.22：帝国圣骑 2→1 台（@28,12）→ 21 单位；Apex 8、机器人不变。 v0.23：Apex +1 法师 @(5,12)（Apex 8）；帝国圣骑 2 台（21 单位）；其余不变。 v0.24：仅航母 hangar 2→1；本局无航母；编成/其余保留。 v0.25：本局无轨道；其余保留 v24。"
+      },
+      "campaign": {
+        "maxRounds": 8,
+        "vpToWin": 9,
+        "startCP": {
+          "concord": 2,
+          "apex": 2
+        },
+        "aiDoctrines": {
+          "concord": "balanced",
+          "apex": "balanced"
+        }
+      },
+      "reserves": {
+        "concord": [
+          "concord_rifle",
+          "concord_heavy",
+          "concord_tank"
+        ],
+        "apex": [
+          "apex_vanguard",
+          "apex_mage"
+        ]
+      },
+      "arenas": {
+        "tactical": {
+          "type": "tactical",
+          "name": "铁砧高地",
+          "width": 38,
+          "height": 25,
+          "map": [
+            ".....ffff...........rrr...............",
+            ".....ffff...........rrr...............",
+            ".....ffff...........rrr...............",
+            ".....ffff...........rrr...............",
+            "....fffff......r......................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "....w.................................",
+            "....ww................................",
+            "....wwwww.......rrrr..................",
+            "....wwwww.......rrrr.................."
+          ],
+          "initiative": "apex",
+          "objectives": [
+            {
+              "id": "beacon",
+              "name": "中央信标",
+              "x": 22,
+              "y": 13,
+              "vp": 2
+            },
+            {
+              "id": "outpost",
+              "name": "帝国前哨",
+              "x": 31,
+              "y": 6,
+              "vp": 1
+            },
+            {
+              "id": "rift",
+              "name": "高萌裂隙",
+              "x": 6,
+              "y": 20,
+              "vp": 1
+            }
+          ],
+          "units": [
+            {
+              "type": "concord_tank",
+              "x": 34,
+              "y": 15,
+              "facing": 3
+            },
+            {
+              "type": "concord_mech",
+              "x": 33,
+              "y": 9,
+              "facing": 3
+            },
+            {
+              "type": "concord_artillery",
+              "x": 33,
+              "y": 20,
+              "facing": 3
+            },
+            {
+              "type": "concord_aa",
+              "x": 27,
+              "y": 20,
+              "facing": 3
+            },
+            {
+              "type": "concord_cmd",
+              "x": 25,
+              "y": 15,
+              "facing": 3
+            },
+            {
+              "type": "concord_laser",
+              "x": 33,
+              "y": 4,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 27,
+              "y": 3,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 29,
+              "y": 8,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 23,
+              "y": 19,
+              "facing": 3
+            },
+            {
+              "type": "concord_gunship",
+              "x": 23,
+              "y": 21,
+              "facing": 3,
+              "altitude": 2
+            },
+            {
+              "type": "concord_heavy",
+              "x": 34,
+              "y": 6,
+              "facing": 3
+            },
+            {
+              "type": "concord_heavy",
+              "x": 34,
+              "y": 1,
+              "facing": 3
+            },
+            {
+              "type": "apex_vanguard",
+              "x": 6,
+              "y": 13,
+              "facing": 0
+            },
+            {
+              "type": "apex_mage",
+              "x": 4,
+              "y": 15,
+              "facing": 0
+            },
+            {
+              "type": "concord_drone",
+              "x": 27,
+              "y": 11,
+              "facing": 3,
+              "altitude": 2
+            },
+            {
+              "type": "apex_bulwark",
+              "x": 5,
+              "y": 14,
+              "facing": 0
+            },
+            {
+              "type": "apex_commander",
+              "x": 4,
+              "y": 10,
+              "facing": 0
+            },
+            {
+              "type": "concord_angel_hunter_ground",
+              "x": 29,
+              "y": 15,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 24,
+              "y": 9,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 28,
+              "y": 18,
+              "facing": 3
+            },
+            {
+              "type": "concord_tank",
+              "x": 31,
+              "y": 10,
+              "facing": 3
+            },
+            {
+              "type": "concord_heavy",
+              "x": 24,
+              "y": 13,
+              "facing": 3
+            },
+            {
+              "type": "concord_landcruiser",
+              "x": 23,
+              "y": 10,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 5,
+              "y": 13,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 6,
+              "y": 12,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 4,
+              "y": 14,
+              "facing": 3
+            },
+            {
+              "type": "concord_paladin",
+              "x": 28,
+              "y": 12,
+              "facing": 3
+            },
+            {
+              "type": "concord_paladin",
+              "x": 30,
+              "y": 12,
+              "facing": 3
+            },
+            {
+              "type": "apex_mage",
+              "x": 5,
+              "y": 12,
+              "facing": 3
+            }
+          ],
+          "entry": {
+            "concord": [
+              [
+                36,
+                11
+              ],
+              [
+                36,
+                21
+              ],
+              [
+                36,
+                5
+              ],
+              [
+                36,
+                19
+              ],
+              [
+                36,
+                20
+              ]
+            ],
+            "apex": [
+              [
+                1,
+                6
+              ],
+              [
+                1,
+                13
+              ],
+              [
+                1,
+                19
+              ],
+              [
+                1,
+                11
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "theater",
+      "name": "战区 · 穹顶下的会战",
+      "tagline": "三名合成人，迎战帝国二十二个单位的加强集群。",
+      "mode": "theater",
+      "difficulty": "硬核",
+      "desc": "36×24 的大战场：左翼是密林与废墟，右翼是建筑、水域与高地，中央偏上有一座星门。高萌联合体方 3 人（天使之羽、铁壁守卫、统领），黑棱帝国方 31 个单位。中央指挥枢纽、星门、高萌裂隙各 1 分，10 分或 8 轮定胜负；双方各有预备队（黑棱帝国 3、高萌联合体 2）从东西边缘入场。这里检验的是纵深、增援通道与多线分配。 v0.5：大单位真实跨格（坦克/巡洋 7 格、机甲/火炮/防空/激光/指挥/护卫 6 格、步兵班 5 格）；一 hex 一单位；交叉火力与轨道齐射无差别让阵型更关键。 v0.6：指挥车是帝国战区层唯一指挥节点——失去它，战区命中 −10 并连带战术 −5（叠加）；联合体没有指挥链（本局无旗舰）。 v0.7：AP 2（精英 3）；射程×2、导弹增强（反装甲 24 / 防空 32 / 格斗 24）、移动×1.5；坦克移动后炮塔自动朝向；友军穿越、空中/地面叠放；炮兵/重武器班可用「战略火力支援」（1 AP+1 CP，半径 2，14/8/4，无差别，仅战区层使用；本局可打战区，linked 可支援战术层）；不做完整部队编制（v0.8）。 v0.8：AP 2（天使/圣骑/统领保 3）；普通合成人弱化并增员（1 天使 + 3 普通：铁壁/统领/星术士）；帝国 +2 天使歼击炮车；烟雾激光 −75%；交叉火力 8/16/24 + 交叉压制 1/2/3；天使陨星之手 2 AP/0 CP/anyGround/需舰骸标记（本局无敌方舰船→不可用）。 v0.9：本局无舰船→无舰骸标记/陨星不可用；数值保留用户 v8 自定义（Angel 25/25/甲3/闪55/移14/AP3；普通 10 HP；炮车 AK 20/65 与 25/70 等）；所有战舰坠舰规则本局不触发。 v0.10：Angel 15/盾35（总50<护卫60/巡洋85）；普通加强（18/14/16 HP、闪30/38/34、肩炮12/70·3发、星火12/75·4发、裂空11/75·3发）；速射多段（脉冲步枪3×10、高射机枪5×2、速射高炮5×3、机炮5×2、脉冲机炮5×2、蜂群2×2、同轴3×2、自卫2×2、火箭巢4×2）；VP：帝国杀Angel+1VP、杀普通+1CP；Apex杀指挥+1VP、清空战区+2VP。 v0.11：帝国 +2 步枪班 +1 坦克 +1 防空车（24→28）+1 陆行巡洋舰（→29）；联合体体量不变（1 Angel + 3 普通）；Angel「断点破坏」（2 AP/0 CP；当前战场 ≤3 格一个未破坏据点 → +3 VP 且据点受损（仍可占领、收益降低）；每据点一次）；Apex 靠断点/清层/斩首拿 VP；占点 VP 不变。 v0.12：地图 45×30；断点 3 AP/射程1/+2VP；远程射程×1.25；Angel/普通可钻入步兵同格（闪避×0.4/自伤25%/误伤40%）；帝国 +1 陆行巡洋舰 → 29 单位；联合体不变。 v0.13：移动不耗 AP/开火分离；断点后据点受损、仍可占（收益降低）；本局无轨道防御设施（无 orbit 层，避免废单位）；轨道齐射命中 Angel 的 +1CP 不适用（无轨道）。 v0.14：Angel 分域/近战35必中/对舰无视护盾/有AP无限用/委以重任；LC 广域护盾 40/40/半径3（范围外远程直击全额吸盾、不计规避护甲命中；近战/范围/技能不受）；步兵单次上限12+火力下降；本局无战舰。 v0.15：步兵 HP14/12；陆行巡洋舰 HP70/盾25（wideShield 40/半径3 不变）；本局无战舰。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；本局无舰；数值不变。 v0.17：步兵 cap5、HP10/8（三刀/两刀）；LC 70/25、wideShield 40/半径3 不变；本局无太空战机。 v0.19：舰船对 air/space 命中 **+10**（本轮下调；Angel 75 不降）；数值不变。 v0.20：Apex +4 突击机器人（→8 个 Apex；HP6/闪20/移5/AP2；2×4=8 r8 55% sup2；robot/screen/crossfire）；Angel「跳帮」；本局无舰。 v0.21：+2 拟造圣骑（move10/分域10·12·14）→ 帝国 31 个单位；机器人 HP8/2×5=10/60%（Apex 9）。 v0.22：圣骑 2→1 台 @(32,14)（删 @33,13）→ 帝国 31 个单位；其余保留。 v0.23：圣骑回 2 台 @(32,14)/(33,13)（帝国 31）；Apex +1 普通 `apex_mage` @(6,15)（Apex 9）；其余保留。 v0.24：航母 hangar 2→1（仅此项）；本局无航母；编成/其余 v23 保留。 v0.25：本局无轨道；其余保留 v24。",
+      "brief": {
+        "concord": "用 22 个单位的纵深把合成人拖进消耗：前沿用步兵与装甲顶住，火炮与轨道外的全部火力集中压制，守住指挥枢纽与星门。大单位（坦克 7 格、机甲/火炮/防空/激光/指挥 6 格）注意 footprint 与通道，别把增援入口堵死；从不同方向夹击能累积交叉火力闪避惩罚。**指挥车是战区层唯一指挥节点：失去它战区命中 −10、并连带战术 −5**，务必护住。天使升空时，防空车、空天战机与重武器班的高射机枪/高射炮可集火她（高射炮/高炮/机炮/高射机枪都是非导弹，她刀劈不了；只有导弹会被刀劈）；别让 3 名合成人同时冲进同一段战线。 v0.7：AP 2（精英 3）；射程×2/导弹增强；坦克炮塔自动朝向；炮兵与重武器班可用「战略火力支援」（1 AP+1 CP，半径2，14/8/4，无差别，仅战区层；本局打战区，linked 可支援战术层）；友军穿越、空地可叠。 v0.8：AP 2（精英 3）；普通合成人弱化（无星跃/回响/裂穹震，只有烟雾）且增至 3 名；新增 2 辆天使歼击炮车（专打天使，过载/透支）；烟雾只减激光 75%；交叉火力 8/16/24 + 交叉压制。 v0.9：本局无舰船→陨星不可用；数值保留用户 v8 自定义（天使 25/25/甲3/闪55/移14；普通 10 HP 但盾/甲更厚；炮车 AK 20/65、自卫机枪射程2）。 v0.10：Angel 15/盾35；用多段速射磨盾/破盾，破盾后本体更脆；普通加强（18/14/16 HP、高闪避、强武器但弹量有限）——大兵团配合掩体/集火才能牵制；杀 Angel +1VP、杀普通 +1CP；注意 Apex 杀指挥 +1VP/清空战区 +2VP。 v0.11：帝国增至 28 单位（+2 步枪班+1 坦克+1 防空车）——大兵团展开；Angel 会深入断点（3 格内、2AP/0CP、+3VP 且据点受损（仍可占领、收益降低））——重点守住 2 分指挥枢纽/星门，别让她靠近；占点仍是主要 VP。 v0.12：地图 45×30、远程射程×1.25；断点 3AP/1格/+2VP；Angel/普通会钻步兵同格（闪避×0.4；步兵打她 25% 自伤、其他远程 40% 误伤）；帝国 +1 陆行巡洋舰 →29 单位（60/20/甲4/AP4/永警戒/天使歼击炮25/70）。 v0.13：移动不耗 AP/开火分离；断点后据点受损仍可占（收益降低）；本局无轨道设施（设施只在 linked 战区）；无轨道齐射 +CP。 v0.14：Angel 分域/近战35必中/委以重任；LC 广域护盾40/40/半径3——从半径外远程打范围内目标会先被全额吸盾（不计规避/护甲/命中），需进半径内或用近战/范围/技能；步兵单次上限12+受伤降火力。 v0.15：步兵14/12；陆行巡洋舰 HP70/盾25（wideShield 40/半径3 不变）——更耐打；本局无战舰。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：步兵 cap5、HP10/8（三刀/两刀）；LC 70/25、wideShield 40/半径3 不变。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.20：Apex +4 突击机器人（→8；HP6/闪20/移5/AP2；2×4=8 r8 55% sup2；screen/crossfire）；Angel 跳帮（本局无舰）。 v0.21：帝国 +2 圣骑（移10/分域10·12·14）→ 31 单位；Apex 机器人 HP8/2×5=10/60（Apex 9）。 v0.22：圣骑 2→1 台（@32,14）→ 帝国 31 单位；其余不变。 v0.23：帝国圣骑回 2 台 → 31 单位；Apex +1 法师 @(6,15)（Apex 9）；其余不变。 v0.24：仅航母 hangar 2→1；本局无航母；编成/其余保留。 v0.25：本局无轨道；其余保留 v24。",
+        "apex": "不要正面硬冲 22 个单位的火网。利用密林与建筑掩护接近，**优先吃掉指挥车（帝国失去战区节点后战区 −10、战术 −5）**、火炮、防空车，再回头占据点；铁壁负责堵线，统领与天使之羽负责斩首；别被多方向夹击（交叉火力会累积闪避惩罚）；升空会吃专业防空，落地则要躲开集火。你没有指挥链/旗舰顾虑（本局无旗舰）。 v0.7：AP 2（精英 3）；格斗弹 24；帝国坦克移动后炮塔自动转向；帝国炮兵/重武器班可从战区发动「战略火力支援」（14/8/4 无差别，半径2）——别在战区扎堆；空地可同格、近战按最近格。 v0.8：AP 2（天使 3）；普通合成人（铁壁/统领/星术士）已弱化、无灵能只留烟雾，但数量多；帝国 2 辆天使歼击炮车专打天使（过载/透支，AP−2/闪避减半）——优先击毁；交叉火力 8/16/24 + 交叉压制 1/2/3；本局无舰骸标记。 v0.9：本局无舰船→无舰骸标记/陨星不可用；你的天使保留用户自定义（25/25/甲3/闪55/移14/AP3；近战25/95、飞刃15/75、一次性导弹巢18/65）；普通合成人 10 HP；deepStrike 无跨层可落。 v0.10：你 HP15/盾35；普通同伴加强（18/14/16 HP、高闪避、强武器+弹药）——但仍远弱于你；击杀帝国指挥 +1VP、清空战区 +2VP、占点 VP 不变；帝国杀你 +1VP。 v0.11：帝国 28 单位（大兵团；坦克/防空车更多）——别正面硬冲；用「断点破坏」在 3 格内毁掉帝国据点（+3VP、该点受损（仍可占领、收益降低），尤其 2 分枢纽/星门），配合清层/斩首/击杀拿 VP；普通同伴加强但仍是小体量，靠机动/掩体/烟雾。 v0.12：地图 45×30、远程射程×1.25；断点 3AP/射程1/+2VP；你可钻帝国步兵同格（闪避×0.4；自伤/误伤风险）；帝国 +1 陆行巡洋舰（HP60/盾20/甲4/AP4、4 武器；怕近身）——可断点/绕侧/集火。 v0.13：移动不耗 AP/开火分离；断点后据点受损仍可占（收益降低）；本局无轨道设施。 v0.14：Angel 近战35必中/有AP无限用/委以重任；分域（空中65/移16、太空75/移18）；LC 广域护盾——杀进半径内或先用近战/范围；步兵单次上限12、受伤降火力（清杂兵亏）。 v0.15：步兵14/12、LC 70/25（wideShield 仍40/半径3）；本局无战舰。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：步兵 cap5、HP10/8；LC 70/25、wideShield 40/半径3；本局无太空战机。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.20：+4 突击机器人（→8；HP6/闪20/移5/AP2；2×4=8 r8 55% sup2；屏幕/交叉火力）；Angel 跳帮（本局无舰）。 v0.21：圣骑移10/分域10·12·14；帝国 31 单位；机器人 HP8/2×5=10/60（Apex 9 不变）。 v0.22：帝国圣骑 2→1 台 → 31 单位；Apex 9 不变。 v0.23：Apex +1 法师 @(6,15)（Apex 9）；帝国圣骑 2 台 → 31 单位；其余不变。 v0.24：仅航母 hangar 2→1；本局无航母；编成/其余保留。 v0.25：本局无轨道；其余保留 v24。"
+      },
+      "campaign": {
+        "maxRounds": 8,
+        "vpToWin": 10,
+        "startCP": {
+          "concord": 2,
+          "apex": 2
+        },
+        "aiDoctrines": {
+          "concord": "balanced",
+          "apex": "balanced"
+        }
+      },
+      "reserves": {
+        "concord": [
+          "concord_rifle",
+          "concord_tank",
+          "concord_heavy"
+        ],
+        "apex": [
+          "apex_vanguard",
+          "apex_commander"
+        ]
+      },
+      "arenas": {
+        "theater": {
+          "type": "theater",
+          "name": "穹顶下",
+          "width": 45,
+          "height": 30,
+          "map": [
+            "fffffffhhrrrffffrrr.......................bbb",
+            ".....ffffrrrrrrr.............................",
+            ".....ffffrrrrrrr.............................",
+            ".....ffffrrrrrrr.............................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            "w............................................",
+            "w............................................",
+            "...........fff...............................",
+            "...........fff...............................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            "................h............................"
+          ],
+          "initiative": "apex",
+          "objectives": [
+            {
+              "id": "hub",
+              "name": "中央指挥枢纽",
+              "x": 21,
+              "y": 15,
+              "vp": 1
+            },
+            {
+              "id": "star_gate",
+              "name": "星门",
+              "x": 33,
+              "y": 23,
+              "vp": 1
+            },
+            {
+              "id": "rift",
+              "name": "高萌裂隙",
+              "x": 11,
+              "y": 15,
+              "vp": 1
+            }
+          ],
+          "units": [
+            {
+              "type": "concord_tank",
+              "x": 36,
+              "y": 15,
+              "facing": 3
+            },
+            {
+              "type": "concord_tank",
+              "x": 23,
+              "y": 11,
+              "facing": 3
+            },
+            {
+              "type": "concord_tank",
+              "x": 38,
+              "y": 25,
+              "facing": 3
+            },
+            {
+              "type": "concord_mech",
+              "x": 34,
+              "y": 6,
+              "facing": 3
+            },
+            {
+              "type": "concord_mech",
+              "x": 29,
+              "y": 23,
+              "facing": 3
+            },
+            {
+              "type": "concord_artillery",
+              "x": 34,
+              "y": 26,
+              "facing": 3
+            },
+            {
+              "type": "concord_artillery",
+              "x": 41,
+              "y": 14,
+              "facing": 3
+            },
+            {
+              "type": "concord_aa",
+              "x": 30,
+              "y": 19,
+              "facing": 3
+            },
+            {
+              "type": "concord_aa",
+              "x": 40,
+              "y": 4,
+              "facing": 3
+            },
+            {
+              "type": "concord_cmd",
+              "x": 25,
+              "y": 19,
+              "facing": 3
+            },
+            {
+              "type": "concord_laser",
+              "x": 26,
+              "y": 15,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 21,
+              "y": 3,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 33,
+              "y": 10,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 29,
+              "y": 4,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 25,
+              "y": 8,
+              "facing": 3
+            },
+            {
+              "type": "concord_gunship",
+              "x": 41,
+              "y": 21,
+              "facing": 3
+            },
+            {
+              "type": "concord_fighter",
+              "x": 40,
+              "y": 8,
+              "facing": 3
+            },
+            {
+              "type": "apex_bulwark",
+              "x": 4,
+              "y": 18,
+              "facing": 0
+            },
+            {
+              "type": "concord_heavy",
+              "x": 33,
+              "y": 23,
+              "facing": 3
+            },
+            {
+              "type": "concord_heavy",
+              "x": 38,
+              "y": 19,
+              "facing": 3
+            },
+            {
+              "type": "concord_heavy",
+              "x": 38,
+              "y": 29,
+              "facing": 3
+            },
+            {
+              "type": "apex_vanguard",
+              "x": 6,
+              "y": 11,
+              "facing": 0
+            },
+            {
+              "type": "apex_commander",
+              "x": 6,
+              "y": 19,
+              "facing": 0
+            },
+            {
+              "type": "concord_drone",
+              "x": 33,
+              "y": 0,
+              "facing": 3
+            },
+            {
+              "type": "concord_drone",
+              "x": 31,
+              "y": 11,
+              "facing": 3
+            },
+            {
+              "type": "apex_mage",
+              "x": 8,
+              "y": 14,
+              "facing": 0
+            },
+            {
+              "type": "concord_angel_hunter_ground",
+              "x": 34,
+              "y": 18,
+              "facing": 3
+            },
+            {
+              "type": "concord_angel_hunter_ground",
+              "x": 38,
+              "y": 13,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 26,
+              "y": 10,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 29,
+              "y": 18,
+              "facing": 3
+            },
+            {
+              "type": "concord_tank",
+              "x": 30,
+              "y": 6,
+              "facing": 3
+            },
+            {
+              "type": "concord_aa",
+              "x": 36,
+              "y": 10,
+              "facing": 3
+            },
+            {
+              "type": "concord_landcruiser",
+              "x": 27,
+              "y": 11,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 6,
+              "y": 16,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 7,
+              "y": 16,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 6,
+              "y": 17,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 7,
+              "y": 17,
+              "facing": 3
+            },
+            {
+              "type": "concord_paladin",
+              "x": 32,
+              "y": 14,
+              "facing": 3
+            },
+            {
+              "type": "concord_paladin",
+              "x": 33,
+              "y": 13,
+              "facing": 3
+            },
+            {
+              "type": "apex_mage",
+              "x": 6,
+              "y": 15,
+              "facing": 3
+            }
+          ],
+          "entry": {
+            "concord": [
+              [
+                43,
+                26
+              ],
+              [
+                43,
+                6
+              ],
+              [
+                43,
+                10
+              ],
+              [
+                43,
+                24
+              ],
+              [
+                43,
+                25
+              ]
+            ],
+            "apex": [
+              [
+                1,
+                6
+              ],
+              [
+                1,
+                11
+              ],
+              [
+                1,
+                15
+              ],
+              [
+                1,
+                14
+              ],
+              [
+                1,
+                26
+              ],
+              [
+                1,
+                10
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "orbit",
+      "name": "轨道 · 深空断锁",
+      "tagline": "三艘帝国战舰对上缴获巡洋舰、天使之羽与裂星炮船群：深空之上没有地面，也就没有退路。",
+      "mode": "orbit",
+      "difficulty": "进阶",
+      "desc": "20×12 轨道战场（全图深空），黑棱帝国 4 艘舰（巡洋舰 + 2 护卫舰 + 航空母舰，轨道力 13）对高萌联合体：1 艘缴获巡洋舰 + 天使之羽（space 形态）+ 裂星炮船群（轨道力 4：缴获舰 3、天使 1、炮船 0）。本局没有地面战场，因此所有轨道轰炸/轨道激光技能都会因无目标而不可用；10 分或 8 轮定胜负（占点 VP、击沉全部敌舰、轨道控制皆可左右战局）。星港船坞与引力井各 1 分，深空中继 2 分。高萌没有正规战舰：缴获舰是唯一能轨道齐射、也是唯一会坠舰的高萌舰；炮船每艘只有 1 发 26 伤重雷、击毁也会坠舰产残骸；天使之羽可 0 AP 入轨（+1 轨道力）并反舰。占领『深空中继』的一方通常能滚起雪球，但分兵占点也会让主力被各个击破。 v0.6：巡洋舰是帝国轨道层指挥节点——被击沉则帝国轨道技能禁用并连带战区/战术 −5（轨道节点不可补）；缴获巡洋舰是联合体旗舰——被击沉则联合体全体命中 −8；联合体没有指挥链。 v0.7：AP 2（精英 3）；射程×2、移动×1.5（炮船 6 / 巡洋 3 / 缴获 2）、导弹增强（近程 20 / 格斗 24）；无地面战场/战区，战略支援不可用。 v0.8：AP 2（天使 3；天使歼击舰 1）；帝国 +4 天使歼击舰（HP6/0/0，天使歼击炮 28/80 专打天使 + 近防炮/永警戒）；巡洋舰加天使歼击炮 36/80 与近防炮/永警戒；护卫舰加近防炮/永警戒；炮船 HP4/0/0 一碰就碎；烟雾激光 −75%；天使 4 格内任意舰船（含炮船、敌我皆算）被毁时获得舰骸标记（本局可累计）。 v0.9：**所有战舰（含裂星炮船、缴获舰、歼击舰、巡洋/护卫）被击毁都坠舰并产可用残骸/舰骸标记**——4 格内任何存活天使各得 1 枚（敌我舰皆算、可累计；本局同一战场）；隕星之手升级：目标+周围6格直击 40、距离2 24、距离3 12（半径3、无差别、2AP/0CP/anyGround/1枚标记；比轨道齐射 32 更强）；Angel orbitPower 2、deepStrike（增援/转场可在敌警戒射程外任意落点）。 v0.10：Angel 15/盾35（总50 < 护卫60/巡洋85；缴获44不是正规舰）；所有战舰被毁仍产残骸/标记；VP：帝国杀Angel+1VP、Apex杀指挥（巡洋/指挥车）+1VP、清空轨道层 +3VP；导弹/激光/主炮不拆；本局无速射多段地面武器。 v0.11：帝国不加舰、联合体体量不变（轨道仍正面弱）；Angel「断点破坏」可在当前战场（轨道）破坏 relay 等未破坏据点：2 AP/0 CP、3 格内、+3 VP 且据点受损（仍可占领、收益降低）（每据点一次）；占点/杀 Angel/指挥/清层 VP 保留。 v0.12：地图 25×15；断点 3 AP/射程1/+2VP（Angel 须贴近 relay，仍可断）；远程射程×1.25；陆行巡洋舰不上轨道；轨道 Apex 仍正面弱。 v0.13：轨道据点 VP 提高——dock 2 / well 2 / relay 3；断点后据点受损、仍可占领（effectiveVp=max(1,ceil(vp/2))；如 relay3→2）；战舰=武器平台：巡洋/护卫/歼击舰/缴获/炮船 `ship:true`、全部船武器 apCost0（每激活每武器一次、可全武器/多目标）并加新武器（巡洋导弹发射器16/65 r14、护卫副炮9/70 r10、缴获近防炮2×3 r2、炮船自卫机枪2×2 r2、歼击舰副炮8/70 r10）；移动不耗 AP；帝国轨道齐射命中 Angel +1CP；设施不在 orbit。 v0.14：舰船断档强：巡洋100/60、护卫70/40、缴获60/30、炮船24/8、歼击舰20/10；主炮 min（巡洋/缴获5、护卫4、炮船4、歼击舰3）；全舰 CIWS 10×6=60 r3 arc360 antiAir；全船武器 apCost0；Angel 分域（太空闪75/移18）、近战35必中/对舰无视护盾/有AP无限用、委以重任（3CP/0AP/每次一次/+2AP）；本局无 LC/陆军步兵。 v0.15：舰船对空中/太空目标命中 +10（Angel 太空闪75 不降；仍 75）；本局无步兵/LC。 v0.16：舰船对 air/space 命中 **+10**（本轮下调；Angel 太空闪75 不降）；数值不变。 v0.17：帝国 +1 太空战机 → 8 个单位（轨道力 11→12）：闪避60/移动20/`fighter:true`（接近移动+15命中；远离后对方−20命中；交叉火力）；空空格斗弹 12、脉冲机炮 3×2=6（不再威胁 Angel）；HP8/盾0/甲1/rapid/domain/orbitPower 保留。 v0.18：太空战机 2→1（保留 (18,8)，删 (17,10)）→ 帝国 **8 个单位**、轨道力 13→**12**；Apex 不变；其余全部保留。 v0.19：舰船对 air/space 命中 **+10**（本轮下调；Angel 75 不降）；数值/编成不变（orbit 8/7、轨道力 13）。 v0.20：+1 护卫舰（帝国 9；轨道力 13）；太空战机 orbitPower 1→0；Angel「跳帮」（2AP/0CP/射程1；目标舰累计 Angel 近战 HP 伤害 ≥ 最大HP×1/4；巡洋 100HP 一刀31+2AP=3AP；两刀62<剩69；每舰一次；下回合开始击毁该舰）；Apex 仍 7。 v0.21：删除预置战机与 v0.20 的 +1 护卫，改放 1 艘**航空母舰**（HP100/盾50/甲4/闪0/移3/AP3/轨道力2/机库1/维修0/CIWS 10×6+导弹24/65 r14；4×3）；帝国 **8**、轨道力 **15**；太空战机由航母释放；Apex 8 不变。 v0.22：航母 hangar 3→2、维修 2→1、轨道力 4→3（HP100/盾50/CIWS/导弹不变）；轨道帝国仍 8、轨道力 15→14；Apex 8 不变。 v0.23：航母 HP120→100、盾70→50、carrierRepair 1→0、orbitPower 3→2（hangar 1/CIWS/导弹/4×3 不变）；orbit 帝国 8、轨道力 14→13；Apex 8 不变。 v0.24：航母 hangar 2→**1**（HP100/盾50/维修0/轨道力2/CIWS/导弹/4×3 保留）；orbit 帝国 8、轨道力 13、Apex 8 不变；无预置战机。 v0.25：Apex 轨道 +1 艘 `apex_fireboat` @(8,7)（Apex 7→8；炮船 orbitPower0 → Apex 轨道力仍 5）；帝国 8、轨道力 13 不变；其余 v24 保留。",
+      "brief": {
+        "concord": "优先用巡洋舰与护卫舰集火缴获巡洋舰——**它是联合体旗舰：击沉它，联合体全体命中 −8**，并让高萌失去轨道齐射；同时**巡洋舰是帝国轨道层指挥节点：别让它被击沉**（失守则帝国轨道技能禁用、战区/战术 −5）。炮船每艘只有一发 26 伤重雷且开炮后会后退一格（后坐力），别让巡洋舰/护卫舰在它的射界里白白挨打。天使之羽会刀劈导弹：近程导弹的直击会被劈开、只剩范围伤害，用磁轨炮/主炮更实在。分一艘护卫舰抢占星港船坞与中继。没有地面战场时轨道轰炸与轨道激光都不可用，别浪费 CP 等一个不会出现的目标。舰船也占多格（巡洋/缴获 7 格、护卫 6 格、炮船 2 格），注意别互相挡路。 v0.7：AP 2（精英 3）；射程×2、移动×1.5（炮船 6、巡洋 3、缴获 2）；近程导弹 20、格斗弹 24；无地面/战区，战略支援不可用。 v0.8：AP 2（天使 3、歼击舰 1）；新增 4 艘天使歼击舰（便宜但极脆；天使歼击炮 28/80 专打天使，过载/透支）与巡洋舰天使歼击炮 36/80；战舰永警戒+近防炮（CIWS 不吃 −10）；炮船 HP4 一碰就碎；烟雾只减激光 75%；任意舰船（含炮船，敌我皆算）被击毁都会让附近 4 格内的天使获得舰骸标记（注意别让她接近沉舰）。 v0.9：炮船也会坠舰产标记；陨星 40/24/12 半径3；天使 orbitPower 2、deepStrike（她可能落在警戒圈外）；优先击沉天使或让她远离沉舰。 v0.10：Angel 15/盾35（总50<护卫60/巡洋85）——集火破盾后本体更脆；杀 Angel +1VP；击沉帝国战舰仍产残骸/标记；注意 Apex 杀巡洋/指挥 +1VP、清空轨道 +3VP。 v0.11：舰队规模不变；Angel 在轨道也能断点（relay 等 3 格内、2AP/0CP、+3VP 且该点受损（仍可占领、收益降低））——守住中继/关键点，别让她靠太近；杀 Angel 仍 +1VP。 v0.12：地图 25×15、远程射程×1.25；断点 3AP/射程1/+2VP（Angel 须贴近 relay 1 格内，仍可断）；无陆行巡洋舰；天使歼击舰/巡洋炮射程×1.25。 v0.13：轨道据点 VP 提高（dock2/well2/relay3）；断点后据点受损仍可占（relay3→2）；战舰全武器 apCost0（每激活每武器一次、可移动+全武器开火）并加武器；移动不耗 AP；轨道齐射命中 Angel +1CP。 v0.14：舰船断档强（HP/盾/攻/CIWS 10×6=60/主炮 min5·4·4·3）；Angel 太空闪75/移18、近战35必中/对舰无视护盾/有AP无限用、委以重任；用舰炮射程/CIWS/主炮盲区与集中火力；你的舰也更硬。 v0.15：战舰对 air/space 目标命中 +10（Angel 太空闪75 仍 75，不降）；CIWS/主炮/舰炮更易命中空中/太空的你；本局无步兵/LC。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：帝国 +1 太空战机（8 个单位；轨道力14）：闪60/移20/fighter（接近移动+15命中；远离后对方−20命中）；AAM12、脉冲机炮3×2=6（不再威胁 Angel）；HP8/盾0/甲1/rapid/domain 保留。 v0.18：太空战机 2→1（保留 (18,8)）→ 帝国 8 个单位、轨道力 13；Apex 不变。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值/编成不变。 v0.20：+1 护卫舰（帝国 9；轨道力 13）；战机 orbitPower 0；Angel 跳帮（2AP/0CP/射程1；目标舰累计近战 HP 伤害≥最大HP×1/4；巡洋一刀31+2AP=3AP；两刀62<69；下回合击毁该舰）；Apex 8 不变。 v0.21：删预置战机与 +1 护卫，改放 1 艘航母（120/70/轨道力2/机库1/维修0/CIWS 10×6+导弹24/65 r14；4×3）→ 帝国 8、轨道力 13；战机由航母释放；Apex 8。 v0.22：航母 hangar1/维修0/轨道力3（HP100/盾50/CIWS/导弹不变）；轨道帝国 8、轨道力 13；Apex 8。 v0.23：航母 HP100/盾50/维修0/轨道力2（hangar1/CIWS/导弹不变）；轨道帝国 8、轨道力 13；Apex 8。 v0.24：仅航母 hangar 2→1（HP100/盾50/维修0/轨道力2/CIWS/导弹/4×3 不变）；orbit 8/轨道力13、Apex 8；无预置战机。 v0.25：Apex 轨道 +1 炮船 @(8,7)（Apex 8；炮船 orbitPower0 → Apex 轨道力仍 5）；帝国 8、轨道力 13 不变；其余保留。",
+        "apex": "保护缴获巡洋舰——**它是联合体旗舰：被击沉则全体命中 −8**，且高萌会失去轨道齐射；用裂星炮船的唯一一发重雷与天使之羽的入轨（0 AP，+1 轨道力）集火帝国护卫舰/巡洋舰：至少连沉巡洋舰 + 一艘护卫舰（或配合天使入轨）才能翻盘；**帝国巡洋舰是轨道层指挥节点：击沉它，帝国轨道技能禁用并连带战区/战术 −5**。炮船开火后会后退一格。天使之羽可刀劈帝国导弹（直击 0、仅范围伤害），优先拆护卫舰的磁轨炮与巡洋舰主炮。本局轨道轰炸与轨道激光都不可用，CP 留作他用。 v0.7：AP 2（精英 3）；射程×2、移动×1.5（炮船 6、缴获 2、天使 7）；近程/格斗导弹增强；战略支援不可用。 v0.8：AP 2（天使 3、歼击舰 1）；炮船 HP4/0/0 一碰就碎；帝国 4 艘天使歼击舰 + 巡洋舰天使歼击炮 36/80 + 永警戒/近防炮专打你的天使（过载/透支，AP−2/闪避减半）——优先击沉它们；你的天使靠近任何被击毁的舰船（含炮船、敌我皆算，≤4 格）都会获得舰骸标记（可用于陨星之手：40/24/12 半径3）；烟雾只减激光 75%。 v0.9：炮船被毁也产标记；陨星 40/24/12 半径3；Angel orbitPower 2；deepStrike 可落敌警戒圈外的任意合法格。 v0.10：你 HP15/盾35（总50，护盾为主）——面对巡洋/护卫集火要注意破盾后的本体；击沉帝国巡洋（指挥）+1VP、清空轨道层 +3VP；舰船残骸/陨星仍可用。 v0.11：舰队规模不变，正面仍弱；Angel 可用「断点破坏」毁掉轨道据点（如 relay；3 格内、2AP/0CP、+3VP 且受损（仍可占领、收益降低）），弥补占不了点；配合陨星/清层/斩首拿 VP；别和帝国舰队硬拼。 v0.12：地图 25×15、远程射程×1.25；断点 3AP/射程1/+2VP（须贴近 relay）；联合体舰队不变；陆行巡洋舰不上轨道。 v0.13：轨道据点 VP 提高（dock2/well2/relay3）；断点后据点受损仍可占（收益降低）；你的缴获舰/炮船也是 `ship:true`、全武器 apCost0（缴获加近防炮、炮船加自卫机枪）；移动不耗 AP；轨道齐射命中 Angel 时帝国 +1CP（别让她白吃齐射）。 v0.14：舰船更硬（巡洋100/60、护卫70/40、缴获60/30、炮船24/8、歼击舰20/10）且 CIWS 10×6=60；Angel 太空闪75/移18、近战35必中/对舰无视护盾/有AP无限用、可委以重任（3CP/+2AP/整局一次）——贴脸无视盾+多段；主炮 min5/4/4/3 可钻盲区，但 CIWS 会打。 v0.15：帝国舰船对 air/space 目标命中 +10（你太空闪75 不降，但仍 75）——天使歼击炮/CIWS 更准；用近战35无视盾/多段/贴脸/委以重任反舰；本局无步兵/LC。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：帝国 +1 太空战机（轨道8；轨道力14）：闪60/移20（略高于你太空18）、fighter（接近移动+15命中、远离后对方−20命中）；空空格斗弹24→12、脉冲机炮5×2→3×2=6（不威胁你）；HP8/盾0/甲1/rapid/domain 保留。 v0.18：太空战机 2→1（保留 (18,8)）→ 帝国 8 个单位、轨道力 13；Apex 不变。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值/编成不变。 v0.20：帝国 +1 护卫舰（9；轨道力 13）、太空战机 orbitPower 0；Angel 跳帮（2AP/0CP/射程1；目标舰累计近战 HP 伤害≥最大HP×1/4；每舰一次；下回合击毁；舰提前被毁则安全出现）；Apex 8 不变。 v0.21：帝国航母 1 艘（120/70/甲4/轨道力2/机库1/维修0/CIWS 10×6+导弹24/65 r14）；预置战机/ +1 护卫撤掉 → 帝国 8、轨道力 13；Apex 8 不变；先打航母或压机库。 v0.22：航母 hangar 3→2、维修 2→1、轨道力 4→3（HP100/盾50/CIWS/导弹不变）；轨道帝国 8、轨道力 13；Apex 8。 v0.23：航母 HP120→100、盾70→50、维修 1→0、轨道力 3→2；轨道帝国 8、轨道力 13；Apex 8 不变。 v0.24：航母 hangar 2→1（HP100/盾50/维修0/轨道力2/CIWS/导弹/4×3 不变）；orbit 帝国 8、轨道力 13、Apex 8。 v0.25：Apex 轨道 +1 炮船 @(8,7)（Apex 8；炮船 orbitPower0，Apex 轨道力仍 5）；帝国 8、轨道力 13；其余保留。"
+      },
+      "campaign": {
+        "maxRounds": 8,
+        "vpToWin": 10,
+        "startCP": {
+          "concord": 2,
+          "apex": 2
+        },
+        "aiDoctrines": {
+          "concord": "balanced",
+          "apex": "balanced"
+        }
+      },
+      "reserves": {
+        "concord": [],
+        "apex": []
+      },
+      "arenas": {
+        "orbit": {
+          "type": "orbit",
+          "name": "深空断锁",
+          "width": 25,
+          "height": 15,
+          "map": [
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv"
+          ],
+          "initiative": "concord",
+          "objectives": [
+            {
+              "id": "dock",
+              "name": "星港船坞",
+              "x": 20,
+              "y": 14,
+              "vp": 2
+            },
+            {
+              "id": "well",
+              "name": "引力井",
+              "x": 6,
+              "y": 10,
+              "vp": 2
+            },
+            {
+              "id": "relay",
+              "name": "深空中继",
+              "x": 15,
+              "y": 5,
+              "vp": 3
+            }
+          ],
+          "units": [
+            {
+              "type": "concord_cruiser",
+              "x": 20,
+              "y": 5,
+              "facing": 3
+            },
+            {
+              "type": "concord_frigate",
+              "x": 20,
+              "y": 10,
+              "facing": 3
+            },
+            {
+              "type": "concord_frigate",
+              "x": 21,
+              "y": 3,
+              "facing": 3
+            },
+            {
+              "type": "apex_captured",
+              "x": 4,
+              "y": 5,
+              "facing": 0
+            },
+            {
+              "type": "apex_vanguard",
+              "x": 8,
+              "y": 5,
+              "facing": 0,
+              "domain": "space"
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 4,
+              "y": 10,
+              "facing": 0
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 6,
+              "y": 3,
+              "facing": 0
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 6,
+              "y": 14,
+              "facing": 0
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 9,
+              "y": 4,
+              "facing": 0
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 6,
+              "y": 9,
+              "facing": 0
+            },
+            {
+              "type": "concord_angel_hunter",
+              "x": 23,
+              "y": 6,
+              "facing": 3
+            },
+            {
+              "type": "concord_angel_hunter",
+              "x": 23,
+              "y": 5,
+              "facing": 3
+            },
+            {
+              "type": "concord_angel_hunter",
+              "x": 23,
+              "y": 1,
+              "facing": 3
+            },
+            {
+              "type": "concord_angel_hunter",
+              "x": 23,
+              "y": 8,
+              "facing": 3
+            },
+            {
+              "type": "concord_carrier",
+              "x": 16,
+              "y": 6,
+              "facing": 3
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 8,
+              "y": 7,
+              "facing": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "linked",
+      "name": "联动 · 三线战场",
+      "tagline": "轨道、战区、战术同时开战：一条战线上的胜负，决定另一条战线上的生死。",
+      "mode": "linked",
+      "difficulty": "硬核",
+      "desc": "三层同步进行：轨道（帝国巡洋舰 + 护卫舰 vs 高萌缴获巡洋舰 + 裂星炮船群；初始轨道力 10 : 3，帝国掌握轨道控制；高萌无正规战舰，唯一轨道齐射来自缴获舰）、战区 2 名合成人对 18 个帝国单位、战术 2 名合成人对 9 个帝国单位。轨道层掌握控制权的一方可跨战场轨道轰炸；击沉的舰船会成为坠舰（缴获舰/帝国舰/歼击舰/炮船均坠舰），合成人可用陨星之手把残骸砸进任意地面战场；战术层增援必须先守住战区层的己方增援通道据点（帝国『星门』/ 高萌『裂隙』）。轨道齐射 32/20/12（中心/1 格/2 格）、只打地面、无差别（敌友皆伤；无天使特攻）；帝国还可用轨道激光锁定地面目标（12/4，持续 3 轮，追踪）；天使之羽会按闪避/压制/围猎尝试规避轨道（普通合成人不躲）。天使之羽的刀劈导弹只对导弹生效；升空/入轨会吃专业防空与舰炮。并注意单位按真实多格 footprint 占位（一 hex 一单位；连续多方向攻击触发交叉火力闪避惩罚）。轨道『深空中继』2 分，战区『中央指挥枢纽』与战术『中央信标』各 1 分；战区『星门』/『裂隙』是双方增援通道，不计 VP，但控制权决定能否在战区/战术层增援。9 分或 6 轮定胜负，双方各有预备队（黑棱帝国 3、高萌联合体 2）。 v0.6 指挥链：帝国三层各有指挥节点——轨道巡洋舰、战区指挥车、**战术指挥车（新增）**；失去惩罚：轨道层→轨道技能禁用+战区/战术 −5；战区层→战区 −10、战术 −5；战术层→战术 −10（多层同时失去叠加）。联合体没有指挥节点，但缴获巡洋舰是旗舰：被击沉→联合体全体命中 −8。高层（且该层仍有指挥节点）可向失去节点的低层增派新指挥节点（1 AP+2 CP+每架护送 1 CP；2 轮后到达，可带 0~2 架太空战机；同一目标层同时只能 1 个任务）；联合体在高层占优（轨道控制/战区据点更多）时有 60% 察觉并拦截：在战术层爆发遭遇战——1 辆临时指挥车（commandNode:false, mission:true）+ 0~2 架太空战机 对 2 个拦截者（air 形态）；护送方让指挥车存活到到达轮，拦截方击毁它；任务单位不占点/不计 VP，结束清场。太空战机在 air 形态每阶段 AP −1（比太空慢）。 v0.7：地图×1.5、射程×2、AP 2（精英 3）、移动×1.5（空天战机 18 可横穿战术区）；导弹增强（反装甲 24 / 防空 32 / 格斗 24 / 近程 20 / 微型 12）；坦克移动后炮塔自动朝向；友军可穿越、空中/地面可同格（同层不叠）；**战区火炮/重武器班可用「战略火力支援」从战区打向战术层（1 AP+1 CP，半径 2，14/8/4，无差别；仅战区层来源，不能从战术层反打）**；v0.7 不实现完整部队编制（v0.8）。 v0.8：AP 2（天使/圣骑/统领 3；天使歼击舰 1）；普通合成人弱化并增员（战区 1 天使 + 3 普通；战术仍 2 普通）；linked 战区 +1 天使歼击炮车；orbit +3 天使歼击舰、linked orbit 再加；巡洋/护卫/歼击舰永远警戒+近防炮；炮船 HP4/0/0；烟雾激光 −75%；交叉火力 8/16/24 + 交叉压制 1/2/3；天使陨星之手 2 AP/0 CP/anyGround/需舰骸标记（4 格内任意舰船被毁获得，含炮船/敌我皆算、可跨层、可累计）。 v0.9：**所有战舰（含炮船）被击毁均坠舰并产可用残骸/舰骸标记**（4 格内任何存活 Angel 各 1 枚；敌我舰皆算；**跨层**：轨道舰毁、战区/战术天使也能抓；同一舰只给最近/一只 1 枚）；陨星之手升级：目标+周围6格直击 40、距离2 24、距离3 12（半径3、无差别、2AP/0CP/anyGround/1枚标记；比轨道齐射 32 更强）；Angel orbitPower 2、deepStrike（转场/增援可在敌警戒射程外任意合法空格；无安全格回退原规则）。 v0.10：Angel 15/盾35（总50<护卫60/巡洋85）；普通加强（18/14/16 HP、闪30/38/34、肩炮12/70·3发、星火12/75·4发、裂空11/75·3发）；速射多段：脉冲步枪3×10、高射机枪5×2、速射高炮5×3、机炮/脉冲机炮/拦截机炮5×2、蜂群2×2、同轴3×2、自卫2×2、近防炮2×3、火箭巢4×2（导弹/激光/火炮/主炮/天使歼击炮/近战不拆）；VP：帝国杀Angel+1VP、杀普通+1CP；Apex杀指挥+1VP、清空orbit+3/theater+2/tactical+2VP（每层一次）；占点VP不变。 v0.11：帝国战区 +2 步枪班 +1 坦克（11→14）+1 陆行巡洋舰（→15）+1 轨道防御设施（→16）；linked 战术 8 不变、轨道不加舰；联合体体量不变（战区 1 Angel+3 普通、战术 2 普通）；Angel「断点破坏」（2 AP/0 CP；当前战场 ≤3 格一个未破坏据点 → +3 VP 且据点受损（仍可占领、收益降低）；每据点一次；含轨道 relay）；断点与清层独立；Apex 靠断点/清层/斩首/击杀拿 VP；占点 VP 不变。 v0.12：地图×1.25（orbit 25×15 / 战区 45×30 / 战术 38×25）；断点 3 AP/射程1/+2VP；远程射程×1.25；Angel/普通可钻入步兵同格（闪避×0.4、自伤25%、误伤40%）；linked 战区 +1 陆行巡洋舰（→15 帝国单位；战术 8、轨道 6/5 不变）；联合体不变。 v0.13：**linked 战区 +1 轨道防御设施**（帝国东侧底线；HP40/盾10/甲4/闪0/AP0/移0/2×2；轨道防御炮24/70 r99 对 space、crossArena、先手自动打轨道战舰；不指挥/不坠舰/不 ship）→ 战区帝国 **16**（theater 单想定 29 不加）；轨道据点 VP relay 3；断点后据点**受损**（仍可占领；effectiveVp=max(1,ceil(vp/2))）；战舰=武器平台（5 舰 `ship:true`、全武器 apCost0、新武器同上）；移动不耗 AP；轨道齐射命中 Angel +1CP；轨道仍帝国强项。 v0.14：战舰断档强（巡洋100/60、护卫70/40、缴获60/30、炮船24/8、歼击舰20/10；主炮 min5/4/4/3；CIWS 10×6=60 r3 arc360；全船武器 apCost0）；Angel 分域（空中65/移16、太空75/移18）、近战35必中/对舰无视护盾/有AP无限用、委以重任（3CP/0AP/每次一次/+2AP）；LC 广域护盾40/40/半径3；步兵单次伤害上限12+受伤火力下降（引擎）；设施/轨道 VP/断点受损/移动开火分离等 v0.13 保留。 v0.15：步枪班14/重武器12，LC HP70/盾25（wideShield 40/半径3 不变），舰船对 air/space 命中 +10（不降 Angel 75）；其他 v14/v13 保留。 v0.16：舰船对 air/space 命中 **+10**（本轮下调；Angel 75 不降）；数值不变。 v0.17：轨道帝国 +1 太空战机 → 轨道 6 个单位（轨道力 8:3→10:3；闪60/移20/fighter；AAM12、脉冲机炮3×2=6）；步兵 cap5、HP10/8（三刀/两刀）；LC 70/25、wideShield 40/半径3 保留；v16 全部保留。 v0.18：轨道太空战机 2→1（保留 (18,8)，删 (17,10)）→ 轨道帝国 **6 个单位**、轨道力 10:3→**10:3**；Apex 6 不变；linked 战区 18/战术 9 不变；其余全部保留。 v0.19：舰船对 air/space 命中 **+10**（本轮下调；Angel 75 不降）；数值/编成不变（linked orbit 6/5、轨道力 10:3、战区 18、战术 9）。 v0.20：轨道 +1 护卫舰（轨道帝国 6、轨道力 10:3；Apex 6 不变）；太空战机 orbitPower 0；战区 +3 突击机器人（Apex→7）、战术 +2（Apex→4）；Angel「跳帮」；战区 C16/A?、战术 C8/A? 保留；其余 v19 全保留。 v0.21：轨道删除预置战机与 +1 护卫、改放 1 艘航母（帝国 6、轨道力 10:3；Apex 6 不变）；战区 +2 圣骑（帝国 18）、战术保留 1 台（帝国 9）；机器人 HP8/2×5=10/60（数量不变；Apex 战区 7/战术 4）；其余 v20 保留。 v0.22：轨道航母 hangar1/维修0/轨道力3 → 轨道力 10:3；圣骑战区 2→1 @(34,14)（删 @35,13；帝国 17）；战术删新增 @(30,12)、保留既有 @(31,4)（共1台；帝国 8）；Apex 8/5/6 不变；其余保留。 v0.23：轨道航母 HP100/盾50/维修0/轨道力2（轨道力 10:3；帝国 6、Apex 6）；圣骑 2 台：战区 @(34,14)/(35,13)（帝国 18）、战术 @(31,4)/(30,12)（帝国 9）；Apex 各 +1 普通 `apex_mage`：战区 @(8,14)（Apex 8）、战术 @(5,13)（Apex 6）；其余保留。 v0.24：轨道航母 hangar 2→**1**（HP100/盾50/维修0/轨道力2；CIWS/导弹/4×3 保留）；linked 轨道帝国 6、轨道力 10:3；圣骑 2 台、Apex 8/9/8/5、robot 等全部保留。 v0.25：轨道 Apex +1 艘 `apex_fireboat` @(8,7)（Apex 5→6；炮船 orbitPower0 → Apex 轨道力仍 3；Apex 8/5/6）；帝国 6、轨道力 10:3 不变；其余 v24 保留。",
+      "brief": {
+        "concord": "三条线都要压：用初始轨道控制（8 对 3）尽快轨道轰炸高萌地面单位，并优先击沉缴获巡洋舰——**它是联合体旗舰：被击沉则全体命中 −8**，同时剥夺高萌轨道齐射/轨道激光；轨道齐射 32/20/12（中心/1 格/2 格）无差别、敌友都伤（无天使特攻）——先疏散友军，或趁她落单时覆盖；对地面天使她可按有效闪避尝试规避（受压制/围猎会降低；普通合成人不躲），用高射机枪/高射炮/压制压住她再炸；她升空时改用专业防空（防空车/战机/重武器班高射机枪与高射炮；高射炮为非导弹，不会被刀劈）。**守住三层指挥节点**（轨道巡洋舰、战区指挥车、战术指挥车）：失去轨道层→轨道技能禁用+战区/战术 −5；战区−10/战术−5；战术−10（叠加）。若节点丢失，用存活的高层节点「增派指挥节点」（1 AP+2 CP，2 轮到达，可带 0~2 架太空战机护航；联合体高层占优时可能拦截，在战术层遭遇：护住临时指挥车到到达轮，或杀掉 2 个拦截者）。同时守住战区星门以维持战区/战术层补员，赶在陨星之手落下前疏散聚集的步兵；炮船（2 格）每艘只有一发重雷且开炮后会后退一格，别让巡洋舰（7 格）在它的射界里裸奔。 v0.7：AP 2（精英 3）；射程×2/导弹增强；坦克炮塔自动朝向；友军穿越、空地同格；**战区炮兵/重武器班用「战略火力支援」覆盖战术层（1 AP+1 CP，半径2，14/8/4，无差别；仅战区层来源）**；空天战机 18。 v0.8：AP 2（精英 3）；普通合成人弱化（无灵能只留烟雾）且增至战区 3 名；帝国 +1 炮车、+3 歼击舰；炮船 HP4；烟雾 −75%；交叉压制（8/16/24）可压低天使闪避与轨道规避；任意舰船（含炮船，敌我皆算）被击毁都会给 4 格内天使舰骸标记（可跨层；别让她捡到）。 v0.9：炮船也会坠舰；陨星 40/24/12 半径3；Angel orbitPower 2/deepStrike；注意跨层舰骸（轨道舰毁也能喂战区/战术天使）。 v0.10：Angel 15/盾35（总50）——多段速射磨盾、破盾后本体更脆、集火；普通加强（18/14/16 HP、高闪避、强武器弹量有限）；杀 Angel +1VP、杀普通 +1CP；Apex 会靠杀指挥/清层拿 VP（清 orbit+3/theater+2/tactical+2）——护住指挥与各层。 v0.11：linked 战区帝国增至 14 单位（+2 步枪班+1 坦克），战术 8、轨道不变；Angel 可在任意当前战场断点（战术信标/战区枢纽/星门/裂隙/轨道 relay；3 格内、2AP/0CP、+3VP 且该点受损（仍可占领、收益降低））——重点守 2 分 relay/枢纽；占点仍是主要 VP；杀 Angel +1VP。 v0.12：三层地图×1.25（25×15/45×30/38×25）、远程射程×1.25；断点 3AP/1格/+2VP；Angel/普通会钻步兵同格（闪避×0.4、自伤25%、误伤40%）；linked 战区 +1 陆行巡洋舰 →15；轨道 6/5、战术 8 不变；联合体不变。 v0.13：linked 战区 +1 轨道防御设施（东侧底线；每回合先手自动打轨道战舰，优先旗舰；先打掉它）；轨道 relay3、断点后受损仍可占；战舰=武器平台（全武器 apCost0）；移动不耗 AP；轨道齐射命中 Angel 时帝国 +1CP；战区 18 帝国、战术 9、轨道 6/5。 v0.14：舰船断档强（HP/盾/攻/CIWS 10×6=60/主炮 min; 全船武器 apCost0）；Angel 分域、近战35必中/对舰无视护盾/有AP无限用、委以重任（3CP/+2AP/每次一次）；LC 广域护盾40/40/半径3；步兵单次上限12+受伤降火力；v0.13 设施/轨道 VP/断点受损/移动开火分离保留。 v0.15：步枪14/重武器12、LC 70/25（wideShield40/半径3不变）、舰船对 air/space 命中+10（Angel 75 不降）；v14/v13 保留。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：轨道 +1 太空战机 → 轨道 6 帝国（轨道力 8:3→10:3）；闪60/移20/fighter；AAM12、脉冲机炮3×2=6；步兵 cap5、HP10/8；LC 70/25、广域盾40/3 保留。 v0.18：轨道太空战机 2→1 → 轨道 6 帝国、轨道力 10:3；Apex 6 不变；其余保留。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值/编成不变。 v0.20：轨道 +1 护卫舰（轨道帝国 6；轨道力 10:3）；战机 orbitPower 0；战区 +3 机器人（Apex→7）、战术 +2（Apex→4）；Angel 跳帮；C16/A7、C8/A4、轨道 C7/A5；Apex 6 不变。 v0.21：轨道 1 航母（帝国 6、轨道力 10:3；Apex 6）；战区 +2 圣骑（18）、战术 +1（9）；机器人 HP8/2×5=10/60（数量不变；Apex 8/5）；其余 v20。 v0.22：轨道航母 hangar1/维修0/轨道力3、轨道力 10:3；圣骑战区/战术各 1（@34,14 / 既有 @31,4）；帝国战区 18、战术 9；Apex 8/5/6；其余保留。 v0.23：轨道航母 HP100/盾50/维修0/轨道力2、轨道力 10:3；圣骑 2 台（战区/战术各 2）；Apex +1 法师：战区 @(8,14)（Apex 8）、战术 @(5,13)（Apex 6）；帝国 18/9、轨道 6/5；其余保留。 v0.24：仅轨道航母 hangar 2→1；轨道 6/10:3；圣骑 2、Apex 8/9/8/5、robot 等全部保留。 v0.25：轨道 Apex +1 炮船 @(8,7)（Apex 6；炮船 orbitPower0 → Apex 轨道力仍 3）；帝国 6、轨道力 10:3、Apex 8/5/6；其余保留。",
+        "apex": "保住缴获巡洋舰（7 格）——**它是旗舰：被击沉则联合体全体命中 −8**，且失去轨道齐射；帝国巡洋舰是轨道层指挥节点：击沉它→帝国轨道技能禁用、战区/战术 −5；击毁战区/战术指挥车→战区 −10/战术 −5（战术 −10；多层叠加）。用裂星炮船（2 格）的一次性重雷与天使之羽（0 AP 入轨 +1 轨道力）集火帝国护卫舰（6 格）/巡洋舰（7 格）：连沉巡洋舰 + 护卫舰（或配合天使入轨）才能翻转轨道控制。把坠舰用陨星之手砸进帝国最拥挤的阵型，并守住战区裂隙以获取增援；优先斩首帝国指挥车，用星术士的裂穹震清理成队步兵。若帝国从高层增派指挥节点：你在高层占优（制轨/战区据点更多）时有 60% 察觉并拦截——在战术层用 2 个拦截者（air 形态，2 格；空空格斗弹 10/75、拦截机炮 8/70 可打 air/space/ground）击毁临时指挥车；若拦截失败，让它在到达轮前活着就会恢复该层指挥（任务单位不占点/不计 VP）。帝国轨道齐射 32/20/12 无差别、对地面天使同伤（无特攻），但你能用闪避/压制/围猎规避（有效闪避每 10 点 1 步；被压制/围猎会降到 1/0 步）；升空/入轨则吃专业防空与舰炮；刀劈导弹只挡导弹直击，挡不住轨道与高炮/机炮。 v0.7：AP 2（精英 3）；格斗弹 24、近程 20；帝国坦克炮塔自动转向；帝国战区炮兵/重武器班可用「战略火力支援」覆盖战术层（14/8/4 无差别）——别在战术层扎堆；友军可穿过你、你可与地面同格（同层不叠）；v0.7 无完整部队编制，别指望自动接敌。 v0.8：AP 2（天使 3、歼击舰 1）；普通合成人弱化、无灵能只留烟雾，但数量更多；帝国战区炮车 + orbit 3 艘天使歼击舰（天使歼击炮专打天使，过载/透支；永警戒/CIWS）；炮船 HP4 一碰就碎；交叉压制 8/16/24；你的天使靠近任何被击毁舰船（含炮船、敌我皆算，≤4 格；可跨层）获得舰骸标记，用于陨星之手（2 AP/0 CP/anyGround；40/24/12 半径3）；烟雾只减激光 75%。 v0.9：炮船被毁也产标记；陨星 40/24/12 半径3（比轨道 32 强）；Angel orbitPower 2（进轨道更值）；deepStrike 可落敌警戒圈外任意格（增援/转场）。 v0.10：你 HP15/盾35（总50，护盾为主）；普通同伴加强（18/14/16 HP、高闪避、强武器+弹药）但仍全弱于你；多段速射对甲/盾逐段结算；击杀帝国指挥 +1VP、清空 orbit+3/theater+2/tactical+2VP；帝国杀你 +1VP；占点 VP 不变。 v0.11：帝国战区 14 单位（大兵团），战术 8、轨道不变；你可在当前战场用「断点破坏」毁掉帝国据点（3 格内、2AP/0CP、+3VP、该点受损（仍可占领、收益降低）；含 relay/枢纽/星门），弥补小体量占不了点；与清层/斩首/击杀 VP 并存；普通同伴加强但仍是小体量，靠机动/掩体/烟雾/断点。 v0.12：地图×1.25、远程射程×1.25；断点 3AP/射程1/+2VP；可钻帝国步兵同格（闪避×0.4、自伤/误伤）；帝国战区 +1 陆行巡洋舰（HP60/盾20/甲4/AP4、4 武器，怕近身）；轨道/战术编成不变。 v0.13：linked 战区 +1 轨道防御设施（东侧底线；每回合先手打轨道战舰——轨道舰队要优先处理或避开；设施也可被地面单位摧毁）；轨道 relay3、断点后受损仍可占（收益降低）；舰船全武器 apCost0（可移动+全武器）；移动不耗 AP；轨道齐射命中 Angel 时帝国 +1CP。 v0.14：舰船更硬+CIWS 10×6=60；Angel 分域（太空75/移18）、近战35必中/对舰无视护盾/有AP无限用、可委以重任（3CP/0AP/整局一次/+2AP）；LC 广域护盾（杀进半径内/近战/范围破）；步兵单次上限12+受伤降火力（清杂兵亏）；轨道舰可贴脸无视盾/钻主炮盲区（小心 CIWS）。 v0.15：帝国步兵14/12、LC 70/25；舰船对 air/space 命中+10（你太空闪75不降）；v14/v13 保留。 v0.16：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值不变。 v0.17：轨道帝国 +1 太空战机 → 轨道 6（轨道力 10:3）；战机闪60/移20/fighter（接近+15、远离后−20），但空空格斗弹12、机炮3×2=6；步兵 cap5、HP10/8；LC 70/25 保留。 v0.18：轨道太空战机 2→1 → 轨道 6 帝国、轨道力 10:3；Apex 6 不变；其余保留。 v0.19：舰船对 air/space 命中 +10（本轮下调；Angel 75 不降）；数值/编成不变。 v0.20：轨道 +1 护卫舰（轨道 7；轨道力 10:3）；战机 orbitPower 0；战区 +3 机器人（Apex→7）、战术 +2（Apex→4）；Angel 跳帮（2AP/0CP/射程1；目标舰累计近战 HP 伤害≥最大HP×1/4；每舰一次；下回合击毁）；轨道 Apex 6 不变。 v0.21：轨道航母 1（帝国 6、轨道力 10:3；Apex 6）；战区 +2 圣骑（18）、战术 +1（9）；机器人 HP8/2×5=10/60；先打航母/机库。 v0.22：轨道航母 hangar 3→2、维修 2→1、轨道力 4→3，轨道力 10:3；圣骑战区/战术各 1（既有 @31,4）；帝国战区 18、战术 9；Apex 8/5/6。 v0.23：轨道航母 HP100/盾50/维修0/轨道力2（轨道力10:3）；圣骑 2 台（战区 @34,14/@35,13；战术 @31,4/@30,12）；Apex +1 法师（战区 @8,14、战术 @5,13）→ Apex 8/5、轨道 5；帝国 18/9；其余保留。 v0.24：仅轨道航母 hangar 2→1；轨道 6/10:3、Apex 6；圣骑 2、Apex 战区 8/战术 5 保留。 v0.25：轨道 Apex +1 炮船 @(8,7)（Apex 6；炮船 orbitPower0，Apex 轨道力仍 3）；帝国 6、轨道力 10:3；其余保留。"
+      },
+      "campaign": {
+        "maxRounds": 6,
+        "vpToWin": 9,
+        "startCP": {
+          "concord": 2,
+          "apex": 2
+        },
+        "reinforceRoutes": {
+          "concord": {
+            "arena": "theater",
+            "objective": "star_gate"
+          },
+          "apex": {
+            "arena": "theater",
+            "objective": "rift"
+          }
+        },
+        "aiDoctrines": {
+          "concord": "balanced",
+          "apex": "balanced"
+        }
+      },
+      "reserves": {
+        "concord": [
+          "concord_rifle",
+          "concord_heavy",
+          "concord_paladin"
+        ],
+        "apex": [
+          "apex_vanguard",
+          "apex_mage"
+        ]
+      },
+      "arenas": {
+        "orbit": {
+          "type": "orbit",
+          "name": "星港上空",
+          "width": 25,
+          "height": 15,
+          "map": [
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv",
+            "vvvvvvvvvvvvvvvvvvvvvvvvv"
+          ],
+          "initiative": "concord",
+          "objectives": [
+            {
+              "id": "relay",
+              "name": "深空中继",
+              "x": 13,
+              "y": 5,
+              "vp": 3
+            }
+          ],
+          "units": [
+            {
+              "type": "concord_cruiser",
+              "x": 20,
+              "y": 5,
+              "facing": 3
+            },
+            {
+              "type": "concord_frigate",
+              "x": 20,
+              "y": 10,
+              "facing": 3
+            },
+            {
+              "type": "apex_captured",
+              "x": 4,
+              "y": 5,
+              "facing": 0
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 6,
+              "y": 3,
+              "facing": 0
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 0,
+              "y": 9,
+              "facing": 0
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 9,
+              "y": 4,
+              "facing": 0
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 0,
+              "y": 14,
+              "facing": 0
+            },
+            {
+              "type": "concord_angel_hunter",
+              "x": 23,
+              "y": 6,
+              "facing": 3
+            },
+            {
+              "type": "concord_angel_hunter",
+              "x": 23,
+              "y": 5,
+              "facing": 3
+            },
+            {
+              "type": "concord_angel_hunter",
+              "x": 23,
+              "y": 8,
+              "facing": 3
+            },
+            {
+              "type": "concord_carrier",
+              "x": 16,
+              "y": 6,
+              "facing": 3
+            },
+            {
+              "type": "apex_fireboat",
+              "x": 8,
+              "y": 7,
+              "facing": 3
+            }
+          ]
+        },
+        "theater": {
+          "type": "theater",
+          "name": "星门战区",
+          "width": 45,
+          "height": 30,
+          "map": [
+            "fffffffhhrrrffffrrr.......................bbb",
+            ".....ffffrrrrrrr.............................",
+            ".....ffffrrrrrrr.............................",
+            ".....ffffrrrrrrr.............................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            "w............................................",
+            "w............................................",
+            "...........fff...............................",
+            "...........fff...............................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            ".............................................",
+            "................h............................"
+          ],
+          "initiative": "apex",
+          "objectives": [
+            {
+              "id": "hub",
+              "name": "中央指挥枢纽",
+              "x": 21,
+              "y": 15,
+              "vp": 1
+            },
+            {
+              "id": "star_gate",
+              "name": "星门（帝国增援通道）",
+              "x": 33,
+              "y": 23,
+              "vp": 0
+            },
+            {
+              "id": "rift",
+              "name": "裂隙（高萌增援通道）",
+              "x": 11,
+              "y": 15,
+              "vp": 0
+            }
+          ],
+          "units": [
+            {
+              "type": "concord_laser",
+              "x": 33,
+              "y": 23,
+              "facing": 3
+            },
+            {
+              "type": "apex_commander",
+              "x": 11,
+              "y": 15,
+              "facing": 0
+            },
+            {
+              "type": "concord_tank",
+              "x": 36,
+              "y": 15,
+              "facing": 3
+            },
+            {
+              "type": "concord_mech",
+              "x": 34,
+              "y": 6,
+              "facing": 3
+            },
+            {
+              "type": "concord_artillery",
+              "x": 40,
+              "y": 26,
+              "facing": 3
+            },
+            {
+              "type": "concord_aa",
+              "x": 29,
+              "y": 19,
+              "facing": 3
+            },
+            {
+              "type": "concord_cmd",
+              "x": 40,
+              "y": 19,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 30,
+              "y": 3,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 33,
+              "y": 10,
+              "facing": 3
+            },
+            {
+              "type": "concord_heavy",
+              "x": 40,
+              "y": 15,
+              "facing": 3
+            },
+            {
+              "type": "concord_heavy",
+              "x": 40,
+              "y": 14,
+              "facing": 3
+            },
+            {
+              "type": "apex_vanguard",
+              "x": 6,
+              "y": 11,
+              "facing": 0
+            },
+            {
+              "type": "apex_bulwark",
+              "x": 9,
+              "y": 13,
+              "facing": 0
+            },
+            {
+              "type": "apex_mage",
+              "x": 10,
+              "y": 16,
+              "facing": 0
+            },
+            {
+              "type": "concord_angel_hunter_ground",
+              "x": 38,
+              "y": 20,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 26,
+              "y": 10,
+              "facing": 3
+            },
+            {
+              "type": "concord_rifle",
+              "x": 28,
+              "y": 18,
+              "facing": 3
+            },
+            {
+              "type": "concord_tank",
+              "x": 30,
+              "y": 6,
+              "facing": 3
+            },
+            {
+              "type": "concord_landcruiser",
+              "x": 27,
+              "y": 11,
+              "facing": 3
+            },
+            {
+              "type": "concord_orbital_defense",
+              "x": 38,
+              "y": 8,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 9,
+              "y": 14,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 10,
+              "y": 14,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 9,
+              "y": 15,
+              "facing": 3
+            },
+            {
+              "type": "concord_paladin",
+              "x": 34,
+              "y": 14,
+              "facing": 3
+            },
+            {
+              "type": "concord_paladin",
+              "x": 35,
+              "y": 13,
+              "facing": 3
+            },
+            {
+              "type": "apex_mage",
+              "x": 8,
+              "y": 14,
+              "facing": 3
+            }
+          ],
+          "entry": {
+            "concord": [
+              [
+                43,
+                10
+              ],
+              [
+                43,
+                11
+              ],
+              [
+                43,
+                8
+              ],
+              [
+                43,
+                6
+              ]
+            ],
+            "apex": [
+              [
+                1,
+                6
+              ],
+              [
+                1,
+                15
+              ],
+              [
+                1,
+                14
+              ],
+              [
+                1,
+                26
+              ]
+            ]
+          }
+        },
+        "tactical": {
+          "type": "tactical",
+          "name": "中央信标",
+          "width": 38,
+          "height": 25,
+          "map": [
+            ".....ffff...........rrr...............",
+            ".....ffff...........rrr...............",
+            ".....ffff...........rrr...............",
+            ".....ffff...........rrr...............",
+            "....fffff......r......................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "......................................",
+            "....w.................................",
+            "....ww................................",
+            "....wwwww.......rrrr..................",
+            "....wwwww.......rrrr.................."
+          ],
+          "initiative": "apex",
+          "objectives": [
+            {
+              "id": "beacon",
+              "name": "中央信标",
+              "x": 19,
+              "y": 13,
+              "vp": 1
+            }
+          ],
+          "units": [
+            {
+              "type": "concord_tank",
+              "x": 34,
+              "y": 15,
+              "facing": 3
+            },
+            {
+              "type": "concord_laser",
+              "x": 31,
+              "y": 8,
+              "facing": 3
+            },
+            {
+              "type": "concord_mech",
+              "x": 34,
+              "y": 9,
+              "facing": 3
+            },
+            {
+              "type": "concord_gunship",
+              "x": 27,
+              "y": 19,
+              "facing": 3,
+              "altitude": 2
+            },
+            {
+              "type": "apex_bulwark",
+              "x": 6,
+              "y": 13,
+              "facing": 0
+            },
+            {
+              "type": "concord_paladin",
+              "x": 31,
+              "y": 4,
+              "facing": 3
+            },
+            {
+              "type": "concord_heavy",
+              "x": 34,
+              "y": 19,
+              "facing": 3
+            },
+            {
+              "type": "apex_mage",
+              "x": 4,
+              "y": 15,
+              "facing": 0
+            },
+            {
+              "type": "concord_drone",
+              "x": 27,
+              "y": 13,
+              "facing": 3,
+              "altitude": 2
+            },
+            {
+              "type": "concord_cmd",
+              "x": 23,
+              "y": 11,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 5,
+              "y": 14,
+              "facing": 3
+            },
+            {
+              "type": "apex_robot",
+              "x": 6,
+              "y": 14,
+              "facing": 3
+            },
+            {
+              "type": "concord_paladin",
+              "x": 30,
+              "y": 12,
+              "facing": 3
+            },
+            {
+              "type": "apex_mage",
+              "x": 5,
+              "y": 13,
+              "facing": 3
+            }
+          ],
+          "entry": {
+            "concord": [
+              [
+                36,
+                20
+              ],
+              [
+                36,
+                21
+              ],
+              [
+                36,
+                11
+              ],
+              [
+                36,
+                6
+              ],
+              [
+                36,
+                4
+              ]
+            ],
+            "apex": [
+              [
+                1,
+                6
+              ],
+              [
+                1,
+                13
+              ],
+              [
+                1,
+                19
+              ],
+              [
+                1,
+                11
+              ]
+            ]
+          }
+        }
+      }
+    }
+  ]
+};
+});

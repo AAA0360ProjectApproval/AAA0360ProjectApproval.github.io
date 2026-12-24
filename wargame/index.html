@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>星海推演 · 星际不对称兵棋</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 2.5 43 13.3v21.4L24 45.5 5 34.7V13.3z' fill='%23081222' stroke='%235ee7ff' stroke-width='2'/%3E%3Cpath d='m24 13.5 3.1 6.5 7.1 1-5.2 5 1.3 7.1L24 29.6l-6.3 3.5 1.3-7.1-5.2-5 7.1-1z' fill='%235ee7ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    #back-site {
+      position: fixed; left: 12px; bottom: 12px; z-index: 99999;
+      padding: 6px 12px; font-size: 11px; letter-spacing: .08em;
+      color: #9fb3c8; background: rgba(8, 18, 34, .9);
+      border: 1px solid #2a4a66; border-radius: 4px;
+      text-decoration: none; font-family: "Cascadia Mono", Consolas, monospace;
+      opacity: .8;
+    }
+    #back-site:hover { color: #5ee7ff; border-color: #5ee7ff; opacity: 1; }
+  </style>
+</head>
+<body>
+  <a id="back-site" href="../" title="返回联合体信息公示网">← 联合体信息公示网</a>
+  <div id="app" class="app">
+    <header id="topbar" class="topbar" aria-label="指挥栏"></header>
+    <main id="main" class="main">
+      <section id="home" class="home" hidden></section>
+      <div id="work" class="work" hidden>
+        <section id="battle" class="battle" aria-label="战场">
+          <div id="arena-bar" class="arena-bar"></div>
+          <div id="map-stage" class="map-stage">
+            <div id="map-wrap" class="map-wrap"></div>
+            <div id="map-chips" class="map-chips"></div>
+            <div id="map-legend" class="map-legend"></div>
+            <div id="map-empty" class="map-empty" hidden></div>
+          </div>
+          <div id="hint-bar" class="hint-bar"></div>
+        </section>
+        <aside id="sidebar" class="sidebar" aria-label="侧栏">
+          <div id="side-scroll" class="side-scroll"></div>
+          <div id="log-panel" class="log-panel">
+            <div class="log-head">
+              <span class="log-title">事件日志</span>
+              <span id="log-count" class="log-count"></span>
+              <button class="icon-btn sm log-toggle" data-action="toggle-log" title="收起 / 展开事件日志" aria-label="收起或展开事件日志"></button>
+            </div>
+            <div id="log-list" class="log-list"></div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <noscript>
+    <div class="noscript">《星海推演》需要启用 JavaScript 才能运行。请在浏览器设置中允许 JavaScript 后刷新页面。</div>
+  </noscript>
+  <script src="js/content.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/batch.js"></script>
+  <script src="js/ui-core.js"></script>
+  <script src="js/ui-game.js"></script>
+  <script src="js/ui-play.js"></script>
+  <script src="js/ui-editor.js"></script>
+  <script src="js/ui-batch.js"></script>
+  <script src="js/ui-help.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>

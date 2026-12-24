@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    联合体信息公示网 · 站点样式
    外壳：官方档案 / 低饱和 / 深空黑 / 细线分栏 / 编号与日期
    内里：正文用宋体公报感，小字用等宽字体，偶有一行露馅
@@ -708,6 +708,38 @@ button { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .foot-install:hover { border-color: var(--accent); color: var(--accent); }
+
+/* 安装说明弹层 */
+.install-help { text-align: left; }
+.install-help .ih-box {
+  max-width: 33rem;
+  width: min(33rem, 90vw);
+  padding: 1.6rem 1.8rem 1.8rem;
+  border: 1px solid var(--line-2, #2a2f37);
+  background: color-mix(in srgb, var(--bg, #090a0c) 94%, #ffffff 6%);
+}
+.ih-title {
+  margin: .6rem 0 1.2rem;
+  font-family: var(--sans, "Bahnschrift", "Microsoft YaHei UI", sans-serif);
+  font-size: 1.25rem;
+  letter-spacing: .08em;
+  color: #eef1f4;
+}
+.ih-line { margin: 0 0 .55rem; font-size: .86rem; line-height: 1.95; color: #b7bdc5; }
+.install-help .fl-close { margin-top: 1.1rem; }
+#ih-install {
+  padding: .42rem 1.1rem;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-family: var(--mono, Consolas, monospace);
+  font-size: 10px;
+  letter-spacing: .14em;
+  cursor: pointer;
+}
+#ih-install:hover { background: var(--accent); color: #0b0d10; }
+.ih-actions { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.ih-tip { color: #d8c98f; }
 
 /* ---------------- 自建账号评论 ---------------- */
 .cc { display: flex; flex-direction: column; gap: 1.1rem; }

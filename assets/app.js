@@ -540,6 +540,7 @@ function renderShell() {
           <a data-nav="home" href="#/"><span>首页</span><em>INDEX</em></a>
           <a data-nav="archives" href="#/archives"><span>公开档案</span><em>ARCHIVE</em></a>
           <a data-nav="lore" href="#/lore"><span>${esc(loreLabel())}</span><em>DOSSIER</em></a>
+          <a data-nav="wargame" href="./wargame/"><span>星海推演</span><em>SIMULATION</em></a>
           <a data-nav="about" href="#/about"><span>公示说明</span><em>NOTICE</em></a>
         </nav>
       </div>
@@ -548,7 +549,7 @@ function renderShell() {
     <footer class="site-foot">
       <p>${esc(site.footer)}</p>
       <p class="mono foot-meta">${esc(site.siteNo)} / ${esc(site.edition)} / 时钟同步自终端本地时间 / 本页为公开镜像</p>
-      <p class="foot-install-wrap"><button type="button" class="foot-install" id="install-app" hidden>＋ 安装到桌面 / 主屏幕</button></p>
+      <p class="foot-install-wrap"><button type="button" class="foot-install" id="install-app">＋ 安装到桌面 / 主屏幕</button></p>
     </footer>
   `;
   startClock();
@@ -560,23 +561,106 @@ let deferredInstallPrompt = null;
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   deferredInstallPrompt = event;
-  const btn = document.getElementById('install-app');
-  if (btn) btn.hidden = false;
 });
+
+function isStandaloneApp() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
 
 function mountInstallButton() {
   const btn = document.getElementById('install-app');
   if (!btn) return;
-  if (window.matchMedia('(display-mode: standalone)').matches) return;
-  if (!deferredInstallPrompt) return;
-  btn.hidden = false;
-  btn.addEventListener('click', async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    try { await deferredInstallPrompt.userChoice; } catch {}
-    deferredInstallPrompt = null;
-    btn.hidden = true;
+  if (isStandaloneApp()) {
+    btn.textContent = '已在安装模式中运行';
+    btn.disabled = true;
+    return;
+  }
+  btn.addEventListener('click', () => {
+    showInstallHelp();
   });
+}
+
+function installPlatformHint() {
+  const ua = navigator.userAgent || '';
+  const inApp = /MicroMessenger|QQ\/|Weibo|AlipayClient|DingTalk|Feishu|Lark/i.test(ua);
+  const ios = /iPhone|iPad|iPod/i.test(ua);
+  const android = /Android/i.test(ua);
+  if (inApp) {
+    return {
+      title: '请先用浏览器打开',
+      lines: [
+        '你现在用的是微信 / QQ 等内置浏览器，它不支持“安装到主屏幕”。',
+        '点右上角的「···」→「在浏览器打开」（或“复制链接”后粘贴到 Chrome / Edge / Safari）。',
+        '在系统浏览器里再回到本页，点这个按钮就会有安装提示。',
+      ],
+    };
+  }
+  if (ios) {
+    return {
+      title: 'iPhone / iPad 安装方法',
+      lines: [
+        '1. 用 Safari（不是微信）打开本页；',
+        '2. 点屏幕底部的「分享」按钮（方框带向上箭头）；',
+        '3. 在菜单里选「添加到主屏幕」，再点「添加」。',
+      ],
+    };
+  }
+  if (android) {
+    return {
+      title: '安卓安装方法',
+      lines: [
+        '1. 用 Chrome / Edge 打开本页（不要用微信内置浏览器）；',
+        '2. 点右上角「⋮」菜单；',
+        '3. 选「安装应用」或「添加到主屏幕」。',
+        '如果菜单里没有这一项，说明浏览器版本太旧，换 Chrome 再试。',
+      ],
+    };
+  }
+  return {
+    title: '电脑安装方法',
+    lines: [
+      '1. 用 Edge 或 Chrome 打开本页；',
+      '2. 看地址栏右边有没有「安装」小图标（一个显示器+箭头），有就点它；',
+      '3. 没有的话，点右上角「···」→「应用」→「安装此站点为应用」。',
+      '装好后桌面会出现「联」字图标，双击即可打开，不带地址栏。',
+    ],
+  };
+}
+
+function showInstallHelp() {
+  document.getElementById('install-help')?.remove();
+  const hint = installPlatformHint();
+  const canPrompt = Boolean(deferredInstallPrompt);
+  const overlay = document.createElement('div');
+  overlay.id = 'install-help';
+  overlay.className = 'fl-overlay install-help';
+  overlay.innerHTML = `
+    <div class="ih-box">
+      <p class="fl-brand mono">联合体信息公示网 · 安装</p>
+      <h1 class="ih-title">${esc(hint.title)}</h1>
+      ${hint.lines.map((line) => `<p class="ih-line">${esc(line)}</p>`).join('')}
+      ${canPrompt ? '<p class="ih-line ih-tip">这个浏览器支持一键安装，可以直接点下面的按钮。</p>' : ''}
+      <div class="ih-actions">
+        ${canPrompt ? '<button type="button" class="ed-btn primary" id="ih-install">立即安装</button>' : ''}
+        <button type="button" class="fl-close" id="ih-close">知道了</button>
+      </div>
+    </div>
+  `;
+  document.body.append(overlay);
+  document.body.style.overflow = 'hidden';
+  const close = () => { overlay.remove(); document.body.style.overflow = ''; };
+  overlay.querySelector('#ih-close').addEventListener('click', close);
+  const installBtn = overlay.querySelector('#ih-install');
+  if (installBtn) {
+    installBtn.addEventListener('click', async () => {
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      try { promptEvent.prompt(); await promptEvent.userChoice; } catch {}
+      close();
+    });
+  }
+  overlay.addEventListener('click', (event) => { if (event.target === overlay) close(); });
+  overlay.addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
 }
 
 /* 顶部时钟：与终端本地时间实时同步 */
