@@ -213,83 +213,48 @@
     wrap.addEventListener('touchcancel', onTouchEnd, { passive: false });
   }
 
-  /* ---------- 长按单位：查看具体属性 ---------- */
+  /* ---------- 长按单位：查看完整属性（复用桌面版单位卡片，只读） ---------- */
   UI.showUnitInfo = function (uid) {
     var G = UI.state.game;
     if (!G || !global.WG) return;
     var u = global.WG.getUnit(G, uid);
     if (!u) return;
-    var tpl = (UI.gUnitDef ? UI.gUnitDef(u) : null) || {};
-    var esc = UI.esc;
-    var sideCls = UI.sideClass ? UI.sideClass(u.side) : (u.side === 'apex' ? 'apex' : 'concord');
-    var maxHp = u.maxHp != null ? u.maxHp : (tpl.hp != null ? tpl.hp : '—');
-    var maxShield = u.maxShield != null ? u.maxShield : (tpl.shield != null ? tpl.shield : 0);
-    var maxAp = UI.maxAPFor ? UI.maxAPFor(G, u) : (u.ap != null ? u.ap : '—');
-    var move = UI.unitMoveOf ? UI.unitMoveOf(u) : (u.move != null ? u.move : tpl.move);
-    var ev = UI.effectiveEvasion ? UI.effectiveEvasion(G, u) : null;
-    var evBase = u.evasion != null ? u.evasion : tpl.evasion;
-    var form = UI.domainName ? UI.domainName(u.domain || tpl.domain || 'ground') : '';
-    var stats = [
-      ['HP', (u.hp != null ? u.hp : maxHp) + ' / ' + maxHp],
-      ['护盾', (u.shield || 0) + ' / ' + maxShield],
-      ['护甲', u.armor != null ? u.armor : (tpl.armor != null ? tpl.armor : 0)],
-      ['闪避', evBase != null ? (evBase + '%' + (ev && ev.effective != null && ev.effective !== evBase ? ' → ' + ev.effective + '%' : '')) : '—'],
-      ['移动力', move != null ? move : '—'],
-      ['AP', (u.ap != null ? u.ap : '—') + ' / ' + maxAp],
-      ['朝向', UI.dirName ? UI.dirName(u.facing) : '—'],
-      ['占格', u.size != null ? u.size : (tpl.size != null ? tpl.size : 1)]
-    ];
-    var chips = [];
-    if (u.overwatch) chips.push('<span class="chip concord">警戒中</span>');
-    if (u.moved) chips.push('<span class="chip plain">本回合已移动</span>');
-    if (u.boarded) chips.push('<span class="chip gold">跳帮中</span>');
-    if (u.descending) chips.push('<span class="chip gold">下降中</span>');
-    if (u.acted) chips.push('<span class="chip plain">已行动</span>');
 
-    var weapons = (u.weapons || []).map(function (w) {
-      var parts = [];
-      if (w.range != null) parts.push('射程 ' + (w.minRange ? w.minRange + '–' : '') + w.range);
-      if (w.damage != null) parts.push('伤害 ' + w.damage + (w.shots ? '×' + w.shots : ''));
-      if (w.accuracy != null) parts.push('命中 ' + w.accuracy + '%');
-      if (w.apCost != null) parts.push('AP ' + w.apCost);
-      if (w.ammo != null) parts.push('弹药 ' + w.ammo);
-      var tags = [];
-      if (w.autoHit) tags.push('必中');
-      if (w.melee) tags.push('近战');
-      if (w.indirect) tags.push('间射');
-      if (w.ignoreShieldVsShip) tags.push('对舰无视盾');
-      if (w.missile) tags.push('导弹');
-      if (w.laser) tags.push('激光');
-      if (w.ciws) tags.push('近防');
-      return '<div class="us-w"><div class="us-w-name">' + esc(w.name || '武器') + '</div>' +
-        '<div class="us-w-meta">' + esc(parts.join(' · ')) + (tags.length ? ' <span class="us-w-tags">' + esc(tags.join(' / ')) + '</span>' : '') + '</div></div>';
-    }).join('') || '<p class="us-empty">没有武器</p>';
-
-    var abilities = (u.abilities || []).map(function (id) {
-      var a = UI.abilityDef ? UI.abilityDef(id) : null;
-      return '<span class="us-ability">' + esc((a && a.name) || id) + '</span>';
-    }).join('');
+    /* 临时把选中换成这个单位，算一份对应的派生数据（不改变实际选中/模式） */
+    var prevUid = UI.state.selectedUid;
+    var prevTab = UI.state.tab;
+    var prevDerived = UI.state.derived;
+    var d;
+    try {
+      UI.state.selectedUid = uid;
+      if (u.arenaId && G.arenas[u.arenaId]) UI.state.tab = u.arenaId;
+      d = UI.computeDerived ? UI.computeDerived() : (prevDerived || {});
+    } catch (err) {
+      d = prevDerived || {};
+    } finally {
+      UI.state.selectedUid = prevUid;
+      UI.state.tab = prevTab;
+      UI.state.derived = prevDerived;
+    }
 
     var html =
-      '<div class="unit-sheet">' +
-        '<div class="us-head">' +
-          '<div class="us-token side-' + sideCls + '">' + esc(UI.unitShort ? UI.unitShort(u) : '?') + '</div>' +
-          '<div class="us-title"><h3>' + esc(UI.unitDisplayName ? UI.unitDisplayName(u) : (u.name || '单位')) + '</h3>' +
-            '<div class="us-sub"><span class="chip ' + sideCls + '">' + esc(UI.sideName ? UI.sideName(u.side) : '') + '</span>' +
-            (u.role || tpl.role ? '<span>' + esc(u.role || tpl.role) + '</span>' : '') +
-            (form ? '<span>' + esc(form) + '</span>' : '') +
-            '<span>坐标 ' + esc(u.x) + ',' + esc(u.y) + '</span></div>' +
-          '</div>' +
-          '<button type="button" class="icon-btn sm" data-modal-close title="关闭">' + UI.icon('x') + '</button>' +
-        '</div>' +
-        (chips.length ? '<div class="us-chips">' + chips.join('') + '</div>' : '') +
-        '<div class="us-stats">' + stats.map(function (s) { return '<div class="us-stat"><span>' + esc(s[0]) + '</span><b>' + esc(s[1]) + '</b></div>'; }).join('') + '</div>' +
-        '<div class="us-sec"><h4>武器</h4>' + weapons + '</div>' +
-        (abilities ? '<div class="us-sec"><h4>技能</h4><div class="us-abilities">' + abilities + '</div></div>' : '') +
-        '<p class="us-tip">长按单位可随时查看属性；单击单位是选择。</p>' +
+      '<div class="usheet">' +
+        '<div class="usheet-head"><span class="usheet-t">单位详情</span><span class="usheet-sub">长按单位打开 · 点空白处关闭</span>' +
+          '<button type="button" class="icon-btn sm usheet-close" data-modal-close title="关闭">' + UI.icon('x') + '</button></div>' +
+        (UI.unitCardHtml ? UI.unitCardHtml(u, d) : '') +
       '</div>';
 
-    UI.openModal({ id: 'unit-info', size: 'md', className: 'unit-info-overlay', panelClass: 'unit-sheet-modal', html: html });
+    var openedAt = Date.now();
+    var overlay = UI.openModal({ id: 'unit-info', size: 'md', className: 'unit-info-overlay', panelClass: 'unit-sheet-modal', html: html });
+    /* 长按抬起时可能补发一次 click；短时间内忽略遮罩上的关闭点击 */
+    if (overlay && overlay.addEventListener) {
+      overlay.addEventListener('click', function (e) {
+        if (e.target === overlay && Date.now() - openedAt < 450) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }, true);
+    }
   };
 
   function init() {
