@@ -96,11 +96,14 @@
       }
       UI.forceLogRefresh();
       UI.state.derived = UI.computeDerived();
+      var oldTok = (UI.captureTokens ? UI.captureTokens() : null);
+      var mvUids = (UI.fxQueue || []).filter(function (f) { return f && f.type === 'move'; }).map(function (f) { return f.uid; });
       UI.renderGame();
       if (vpEvs.length && opts.toast) opts.toast = opts.toast + ' · 战果 ' + vpEvs.join(' ');
       if (opts.toast) UI.toast(opts.toast, opts.toastType || 'info', { duration: opts.duration || (vpEvs.length ? 4200 : 2300) });
       else if (vpEvs.length) UI.toast('战果：' + vpEvs.join(' · ') + '（顶栏 VP / CP 已更新）', 'ok', { duration: 3800 });
       if (UI.playFxQueue) { try { UI.playFxQueue(); } catch (e) { /* 打击感失败不影响规则 */ } }
+      if (UI.tweenTokens && oldTok && mvUids.length) { try { UI.tweenTokens(oldTok, mvUids); } catch (e) {} }
       if (G.winner) { UI.stopAi(); UI.maybeShowVictory(); }
       else { UI.scheduleAi(); }
     }
@@ -182,14 +185,20 @@
     var opts = {};
     if (res && res.ok) {
       if (UI.fxQueue) UI.fxQueue.push({ type: 'attack', result: res, ax: aFrom.x, ay: aFrom.y, tx: aTo.x, ty: aTo.y });
+      var wsAreaTxtN = (res.wideShieldArea && res.wideShieldArea.length) ? res.wideShieldArea.map(function (a) { return '【广域护盾】范围额外吸收 ' + a.damage + '（重叠 ' + a.overlap + ' 格 → 基础 splash × ' + Number(a.factor).toFixed(2) + '；护盾 -' + a.absorbed + '，剩 ' + a.left + '/' + (a.max != null ? a.max : '?') + '；与自身护盾共用；最后一击 floor 0、不溢出；范围内单位仍照常吃范围伤害）'; }).join('；') : '';
       if (res.selfHit) {
         opts = { toast: '同格近战误伤自己（自伤判定 ' + res.selfRoll + '≤25）：自身承受 ' + (res.damage || 0) + ' 伤害' + (res.selfKilled ? ' → 被击毁' : '') + (res.shieldDamage ? '（护盾 -' + res.shieldDamage + '）' : '') + '；攻击不命中目标', toastType: 'warn', duration: 4400 };
       } else if (res.wideShield) {
         var wsLcN = (preWs && preWs.lc && preWs.lc.name) || '陆行巡洋舰';
-        opts = { toast: '【广域护盾】' + wsLcN + ' 吸收 ' + (res.wideShieldAbsorb != null ? res.wideShieldAbsorb : 0) + '（全额 ' + (res.damage || 0) + '；不计规避 / 护甲 / 命中；护盾剩 ' + (res.wideShieldLeft != null ? res.wideShieldLeft : '?') + '/' + ((preWs && preWs.lc && preWs.lc.wideShieldMax) || '?') + '）；目标未受伤', toastType: 'warn', duration: 4200 };
+        var wsMaxN = (preWs && preWs.max) || (preWs && preWs.lc && preWs.lc.wideShieldMax) || '?';
+        if (res.wideShieldShared) {
+          opts = { toast: '【广域护盾】' + wsLcN + ' 整次全吞 ' + (res.damage || 0) + '（与自身护盾共用；护盾 -' + (res.wideShieldAbsorb != null ? res.wideShieldAbsorb : 0) + '，剩 ' + (res.wideShieldLeft != null ? res.wideShieldLeft : '?') + '/' + wsMaxN + '；不掷命中 / 不计规避 / 护甲；最后一击也全吞、不溢出到目标；目标未受伤；无范围伤害）', toastType: 'warn', duration: 4600 };
+        } else {
+          opts = { toast: '【广域护盾】' + wsLcN + ' 吸收 ' + (res.wideShieldAbsorb != null ? res.wideShieldAbsorb : 0) + '（全额 ' + (res.damage || 0) + '；不计规避 / 护甲 / 命中；护盾剩 ' + (res.wideShieldLeft != null ? res.wideShieldLeft : '?') + '/' + wsMaxN + '）；目标未受伤', toastType: 'warn', duration: 4200 };
+        }
       } else if (res.deflected) {
         var sTxt = (res.splash != null ? ' ' + res.splash + ' 点' : '') + (res.splashTargets && res.splashTargets.length ? '（波及 ' + res.splashTargets.length + ' 个单位）' : '');
-        opts = { toast: '刀劈导弹！直击被劈开，仅受范围伤害' + sTxt, toastType: 'ok' };
+        opts = { toast: '刀劈导弹！直击被劈开，仅受范围伤害' + sTxt + (wsAreaTxtN ? '；' + wsAreaTxtN : ''), toastType: 'ok' };
       } else if (res.hit) {
         var bits = [];
         var mShot = res.shots != null && Number(res.shots) > 1;
@@ -202,12 +211,12 @@
         if (res.crossfireSupp) bits.push('交叉压制 +' + res.crossfireSupp);
         if (res.suppressionAdded) bits.push('压制 +' + res.suppressionAdded);
         if (res.infantryFirepower != null && res.infantryFirepower < 1) bits.push('步兵火力 ' + Math.round(res.infantryFirepower * 100) + '%');
-        if (res.infantryCap && !res.wideShield) bits.push('步兵分散上限 ' + res.infantryCap);
+        if (res.infantryCap && !res.wideShield) bits.push('步兵分散每发上限 ' + res.infantryCap);
         if (preIgnW && tBefore && tBefore.ship) bits.push('对舰无视护盾（直扣 HP）');
         var ffKind = res.friendlyFire ? '误伤友军' : (res.collateral ? '误中同格' : '');
         var infNameD = (preDuel && preDuel.inf && preDuel.inf.name) || '同格步兵';
         var leadTxt = ffKind ? ('【' + ffKind + '】命中转为同格步兵「' + infNameD + '」' + (res.ffRoll != null ? '（40% 转打，判定 ' + res.ffRoll + '≤40）' : '') + '：') : '命中！';
-        opts = { toast: leadTxt + (bits.length ? bits.join('，') : '造成伤害') + (mShot ? '（逐段结算；总伤 ' + ((res.shieldDamage || 0) + (res.hpDamage || 0)) + '）' : '') + (res.killed ? (ffKind ? ' · 击毁同格步兵' : ' · 击毁目标') : '') + (preAutoW ? '（必中）' : (mShot || res.killed ? '' : (ffKind ? '' : '（掷 ' + res.roll + ' ≤ ' + res.hitChance + '）'))), toastType: (res.overdraw || ffKind) ? 'warn' : 'ok', duration: (res.overdraw || res.overload || mShot || ffKind) ? 4200 : undefined };
+        opts = { toast: leadTxt + (bits.length ? bits.join('，') : '造成伤害') + (wsAreaTxtN ? '；' + wsAreaTxtN : '') + (mShot ? '（逐段结算；总伤 ' + ((res.shieldDamage || 0) + (res.hpDamage || 0)) + '）' : '') + (res.killed ? (ffKind ? ' · 击毁同格步兵' : ' · 击毁目标') : '') + (preAutoW ? '（必中）' : (mShot || res.killed ? '' : (ffKind ? '' : '（掷 ' + res.roll + ' ≤ ' + res.hitChance + '）'))), toastType: (res.overdraw || ffKind) ? 'warn' : 'ok', duration: (res.overdraw || res.overload || mShot || ffKind) ? 4200 : undefined };
       } else {
         var mShot0 = res.shots != null && Number(res.shots) > 1;
         opts = { toast: '未命中' + (mShot0 ? '（' + Number(res.shots) + ' 发中 ' + Number(res.hits != null ? res.hits : 0) + ' 发）' : '（掷出 ' + res.roll + '，需要 ≤ ' + res.hitChance + '）'), toastType: 'warn' };
@@ -256,8 +265,13 @@
         if (res.shieldRestored) bits.push('护盾 +' + res.shieldRestored);
         if (res.apGain != null) bits.push('AP +' + res.apGain + '（' + (res.ap - res.apGain) + '→' + res.ap + '/' + (UI.maxAPFor ? UI.maxAPFor(G, d.sel) : '?') + (res.apGain === 0 ? '；已满' : '') + '）');
         if (ab.effect === 'restoreAP') bits.push((ab.cpCost != null ? ab.cpCost : 3) + ' CP；每单位一次');
-        opts = { toast: (ab.name || '技能') + '：' + (bits.join('，') || '已生效'), toastType: 'ok', duration: ab.effect === 'restoreAP' ? 4200 : undefined };
+        if (ab.effect === 'rangeDebuff') {
+          var jamN = (res.affected && res.affected.length) || 0;
+          bits.push('半径 ' + (res.radius != null ? res.radius : (ab.radius != null ? ab.radius : 4)) + ' 内 ' + jamN + ' 个敌方单位武器射程 ×' + (res.rangeMultiplier != null ? res.rangeMultiplier : (ab.rangeMultiplier != null ? ab.rangeMultiplier : 0.5)) + '（向下取整、最低 ' + (res.minWeaponRange != null ? res.minWeaponRange : (ab.minWeaponRange != null ? ab.minWeaponRange : 1)) + '；至第 ' + (res.untilRound != null ? res.untilRound : (G.round + (ab.durationRounds != null ? ab.durationRounds : 1))) + ' 轮结束；刷新不叠加；无伤；不影响技能/轨道/跳帮/陨星）');
+        }
+        opts = { toast: (ab.name || '技能') + '：' + (bits.join('，') || '已生效'), toastType: ab.effect === 'rangeDebuff' ? 'warn' : 'ok', duration: (ab.effect === 'restoreAP' || ab.effect === 'rangeDebuff') ? 4600 : undefined };
       }
+      if (res && res.ok && ab.effect === 'rangeDebuff' && UI.fxQueue) UI.fxQueue.push({ type: 'ability', ab: ab, result: res, cx: d.sel.x, cy: d.sel.y, arenaId: d.sel.arenaId, casterX: d.sel.x, casterY: d.sel.y, victims: res.affected || [] });
       UI.afterEngineCall(res, opts);
       return;
     }
@@ -415,6 +429,14 @@
       return;
     }
     if (mode && mode.kind === 'ability') {
+      var abG = d.currentAbility || {};
+      if (abG.targetArena === 'anyGround' && G.arenas && G.arenas[tab] && G.arenas[tab].type === 'orbit') {
+        UI.state.mode = null;
+        UI.state.derived = UI.computeDerived();
+        UI.renderGame();
+        if (UI.toast) UI.toast('轨道支援只能选地面 / 空中目标（不能把目标定在轨道层）', 'warn', { duration: 2200 });
+        return;
+      }
       var at = d.abilityKeys[key];
       if (at) {
         var ab = d.currentAbility || {};
@@ -429,7 +451,7 @@
         try { res = WG.useAbility(G, d.sel.uid, mode.abilityId, abTgtObj); } catch (e) { console.error(e); res = { ok: false, error: e.message }; }
         var opts = {};
         if (res && res.ok) {
-          if (UI.fxQueue) UI.fxQueue.push({ type: 'ability', ab: ab, result: res, cx: cxFx, cy: cyFx, victims: pvFx ? pvFx.units : [] });
+          if (UI.fxQueue) UI.fxQueue.push({ type: 'ability', ab: ab, result: res, cx: cxFx, cy: cyFx, arenaId: tab, victims: pvFx ? pvFx.units : [] });
           if (ab.effect === 'boardShip') {
             var bShipN = res.shipName || ((WG.getUnit(G, res.targetUid) || {}).name) || '敌舰';
             opts = { toast: '跳帮：' + UI.unitDisplayName(d.sel) + ' 突入「' + bShipN + '」内部（近战累计已达 1/4 阈值）→ 不受外来攻击/不可选中；下回合开始该舰直接击毁；若提前被毁立即脱出；结束本次激活', toastType: 'warn', duration: 4600 };
@@ -442,11 +464,15 @@
             if (noDisc) toastTxt = (ab.name || '技能') + '：无差别命中 ' + (res.affected || 0) + ' 个单位（含友军）' + (terrainTxt ? '，生成「' + terrainTxt + '」' : '');
             else if (ab.addTerrain && !(Number(ab.damage) > 0)) toastTxt = (ab.name || '技能') + '：已生成「' + terrainTxt + '」';
             else toastTxt = (ab.name || '技能') + '：命中 ' + (res.affected || 0) + ' 个单位' + (ab.addTerrain ? '，生成「' + terrainTxt + '」' : '');
-            /* v0.13：帝国轨道齐射命中天使之羽 → 黑棱 +1 CP（每发最多 1；缴获齐射不触发；封顶 cpCap） */
-            if (res.cpRefund != null && Number(res.cpRefund) > 0) toastTxt += '；命中天使之羽：黑棱 +' + res.cpRefund + ' CP（轨道齐射嘉奖）';
+            /* v0.13：帝国轨道轰炸（原轨道齐射）命中天使之羽 → 黑棱 +1 CP（每发最多 1；缴获齐射不触发；封顶 cpCap） */
+            if (res.cpRefund != null && Number(res.cpRefund) > 0) toastTxt += '；命中天使之羽：黑棱 +' + res.cpRefund + ' CP（轨道轰炸嘉奖）';
             opts = { toast: toastTxt, toastType: noDisc ? 'warn' : 'ok' };
           } else if (ab.effect === 'wreckPush') {
             if (ab.requiresWreckToken) opts = { toast: (ab.name || '陨星之手') + '：舰骸砸落！' + (res.affected != null ? '命中 ' + res.affected + ' 个单位' : '') + '（消耗 1 枚舰骸标记；生成舰骸地形）', toastType: 'warn', duration: 3200 };
+            else if (ab.requiresWreckAdjacent) opts = { toast: (ab.name || '陨星之手') + '：舰骸砸落！' + (res.affected != null ? '命中 ' + res.affected + ' 个单位' : '') + '（1 AP；残骸从原地消失并砸向目标；生成舰骸地形）', toastType: 'warn', duration: 3200 };
+          } else if (ab.effect === 'markTarget') {
+            var mkU = res && res.targetUid != null ? WG.getUnit(G, res.targetUid) : null;
+            opts = { toast: (ab.name || '目标标记') + '：' + ((mkU && UI.unitDisplayName(mkU)) || '目标') + ' 被标记 · 高萌攻击 +' + (ab.markBonus != null ? ab.markBonus : 10) + ' 命中（至第 ' + (res.markedUntilRound != null ? res.markedUntilRound : (G.round + (ab.durationRounds != null ? ab.durationRounds : 1))) + ' 轮结束；不叠层）', toastType: 'warn', duration: 3600 };
           } else if (ab.effect === 'sabotage' || ab.target === 'objective') {
             var objS = null;
             var arS = G.arenas[tab];
@@ -639,7 +665,7 @@
           if (ab.effect === 'orbitalLaser') wlabelV5 = '锁定 ' + (lockUnit ? lockUnit.name : '目标') + ' · 无差别 ' + (dmgAb[0] != null ? dmgAb[0] : 12) + '/' + (dmgAb[1] != null ? dmgAb[1] : 4) + ' · 友军 ' + pv.friendlies + ' 个';
           else if (ab.effect === 'wreckPush') {
             var wfDmg = (Array.isArray(ab.damageByDistance) && ab.damageByDistance.length) ? ab.damageByDistance.slice(0, 4).join('/') : (ab.damage != null ? ab.damage : 11);
-            wlabelV5 = (ab.affects === 'all' ? '无差别 ' : '') + wfDmg + ' · 半径 ' + (ab.impactRadius != null ? ab.impactRadius : 3) + (ab.affects === 'all' ? ' · 友军 ' + pv.friendlies + ' 个在半径内' : ' · 命中敌方 ' + pv.enemies + ' 个') + ' · 需舰骸 1 枚';
+            wlabelV5 = (ab.affects === 'all' ? '无差别 ' : '') + wfDmg + ' · 半径 ' + (ab.impactRadius != null ? ab.impactRadius : 3) + (ab.affects === 'all' ? ' · 友军 ' + pv.friendlies + ' 个在半径内' : ' · 命中敌方 ' + pv.enemies + ' 个') + (ab.requiresWreckAdjacent ? ' · 需相邻舰骸（同战场 ≤1 格；1 AP）' : ' · 需舰骸 1 枚');
           } else wlabelV5 = '无差别 ' + dmgAb.slice(0, 3).join('/') + ' · 友军 ' + pv.friendlies + ' 个在半径内';
           var pcH = geom.centers[centerHex.x + ',' + centerHex.y];
           if (pcH) {
@@ -682,10 +708,17 @@
 
   /* ============================== AI 自动回合 ============================== */
   UI.stateSig = function (G) {
-    var units = 0;
-    Object.keys(G.arenas || {}).forEach(function (a) { units += (G.arenas[a].units || []).length; });
+    var units = 0, unitSig = [];
+    Object.keys(G.arenas || {}).forEach(function (a) {
+      ((G.arenas[a] && G.arenas[a].units) || []).forEach(function (u) {
+        units++;
+        // v0.39：把单位自身状态也算进签名；否则“只结束激活/只转向/只进入警戒”这类不写日志的动作会被误判成没进展，AI 演示就卡住。
+        unitSig.push([u.uid, u.x, u.y, u.hp, u.shield, u.ap, u.done ? 1 : 0, u.facing, u.overwatch ? 1 : 0, u.suppression || 0, (u.entangledBy || []).join('.')].join(':'));
+      });
+    });
+    unitSig.sort();
     return [G.round, G.phase, G.activeSide, G.log ? G.log.length : 0, G.winner || '', G.vp ? G.vp.concord : 0, G.vp ? G.vp.apex : 0,
-      G.cp ? G.cp.concord : 0, G.cp ? G.cp.apex : 0, units, (G.pendingWrecks || []).length, G.uidCounter || 0].join('|');
+      G.cp ? G.cp.concord : 0, G.cp ? G.cp.apex : 0, units, (G.pendingWrecks || []).length, G.uidCounter || 0, unitSig.join(',')].join('|');
   };
   UI.resetAi = function () {
     var ai = UI.state.ai;
@@ -723,6 +756,8 @@
     if (!G || G.winner) { ai.running = false; return; }
     if (ai.paused) { return; }
     if (UI.anyModalOpen && UI.anyModalOpen()) { ai.timer = setTimeout(UI.aiTick, 260); return; }
+    /* v0.40：战略支援演出（聚焦→警示→柱→爆炸→回镜头）播完再走下一步，避免下一步 render 把警示/柱子清掉 */
+    if (UI.supportActive && UI.supportActive()) { ai.timer = setTimeout(UI.aiTick, 120); return; }
     if (!UI.isAiTurn()) { ai.running = false; UI.state.derived = UI.computeDerived(); UI.renderGame(); return; }
     if (!UI.aiAvailable()) {
       ai.running = false; ai.missing = true;
@@ -733,12 +768,18 @@
     var steps = sp >= 999 ? 8 : 1;
     var progressed = 0;
     var err = '';
+    var aiFx = { fx: [], moveUids: [] }, oldTok = null, aiRes = null, aiPre = null;
     for (var i = 0; i < steps; i++) {
       if (!G || G.winner || !UI.isAiTurn()) break;
       var before = UI.stateSig(G);
       var res = null;
+      var pre = { units: {} };
+      Object.keys(G.arenas || {}).forEach(function (aid) {
+        ((G.arenas[aid] && G.arenas[aid].units) || []).forEach(function (u) { pre.units[u.uid] = { x: u.x, y: u.y, arenaId: u.arenaId, hp: u.hp, shield: u.shield, suppression: u.suppression }; });
+      });
+      var oldT = (!oldTok && UI.captureTokens) ? UI.captureTokens() : oldTok;
       try {
-        res = global.WGAi.act(G, { doctrine: (G.doctrine || {})[G.activeSide] });
+        res = global.WGAi.act(G, { doctrine: (G.doctrine || {})[G.activeSide], maxActions: sp >= 999 ? 0 : 1 });
       } catch (e) {
         console.error('AI 执行出错：', e);
         err = (e && e.message) || String(e);
@@ -749,6 +790,11 @@
         break;
       }
       progressed++;
+      if (sp < 999) {
+        aiRes = res; aiPre = pre; oldTok = oldT;
+        // 特效生成失败绝不能中断 AI 计时器（否则演示会“突然卡住”）。
+        if (UI.aiFxFromActions && res) { try { var gen = UI.aiFxFromActions(res, pre, G); aiFx = gen || aiFx; } catch (eFx) { console.warn('AI 特效生成失败：', eFx); } }
+      }
     }
     if (!progressed) {
       ai.paused = true; ai.stalled = true; ai.error = err || 'AI 行动未推进';
@@ -764,12 +810,23 @@
     UI.forceLogRefresh();
     UI.state.derived = UI.computeDerived();
     UI.renderGame();
+    if (sp < 999 && aiRes) {
+      if (aiFx.fx.length) { UI.fxQueue = (UI.fxQueue || []).concat(aiFx.fx); try { UI.playFxQueue(); } catch (e) { /* 打击感失败不影响规则 */ } }
+      if (UI.tweenTokens && oldTok && aiFx.moveUids.length) { try { UI.tweenTokens(oldTok, aiFx.moveUids); } catch (e) {} }
+      if (UI.actionBanner) {
+        try {
+          var au = WG.getUnit(G, aiRes.unitUid);
+          var sum = aiRes.summary || (aiRes.actions || []).map(function (a) { return a && a.type; }).filter(Boolean).join(' → ');
+          UI.actionBanner('AI 行动：' + ((au && UI.unitDisplayName(au)) || ('单位#' + (aiRes.unitUid != null ? aiRes.unitUid : '?'))) + (sum ? ' · ' + sum : ''));
+        } catch (eBn) { /* 播报失败不影响 AI */ }
+      }
+    }
     if (G.winner) { ai.running = false; UI.maybeShowVictory(); return; }
     if (!stillAi) { ai.running = false; return; }
     ai.timer = setTimeout(UI.aiTick, sp >= 999 ? 16 : UI.aiDelay(sp));
   };
   UI.setSpeed = function (sp) {
-    if (sp !== 1 && sp !== 2 && sp !== 4 && sp !== 999) return;
+    if (sp !== 0.5 && sp !== 1 && sp !== 2 && sp !== 4 && sp !== 999) return;
     UI.settings.speed = sp;
     UI.saveSettings();
     var G = UI.state.game, ai = UI.state.ai;

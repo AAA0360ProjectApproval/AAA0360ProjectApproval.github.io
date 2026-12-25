@@ -16,6 +16,8 @@
     try { WG = require('./engine.js'); root.WG = WG; } catch (e) { WG = null; }
   }
   if (!WG) throw new Error('WGAi 需要 engine.js（WG）先加载');
+  // v0.40/task-45：maxActions 单动作演示时，记录“本次激活还没做完”的单位，下一次 act 优先继续它（AI 内部，不写 state）。
+  var partialByState = (typeof WeakMap === 'function') ? new WeakMap() : null;
 
   // ================================================================ 风格（doctrine）
   // 同一 id 在双方含义/权重不同：concord 的 aggressive = 火力压制 + 正面推进；
@@ -230,6 +232,28 @@
   }
   // v0.27：移动后近战折扣只认显式 melee:true（格斗刃/圣盾重锤等 range1 武器不享受）。
   function weaponMeleeFlag(wp) { return !!(wp && wp.melee === true); }
+  // v0.35：炮塔工程师（能布置/回收炮塔的支援单位）——站位靠后、不贴脸；不主动钻敌步兵格。
+  function isTurretSupport(unit) {
+    var a = unit && unit.abilities;
+    return !!(a && (a.indexOf('apex_deploy_turret') >= 0 || a.indexOf('apex_salvage') >= 0));
+  }
+  // v0.36：只有警戒武器（overwatchOnly）的单位（天谴者）——不能主动攻击，只当受保护的对地平台；走位靠后、靠友舰掩护。
+  function onlyOverwatchPlatform(unit) {
+    var ws = unit && unit.weapons;
+    if (!ws || !ws.length) return false;
+    for (var i = 0; i < ws.length; i++) if (!ws[i].overwatchOnly) return false;
+    return true;
+  }
+  // v0.35：到最近舰骸格的距离（ctx.wrecks 在 buildCtx 预扫；无则 99）。炮塔工程师会靠向舰骸（回收/掩体布置）。
+  function nearestWreckDist(ctx, x, y) {
+    var ws = (ctx && ctx.wrecks) || [];
+    var best = 99;
+    for (var i = 0; i < ws.length; i++) {
+      var d = WG.hexDistance(x, y, ws[i].x, ws[i].y);
+      if (d < best) best = d;
+    }
+    return best;
+  }
   // v0.27：相邻敌方远程惩罚/远程武器口径：非 melee:true 且射程 > 1（与引擎同口径）。
   function weaponIsRangedForPenalty(wp) {
     return !!wp && wp.melee !== true && Number(wp.range) > 1;
@@ -367,7 +391,13 @@
     }
     return { ok: true, cost: 0, baseCost: 1, free: true, ap: unit.ap, canAfford: true, ship: !!unit.ship, moved: !!unit.moved, moveCost: unitMoveOf(unit), moveCount: unit.moveCount || 0 };
   }
+  // v0.42：广域护盾池——wideShieldShared 时与陆巡自身护盾共用（lc.shield）；旧内容仍用独立 lc.wideShield。
+  function wideShieldPool(lc) {
+    if (!lc) return 0;
+    return lc.wideShieldShared ? (lc.shield || 0) : (lc.wideShield || 0);
+  }
   // v0.14：陆行巡洋舰广域护盾（范围外攻击者 → 半径内目标；远程直接攻击全额吸收、不掷命中/不计规避护甲、不溢出）。
+  // v0.42：共享池（lc.shield）>0 才生效；盾0即失效；旧内容独立 wideShield 兼容。
   function wideShieldFor(ctx, attacker, target, weapon, ax, ay, tx, ty) {
     if (!weapon || !target) return null;
     if ((weapon.range || 1) <= 1 || weapon.melee) return null;
@@ -377,13 +407,38 @@
     var aCells = unitCellsAt(attacker, ax != null ? ax : attacker.x, ay != null ? ay : attacker.y);
     for (var i = 0; i < arena.units.length; i++) {
       var lc = arena.units[i];
-      if (lc.side !== target.side || lc.hp <= 0 || !(lc.wideShieldMax > 0) || !(lc.wideShield > 0)) continue;
+      if (lc.side !== target.side || lc.hp <= 0) continue;
+      var pool = wideShieldPool(lc);
+      if (!(pool > 0)) continue;
+      if (!lc.wideShieldShared && !(lc.wideShieldMax > 0)) continue;
       var r = lc.wideShieldRadius || 0;
       if (r <= 0) continue;
       var lcCells = unitCellsNow(lc);
       if (minDistBetweenCells(tCells, lcCells) <= r && minDistBetweenCells(aCells, lcCells) > r) return { lc: lc, radius: r };
     }
     return null;
+  }
+  // v0.42：共享广域护盾会被“武器范围伤害”额外削盾——用引擎预览给攻击估值加/减这部分（友方 LC 被溅射→负）。
+  // 直接攻击被广域护盾整次全吞时预览返回 []（不结算 splash），不会重复计。
+  function wideSplashShieldValue(ctx, attacker, weapon, target, hitChance) {
+    if (!weapon || !(weapon.splash > 0)) return 0;
+    if (typeof WG.wideShieldAreaPreview !== 'function') return 0;
+    var wi = -1;
+    for (var k = 0; k < (attacker.weapons || []).length; k++) if (attacker.weapons[k] === weapon) { wi = k; break; }
+    if (wi < 0) return 0;
+    var prev = [];
+    try { prev = WG.wideShieldAreaPreview(ctx.state, attacker.uid, target.uid, wi) || []; } catch (e) { return 0; }
+    if (!prev.length) return 0;
+    var p = Math.max(0, Math.min(1, (hitChance || 0) / 100));
+    var val = 0;
+    for (var i = 0; i < prev.length; i++) {
+      var rec = prev[i];
+      var lc = WG.getUnit(ctx.state, rec.lcUid);
+      if (!lc) continue;
+      var sign = (lc.side === attacker.side) ? -1.3 : 1; // 溅射打到自己人的共享盾 → 负价值；敌方盾 → 正价值
+      val += p * (rec.damage || 0) * worthOf(ctx, lc) * 0.3 * sign;
+    }
+    return val;
   }
   // v0.26：圣骑追猎 Angel —— 到最近 apex_vanguard 的边缘距离（没有则 99）。
   function nearestAngelDist(ctx, unit, x, y) {
@@ -414,7 +469,9 @@
     if (!arena) return null;
     for (var i = 0; i < arena.units.length; i++) {
       var u = arena.units[i];
-      if (u.side === side || u.hp <= 0 || !(u.wideShieldMax > 0) || !(u.wideShield > 0)) continue;
+      if (u.side === side || u.hp <= 0) continue;
+      if (!(wideShieldPool(u) > 0)) continue;
+      if (!u.wideShieldShared && !(u.wideShieldMax > 0)) continue;
       var r = u.wideShieldRadius || 0;
       if (r > 0 && minDistBetweenCells(cells, unitCellsNow(u)) <= r) return u;
     }
@@ -479,6 +536,8 @@
     if (target.evasionDebuffUntil != null && ctx.state.round <= target.evasionDebuffUntil) e = Math.floor(e * 0.5);
     if (target.infiltrator && coLocatedInfantryOf(ctx, target, tx, ty)) e = Math.floor(e * 0.4);
     if (target.evasionBuffUntil != null && ctx.state.round <= target.evasionBuffUntil) e += Math.max(0, target.evasionBuffBonus || 0);
+    // v0.35：开足马力——额外移动 AP 未用完前闪避 +moveBonusEvasion（与引擎 _effectiveEvasion 同口径；在过载/同格之后相加）。
+    if ((target.moveBonusAP || 0) > 0) e += Math.max(0, target.moveBonusEvasion || 0);
     return e;
   }
   // v0.8 天使歼击炮：镜像引擎 _damageAngelKiller（只对 orbitalReaction 天使）。
@@ -522,6 +581,9 @@
     var shots = Math.max(1, Math.floor(weapon && weapon.shots ? weapon.shots : 1));
     if (shots > 1 && !(weapon.missile && target.deflectMissiles) && !(weapon.angelKiller && target.orbitalReaction)) {
       var dmg = attackerShotDamage(weapon, attacker, target);
+      // v0.38：多段对步兵逐发封顶（每发 min(伤害, cap)）；总期望可超过总 cap/可灭队（与引擎一致）。
+      var capM = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
+      if (capM) dmg = Math.min(dmg, capM);
       var armor = target.armor || 0;
       var ignoreShM = !!(weapon.ignoreShieldVsShip && target.ship);
       var states = {};
@@ -544,12 +606,7 @@
         }
         states = nxt;
       }
-      // v0.14 步兵分散：多段合计也受单次受伤上限（近似：按期望总伤缩放）
-      var capM = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
-      if (capM && (eSh + eHp) > capM) {
-        var fM = capM / (eSh + eHp);
-        eSh *= fM; eHp *= fM; killP *= fM;
-      }
+      // v0.38：旧“多段合计 cap（按期望总伤缩放）”已移除；逐发 cap 已在每发伤害处应用。
       return { shieldDamage: eSh, hpDamage: eHp, killProb: Math.min(1, killP) };
     }
     var parts = damageParts(weapon, target, attacker);
@@ -572,7 +629,9 @@
       if (target.orbitalReaction) b += (vp.angelKill != null ? vp.angelKill : 1) * vw;
       else if (target.side === 'apex') b += (vp.ordinaryKillCP != null ? vp.ordinaryKillCP : 1) * 5.0; // CP 按 5 分估
     } else if (attacker.side === 'apex') {
-      if (target.commandNode) b += (vp.commandKill != null ? vp.commandKill : 1) * vw;
+      // v0.37：击沉舰船 VP（巡洋 3 / 航母 2 / 天谴者 1）；有 shipKillVP 的舰不再叠加 commandKill（巡洋总 +3，不是 +4）
+      if ((target.shipKillVP || 0) > 0) b += target.shipKillVP * vw;
+      else if (target.commandNode) b += (vp.commandKill != null ? vp.commandKill : 1) * vw;
       var arena = target.arenaId && ctx.state.arenas[target.arenaId];
       var lc = vp.layerClear && arena && vp.layerClear[arena.type];
       if (lc && arena) {
@@ -688,6 +747,7 @@
         if (target.orbitalReaction) b -= 10;
       }
       if (target.carrier) b += 12; // v0.21：击毁航母 → 机库丢失/不再释放/不再维修
+      if ((target.shipKillVP || 0) > 0) b += target.shipKillVP * 3; // v0.37：高价值舰（巡洋3/航母2/天谴者1）优先斩首
       if (target.orbitalDefense) b += 10; // v0.13：轨道防御设施每回合先手打轨道舰 → 高萌优先拆
       if (attacker.orbitalReaction && target.domain === 'space') b += 6; // v0.9：天使优先打舰（拿舰骸/制轨）
       if (attacker.templateId === 'apex_robot') {
@@ -717,27 +777,16 @@
       }
       if (target.side === 'concord' && target.orbitalDefense) b += 10; // 任何攻击者优先拆设施
       if (target.side === 'concord' && target.domain === 'space' && target.wreckOnDeath !== false) {
+        // v0.40：击毁后残骸留在原地（无 token）；只有同战场有 Angels 才能后续靠过去推，异战场不因此加分。
         var near = false, anyAngel = false;
         for (var i = 0; i < ctx.allies.length; i++) {
           var a = ctx.allies[i];
-          if (a.orbitalReaction && a.hp > 0) {
+          if (a.orbitalReaction && a.hp > 0 && a.arenaId === target.arenaId) {
             anyAngel = true;
             if (WG.hexDistance(target.x, target.y, a.x, a.y) <= 4) near = true;
           }
         }
-        if (!anyAngel) { // 跨层：任意战场有存活天使即可（任何舰死都会给 token）
-          var st = ctx.state;
-          for (var aid in st.arenas) {
-            if (!Object.prototype.hasOwnProperty.call(st.arenas, aid)) continue;
-            var ar = st.arenas[aid];
-            for (var ui = 0; ui < ar.units.length; ui++) {
-              var au = ar.units[ui];
-              if (au.side === 'apex' && au.orbitalReaction && au.hp > 0) { anyAngel = true; break; }
-            }
-            if (anyAngel) break;
-          }
-        }
-        if (near) b += 12; else if (anyAngel) b += 6;
+        if (near) b += 12; else if (anyAngel) b += 5;
       }
     }
     return b;
@@ -764,9 +813,12 @@
   }
   // 武器能否打该目标（与引擎 _weaponCanHit 的领域/高度口径一致）：
   // 目标领域须在 weapon.targets 内；例外：本轮下降中的 ground/air 单位可被任何 antiAir 武器当空中目标打。
+  // v0.33：近战（melee:true 或 range≤1）只能打与攻击者同一层的目标（target.domain === unit.domain）；
+  // 地面近战打不到空中/太空，空中/太空近战也只打同层；远程跨层不变。与引擎 _weaponCanHit 同口径。
   function weaponDomainOk(ctx, unit, weapon, target) {
     var targets = weapon.targets || ['ground'];
     if (targets.indexOf(target.domain) < 0 && !antiAirVsDescending(ctx, weapon, target)) return false;
+    if (weaponIsMelee(weapon) && target.domain !== unit.domain) return false;
     if (target.domain === 'air') {
       var maxAlt = weapon.maxAltitude != null ? weapon.maxAltitude : 0;
       if ((target.altitude || 0) > maxAlt) return false;
@@ -880,6 +932,12 @@
     // v0.27 相邻敌方远程惩罚（贴脸时远程打别人 −adjacentRangedPenalty；打贴身目标不扣）
     var adjPen = adjacentRangedPenaltyFor(ctx, attacker, target, weapon, tx, ty, mover);
     if (adjPen > 0) p -= adjPen;
+    // v0.41：目标标记——高萌（mark 方）攻击被标记者 +markedBonus（默认 +10），持续到 markedUntilRound
+    if (target && target.markedBySide === attacker.side && target.markedUntilRound != null && ctx.state && ctx.state.round <= target.markedUntilRound) {
+      p += (target.markedBonus != null ? Number(target.markedBonus) : 10);
+    }
+    // v0.44：太空/轨道射击穿过舰骸 → 命中 −40（不阻断 LOS；与引擎 _calcHitChance 同口径）
+    if (spaceWreckBetween(ctx, attacker, target)) p -= 40;
     return Math.round(clamp(p, 5, 95));
   }
 
@@ -920,6 +978,8 @@
   function worthOf(ctx, unit) {
     if (ctx.worth[unit.uid] != null) return ctx.worth[unit.uid];
     var v = computeWorth(ctx.content, unit.side, unit.maxHp, unit.maxShield, unit.orbitPower, unit.weapons, unit.abilities, unit.role);
+    // v0.37：击沉高价舰给 VP（巡洋 3 / 航母 2 / 天谴者 1）→ 目标价值与自身保护价值都更高
+    if ((unit.shipKillVP || 0) > 0) v += unit.shipKillVP * 1.5;
     // 站在据点上（尤其高 VP / 增援通道）的单位更值得优先击杀：杀掉/赶走它就能翻盘据点。
     if (unit.arenaId === ctx.arena.id) {
       for (var i = 0; i < ctx.objectives.length; i++) {
@@ -951,8 +1011,15 @@
       rules: rules, content: content, w: w,
       enemies: enemies, allies: allies, worth: {},
       objectives: [], objAllies: {}, enemyCover: {},
-      myRouteObj: null, enemyRouteObj: null, hasOverwatch: false
+      myRouteObj: null, enemyRouteObj: null, hasOverwatch: false,
+      wrecks: []
     };
+    // v0.35：预扫舰骸格（炮塔工程师靠向舰骸；距离查询用 nearestWreckDist）
+    if (arena && arena.terrain) {
+      for (var wy = 0; wy < arena.height; wy++) for (var wx = 0; wx < arena.width; wx++) {
+        if (arena.terrain[wy] && arena.terrain[wy][wx] === 'wreck') ctx.wrecks.push({ x: wx, y: wy });
+      }
+    }
     var statuses = WG.getObjectiveStatuses(state, arena.id);
     for (var oi = 0; oi < statuses.length; oi++) {
       var st = statuses[oi];
@@ -990,12 +1057,27 @@
   }
 
   // 理想交战距离：concord 偏向射程优势；apex 偏向贴身（近战）。
-  function idealRangeFor(unit, w) {
+  // v0.43：有效武器射程——精神干扰（rangeDebuff）生效时 base×factor 向下取整、最低 min；未干扰原值。
+  // 优先用引擎 WG.getEffectiveWeaponRange（同口径）；旧引擎回退本地镜像。
+  function effectiveRangeFor(ctx, unit, weapon) {
+    if (typeof WG.getEffectiveWeaponRange === 'function') {
+      try { return WG.getEffectiveWeaponRange(ctx.state, unit, weapon); } catch (e) { /* fallback */ }
+    }
+    var base = weapon && weapon.range != null ? Number(weapon.range) : 0;
+    if (!(base > 0)) return base;
+    if (unit && unit.rangeDebuffUntilRound != null && ctx.state.round <= unit.rangeDebuffUntilRound && unit.rangeDebuffFactor != null && unit.rangeDebuffFactor < 1) {
+      var mult = Math.max(0, Number(unit.rangeDebuffFactor));
+      var minR = unit.rangeDebuffMinRange != null ? Math.max(0, Math.floor(unit.rangeDebuffMinRange)) : 1;
+      return Math.max(minR, Math.floor(base * mult));
+    }
+    return base;
+  }
+  function idealRangeFor(ctx, unit, w) {
     var best = 0, bestIndirect = 0, minIndirect = 0, hasMelee = false;
     var weapons = unit.weapons || [];
     for (var i = 0; i < weapons.length; i++) {
       var wp = weapons[i];
-      var r = wp.range != null ? wp.range : 0;
+      var r = effectiveRangeFor(ctx, unit, wp);
       if (wp.indirect) {
         if (r > bestIndirect) { bestIndirect = r; minIndirect = wp.minRange || 0; }
       } else {
@@ -1010,6 +1092,14 @@
     else ideal = Math.max(2, Math.min(5, best - 1));
     ideal += (0.5 - w.aggression) * (unit.side === 'apex' ? 1.4 : 1.8);
     if (unit.templateId === 'concord_paladin') ideal = 1; // v0.21：圣骑提速后追击/围猎 Angel（贴身光环/重锤）
+    // v0.35：炮塔工程师：有充能时靠到能放“下一轮可开火炮塔”的距离（敌人≤9 格 → 相邻格≤8 在炮塔射程内），
+    // 放完（充能 0）就撤到靠后安全距离（约 14 格）；不为开火/放塔贴脸（不到近战距离）。
+    if (isTurretSupport(unit)) {
+      if ((unit.charge || 0) > 0) ideal = Math.max(ideal, Math.max(6, best - 2));
+      else ideal = Math.max(ideal, Math.max(12, best + 4));
+    }
+    // v0.36：天谴者这类只警戒的对地平台（近防炮 r3）靠后站；它靠轨道轰炸/激光支援，不需要贴脸
+    if (onlyOverwatchPlatform(unit)) ideal = Math.max(ideal, 7);
     return Math.max(1, ideal);
   }
 
@@ -1116,6 +1206,7 @@
     return (hpLoss * worth + sh * worth * 0.3 + (kills ? worth * 1.8 : 0)) * sign;
   }
   function pairKills(weapon, target, ctx, hitChance, attacker) {
+    if (target && target.boardedBy) return false; // v0.40：已跳帮舰不可再被瞄准
     var ak = angelKillerParts(weapon, target);
     if (ak) return ak.kills;
     // v0.10 多段：按期望击杀概率判断（≥0.5 视作可击杀，用于贪心预算的第二发目标跳过）
@@ -1134,10 +1225,31 @@
     var sh = (weapon.ignoreShieldVsShip && target.ship) ? 0 : Math.min(target.shield || 0, dmg); // v0.14 对舰无视护盾
     return (dmg - sh - (target.armor || 0)) >= target.hp;
   }
+  // v0.30：压制价值换算。每层压制让被压制者命中 −rules.suppressionPenalty（v0.29:5 → v0.30:8）；
+  // 每层压制价值按 suppressionPenalty×0.22 计（5→1.1、8→1.76）；武器自身压制项 (0.5+0.3×suppression)
+  // 随 suppressionPenalty/5 等比缩放（5→×1、8→×1.6），与每层收益提高保持一致。旧内容/缺省按 5 处理（兼容）。
+  function suppressionPerLayerValue(rules) {
+    var pen = (rules && rules.suppressionPenalty != null) ? Number(rules.suppressionPenalty) : 5;
+    if (!(pen >= 0)) pen = 5;
+    return pen * 0.22;
+  }
+  function suppressionTermScale(rules) {
+    var pen = (rules && rules.suppressionPenalty != null) ? Number(rules.suppressionPenalty) : 5;
+    if (!(pen > 0)) return 1;
+    return pen / 5;
+  }
+  // 交叉额外压制层数（与引擎 _applyAttack 同口径）：round(交叉闪避惩罚/8) + rules.crossfireSuppressionBonus（仅交叉>0 时加）。
+  function crossfireSuppressionLayers(rules, cfPenalty) {
+    var n = Math.round((cfPenalty || 0) / 8);
+    if (n > 0) n += Math.max(0, (rules && rules.crossfireSuppressionBonus != null) ? Number(rules.crossfireSuppressionBonus) : 0);
+    return n;
+  }
   // selfPos 可选：评估“假设移动到 selfPos 的攻击者”时用（用于自身是否被自己 splash 波及的判断）。
   function attackPairValueBase(ctx, attacker, weapon, target, hitChance, selfPos) {
     var w = ctx.w;
     var p = hitChance / 100;
+    var suppScale = suppressionTermScale(ctx.rules);
+    var suppLayerVal = suppressionPerLayerValue(ctx.rules);
     // v0.4 刀劈导弹：直击伤害 0，仅以目标格为中心 splashRadius 内全体（含目标/友军/敌军/射手）各吃 splash。
     if (weapon.missile && target.deflectMissiles) {
       var splash = isNum(weapon.splash) ? Math.max(0, weapon.splash) : 0;
@@ -1165,7 +1277,7 @@
       var vAk = p * ak.hpDamage * wak + p * ak.shieldDamage * wak * 0.3;
       if (ak.kills) vAk += p * wak * (1.6 + 1.6 * w.focus);
       if (ak.overdraw && !ak.kills) vAk += p * wak * 0.45; // 透支：下次 AP−2 + 闪避减半
-      vAk += p * (0.5 + 0.3 * (weapon.suppression || 0));
+      vAk += p * (0.5 + 0.3 * (weapon.suppression || 0)) * suppScale; // v0.30：随 suppressionPenalty/5 缩放
       vAk += p * missionTargetBonus(ctx, attacker, target) + p * v08TargetBonus(ctx, attacker, target, weapon);
       vAk += killBonusValue(ctx, attacker, target, ak.kills ? p : 0);
       return vAk;
@@ -1175,10 +1287,10 @@
       var exM = expectedDamage(weapon, target, p, attacker);
       var worthM = worthOf(ctx, target);
       var valM = exM.hpDamage * worthM + exM.shieldDamage * worthM * 0.3 + exM.killProb * worthM * (1.6 + 1.6 * w.focus);
-      valM += p * (0.5 + 0.3 * (weapon.suppression || 0));
+      valM += p * (0.5 + 0.3 * (weapon.suppression || 0)) * suppScale; // v0.30：随 suppressionPenalty/5 缩放
       var cfPM = crossfirePenaltyFor(target, attacker.x, attacker.y, target.x, target.y);
-      var cfLM = Math.round(cfPM / 8);
-      if (cfLM > 0 && ctx.rules.crossfireSuppression !== false) valM += p * Math.min(cfLM, Math.max(0, 5 - (target.suppression || 0))) * 1.1;
+      var cfLM = crossfireSuppressionLayers(ctx.rules, cfPM); // v0.30：round(cfPM/8) + crossfireSuppressionBonus（+2/+3/+4）
+      if (cfLM > 0 && ctx.rules.crossfireSuppression !== false) valM += p * Math.min(cfLM, Math.max(0, 5 - (target.suppression || 0))) * suppLayerVal;
       valM += p * missionTargetBonus(ctx, attacker, target) + p * v08TargetBonus(ctx, attacker, target, weapon);
       valM += killBonusValue(ctx, attacker, target, exM.killProb);
       return valM;
@@ -1194,30 +1306,135 @@
     var kills = (rem - armor) >= target.hp;
     var val = p * hpLoss * worth + p * sh * worth * 0.3;
     if (kills) val += p * worth * (1.6 + 1.6 * w.focus);
-    val += p * (0.5 + 0.3 * (weapon.suppression || 0));
+    val += p * (0.5 + 0.3 * (weapon.suppression || 0)) * suppScale; // v0.30：随 suppressionPenalty/5 缩放
     if (target.hp < target.maxHp) val *= (1 + 0.12 * w.focus);
-    // v0.8 交叉压制：命中会给目标 +1/2/3 层（不受 resist），降低其之后命中；折一点价值
+    // v0.30 交叉压制：命中会给目标额外压制层（旧 +1/+2/+3；v0.30 起 round(交叉/8)+crossfireSuppressionBonus = +2/+3/+4，不受抗性抵减）；
+    // 每层价值按 suppressionPenalty×0.22（5→1.1、8→1.76）计，与引擎 _applyAttack 的 cfSupp 同口径。
     var cfP = crossfirePenaltyFor(target, attacker.x, attacker.y, target.x, target.y);
-    var cfL = Math.round(cfP / 8);
-    if (cfL > 0 && ctx.rules.crossfireSuppression !== false) val += p * Math.min(cfL, Math.max(0, 5 - (target.suppression || 0))) * 1.1;
+    var cfL = crossfireSuppressionLayers(ctx.rules, cfP);
+    if (cfL > 0 && ctx.rules.crossfireSuppression !== false) val += p * Math.min(cfL, Math.max(0, 5 - (target.suppression || 0))) * suppLayerVal;
     val += p * missionTargetBonus(ctx, attacker, target) + p * v08TargetBonus(ctx, attacker, target, weapon);
     val += killBonusValue(ctx, attacker, target, kills ? p : 0); // v0.10 战果 VP/CP
     return val;
+  }
+  // v0.38：recoil 武器开火后的退位 + 威胁下降估值（与引擎 _applyRecoil 同口径：最多 recoil 步，每步选离目标更远的合法相邻格）。方向/步数与引擎一致（贪心远离目标）；无威胁时只给很小机动值。
+  function recoilGainValue(ctx, attacker, target, weapon, selfPos, hitChance) {
+    var rc = (weapon && isNum(weapon.recoil)) ? Math.max(0, Math.floor(weapon.recoil)) : 0;
+    if (!(rc > 0)) return 0;
+    var arena = ctx.arena;
+    if (!arena || !target) return 0;
+    var sx = selfPos ? selfPos.x : attacker.x, sy = selfPos ? selfPos.y : attacker.y;
+    var occ = hasFootprintSupport(attacker) ? buildOccupancy(arena, attacker.uid) : null;
+    var x = sx, y = sy;
+    for (var s = 0; s < rc; s++) {
+      var curD = WG.hexDistance(x, y, target.x, target.y);
+      var best = null, bestD = curD;
+      for (var d = 0; d < 6; d++) {
+        var nb = WG.neighbor(x, y, d);
+        if (!WG.inBounds(arena, nb.x, nb.y)) continue;
+        var dist = WG.hexDistance(nb.x, nb.y, target.x, target.y);
+        if (dist <= bestD) continue; // 必须离目标更远
+        if (!canPlaceAt(ctx, arena, nb.x, nb.y, attacker, occ)) continue;
+        best = nb; bestD = dist;
+      }
+      if (!best) break;
+      x = best.x; y = best.y;
+    }
+    if (x === sx && y === sy) return 0;
+    var selfProbe = selfPos ? Object.assign({}, attacker, { x: sx, y: sy }) : attacker;
+    var probe = Object.assign({}, attacker, { x: x, y: y });
+    var before = 0, after = 0;
+    try { before = incomingDamageValue(ctx, attacker, selfProbe); after = incomingDamageValue(ctx, attacker, probe); } catch (e) { before = 0; after = 0; }
+    var gain = Math.max(0, before - after);
+    // v0.38 压制减伤：目标本轮剩余命中 −suppression×suppressionPenalty；灵能冲击 4 层=32%，对其下轮威胁打折。
+    var sup = Math.max(0, weapon.suppression || 0);
+    var supPen = (ctx.rules && ctx.rules.suppressionPenalty != null) ? Number(ctx.rules.suppressionPenalty) : 5;
+    // 高压制（如灵能冲击 4 层=32%）按“对下轮威胁的压制收益”计：灵能冲击=5伤+压制4+后坐力4 的逃离组合
+    var supRelief = Math.min(1.0, sup * supPen / 100) * before * 2.0;
+    // 目标“解决不掉”且贴身/近距、自己受威胁 → 脱离价值（不鼓励对可击杀目标放弃输出）
+    var disengage = 0;
+    if (supRelief > 0 || gain > 0.5) {
+      var hitP = (hitChance != null) ? Math.max(0, Math.min(1, hitChance / 100)) : 0.6;
+      var killP = 0;
+      try { killP = expectedDamage(weapon, target, hitP, attacker).killProb; } catch (e) { killP = 0; }
+      if (killP < 0.5 && before > 1) {
+        var d0 = minDistBetweenCells(unitCellsAt(attacker, sx, sy), unitCellsNow(target));
+        if (d0 <= 2) disengage = Math.min(14, before * 0.25 + rc * 1.5);
+      }
+    }
+    // 退开/拉距离本身给 minor 机动值；无意义连放也不至于为 0
+    return gain * 1.2 + supRelief + disengage + (gain > 0.5 ? 0.5 : 0.25);
+  }
+  function debugRecoil(state, uid, targetUid, wi) {
+    var u = WG.getUnit(state, uid), t = WG.getUnit(state, targetUid);
+    if (!u || !t) return null;
+    var wp = u.weapons[wi]; if (!wp || !(wp.recoil > 0)) return null;
+    var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
+    if (!ctx.arena || t.arenaId !== ctx.arena.id) return null;
+    var rc = Math.min(6, Math.max(0, Math.floor(wp.recoil)));
+    var arena = ctx.arena, occ = hasFootprintSupport(u) ? buildOccupancy(arena, u.uid) : null;
+    var x = u.x, y = u.y;
+    for (var s = 0; s < rc; s++) {
+      var curD = WG.hexDistance(x, y, t.x, t.y), best = null, bestD = curD;
+      for (var d = 0; d < 6; d++) {
+        var nb = WG.neighbor(x, y, d); if (!WG.inBounds(arena, nb.x, nb.y)) continue;
+        var dist = WG.hexDistance(nb.x, nb.y, t.x, t.y); if (dist <= bestD) continue;
+        if (!canPlaceAt(ctx, arena, nb.x, nb.y, u, occ)) continue;
+        best = nb; bestD = dist;
+      }
+      if (!best) break; x = best.x; y = best.y;
+    }
+    var probe = Object.assign({}, u, { x: x, y: y });
+    var before = incomingDamageValue(ctx, u, u), after = incomingDamageValue(ctx, u, probe);
+    var covD = effectiveCoverAt(ctx, ctx.arena, t);
+    var hitD = estimateHit(ctx, u, t, wp, t.x, t.y, covD, false, 0, null, crossfirePenaltyFor(t, u.x, u.y, t.x, t.y));
+    return { from: { x: u.x, y: u.y }, to: { x: x, y: y }, moved: x !== u.x || y !== u.y, threatBefore: before, threatAfter: after, gain: recoilGainValue(ctx, u, t, wp, null, hitD >= 0 ? hitD : 60) };
+  }
+
+  // v0.39：纠缠（机器人近战）价值——命中后目标被缠；若目标主动远离，机器人用远程武器做一次 +20 命中反应射击。
+  // 价值 = 反应射击期望（按 80% 概算，含击毁）× 目标可能远离的概率 0.5 + 少量控制价值；已被该机器人缠住不重复计。
+  function entangleBonusValue(ctx, attacker, target, weapon) {
+    if (!(weapon && weapon.entangle) || !attacker || !target) return 0;
+    if (target.side === attacker.side) return 0;
+    if (target.entangledBy && target.entangledBy.indexOf(attacker.uid) >= 0) return 0;
+    var best = 0, worthT = worthOf(ctx, target);
+    for (var wi = 0; wi < (attacker.weapons || []).length; wi++) {
+      var rw = attacker.weapons[wi];
+      if (rw.entangle) continue;
+      if (weaponIsMelee(rw) || (rw.range || 1) <= 1) continue;
+      if (!weaponUsable(attacker, wi, ctx.state)) continue;
+      if (!weaponDomainOk(ctx, attacker, rw, target)) continue;
+      var ex = expectedDamage(rw, target, 0.8, attacker);
+      var v = ex.hpDamage * worthT + ex.shieldDamage * worthT * 0.3 + (ex.killProb > 0 ? ex.killProb * worthT * 1.6 : 0);
+      if (v > best) best = v;
+    }
+    return best * 0.5 + 0.12 * worthT;
   }
   // v0.12 同格缠斗估值（帝国侧惩罚）：
   //  - 同格步兵攻击同格合成人：25% 自伤（打自己；目标只吃 75% 期望，攻击者吃总伤×0.5）
   //  - 其他帝国单位从格外远程攻击同格合成人：命中后 40% 转打同格帝国步兵（误伤友军）
   function attackPairValue(ctx, attacker, weapon, target, hitChance, selfPos) {
+    if (target && target.boardedBy) return 0; // v0.40：跳帮中的舰不再吃其他火力/不再作为攻击目标
     // v0.14 广域护盾：范围外远程直接攻击 → 全额吸收（不掷命中/不计规避护甲/不溢出）；价值按护盾吸收计（低）。
     var axW = selfPos ? selfPos.x : attacker.x, ayW = selfPos ? selfPos.y : attacker.y;
     var wideW = wideShieldFor(ctx, attacker, target, weapon, axW, ayW, target.x, target.y);
     if (wideW) {
       var rawW = Math.max(0, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * Math.max(1, Math.floor(weapon.shots || 1))));
-      var absW = Math.min(wideW.lc.wideShield, rawW);
+      // v0.42：共享池=lc.shield；吸收量按池计（旧独立=wideShield）；命中仍整次全吞、不溢出（AI 价值按实际削盾）
+      var absW = Math.min(wideShieldPool(wideW.lc), rawW);
       return absW * worthOf(ctx, target) * 0.3;
     }
     var val = attackPairValueBase(ctx, attacker, weapon, target, hitChance, selfPos);
     if (!(val > 0)) return val;
+    // v0.38：后坐力武器的“打了就退”价值（灵能冲击/裂星重雷；退位与威胁镜像见 recoilGainValue）
+    var rcGain = recoilGainValue(ctx, attacker, target, weapon, selfPos, hitChance);
+    if (rcGain > 0) val += rcGain;
+    // v0.39：纠缠命中后的控制/反应射击价值（机器人近战“伤害聊胜于无”但能缠住）
+    var enGain = entangleBonusValue(ctx, attacker, target, weapon);
+    if (enGain > 0) val += enGain;
+    // v0.42：武器 splash 额外削共享广域护盾（引擎预览；敌方盾正、己方盾负；全吞时 [] 不重复）
+    var waGain = wideSplashShieldValue(ctx, attacker, weapon, target, hitChance);
+    if (waGain) val += waGain;
     if (target.infiltrator && attacker.side !== target.side) {
       var inf = coLocatedInfantryOf(ctx, target);
       if (inf && inf.side === attacker.side) {
@@ -1298,17 +1515,38 @@
     }
     return total;
   }
+  // v0.36：普通范围攻击（非刀劈导弹；AI 未完整建模普通 splash）若会把自己炸死，则不选这次攻击。
+  // 背景：星火术等普通 splash 会伤到射手自己；最后一个单位自爆会让激活结束后的局面“当前方无 ready”——至少避免自杀式攻击。
+  function selfSplashLethal(unit, wp, target, hitChance, ctx) {
+    if (!wp || !target) return false;
+    if (wp.missile && target.deflectMissiles) return false; // 刀劈导弹另有估值
+    var sp = isNum(wp.splash) ? Math.max(0, wp.splash) : 0;
+    if (!(sp > 0) || !(hitChance > 0)) return false;
+    var sr = wp.splashRadius != null ? wp.splashRadius : 1;
+    var cells = unitCellsAt(unit, unit.x, unit.y);
+    var overlap = 0;
+    for (var i = 0; i < cells.length; i++) if (WG.hexDistance(cells[i].x, cells[i].y, target.x, target.y) <= sr) overlap++;
+    if (!overlap) return false;
+    var bonus = (ctx.rules && ctx.rules.splashOverlapBonus != null) ? Number(ctx.rules.splashOverlapBonus) : 0;
+    var dmg = Math.round(sp * (1 + Math.max(0, overlap - 1) * bonus));
+    var sh = Math.min(unit.shield || 0, dmg);
+    var hpDmg = Math.max(0, dmg - sh - (unit.armor || 0));
+    return hpDmg >= (unit.hp || 0);
+  }
   // 当前站位下、引擎认可的合法攻击（含命中率/射界/视线与动态 AP 折扣）。
   function actualAttackPairs(state, ctx, unit) {
     var out = [];
     for (var wi = 0; wi < unit.weapons.length; wi++) {
       if (!weaponUsable(unit, wi, state)) continue;
       var wp = unit.weapons[wi];
+      if (wp.overwatchOnly) continue; // v0.36：只能警戒射击，不能主动攻击（引擎 getAttackTargets 也为空）
       var baseCost = (wp.apCost != null && isNum(wp.apCost)) ? Math.max(0, Math.floor(wp.apCost)) : 1;
       var melee = weaponMeleeFlag(wp);
       var ac = attackCostOf(state, unit, wi);
       if (!ac || !ac.ok || !ac.affordable) continue;
       var firstCost = ac.cost;
+      // v0.38：AP0 + 近战折扣的 0AP 攻击在引擎里不会出现（移动耗尽 AP 即结束激活）；不列入当前可选攻击
+      if ((unit.ap || 0) <= 0 && firstCost <= 0 && baseCost > 0) continue;
       var ts = WG.getAttackTargets(state, unit.uid, wi);
       if (!ts.length) continue;
       var reps;
@@ -1321,6 +1559,8 @@
         var t = ts[j];
         var target = WG.getUnit(state, t.targetUid);
         if (!target) continue;
+        if (target.boardedBy) continue; // v0.40：跳帮舰不可再被瞄准（引擎已排除；AI 双保险）
+        if (selfSplashLethal(unit, wp, target, t.hitChance, ctx)) continue; // v0.36：不自爆
         var pv = attackPairValue(ctx, unit, wp, target, t.hitChance);
         for (var rp = 0; rp < reps; rp++) {
           out.push({
@@ -1373,7 +1613,7 @@
         for (var ei = 0; ei < e.weapons.length; ei++) {
           var ew = e.weapons[ei];
           if (!weaponUsable(e, ei, ctx.state)) continue; // 弹药打光/冷却中/已用 → 不再构成威胁
-          if (d < (ew.minRange || 0) || d > (ew.range != null ? ew.range : 0)) continue;
+          if (d < (ew.minRange || 0) || d > effectiveRangeFor(ctx, e, ew)) continue; // v0.43 有效射程（精神干扰）
           if (!weaponDomainOk(ctx, e, ew, unit)) continue;
           var eMelee = weaponIsMelee(ew); // v0.7：近战忽略 arc/LOS
           if (rules.facingArcs && !ew.indirect && !eMelee && !WG.arcContains(e.facing, e.arc, e.x, e.y, myNearCell.x, myNearCell.y)) continue;
@@ -1404,7 +1644,7 @@
           threat += (exE.hpDamage + exE.shieldDamage * 0.4) * 0.4 * thrMul * coF;
         }
       }
-      if (apAfter >= 0) { // v0.13：apAfter=0 仍可打 apCost0 武器（舰船）
+      if (apAfter >= 0 && !e.boardedBy) { // v0.13：apAfter=0 仍可打 apCost0 武器（舰船）；v0.40 跳帮中的舰不可再被瞄准
         for (var wi = 0; wi < myWeapons.length; wi++) {
           if (!weaponUsable(unit, wi, ctx.state)) continue;
           var wp = myWeapons[wi];
@@ -1413,8 +1653,11 @@
           // v0.27：移动后的第一击若为近战可享折扣；非近战不享。
           var firstCost = baseCost - ((meleeW && discountAvail > 0) ? Math.min(baseCost, discountAvail) : 0);
           if (firstCost > apAfter) continue;
+          // v0.38：AP1 单位移动把 AP 用光时引擎会结束激活（不会再给 0AP 折扣近战）；预测不要把“移动后 0AP 近战”算进去。
+          // 注意：高 AP 单位（如天使）候选评估里 apAfter 只是预算参数，0AP 借过一下仍应估值（v0.32 旧期望）。
+          if (apAfter <= 0 && firstCost <= 0 && baseCost > 0 && (unit.ap || 0) <= 1) continue;
           if (!weaponDomainOk(ctx, unit, wp, e)) continue;
-          if (d < (wp.minRange || 0) || d > (wp.range != null ? wp.range : 0)) continue;
+          if (d < (wp.minRange || 0) || d > effectiveRangeFor(ctx, unit, wp)) continue; // v0.43 有效射程
           var meleeArc = weaponIsMelee(wp); // v0.7：近战/range<=1 忽略 arc 与 LOS
           if (rules.facingArcs && !wp.indirect && !meleeArc && !WG.arcContains(facing, unit.arc, x, y, eNearCell.x, eNearCell.y)) continue;
           if (losNeed && !wp.indirect && !meleeArc && !antiAirVsDescending(ctx, wp, e)) {
@@ -1438,9 +1681,30 @@
         }
       }
     }
+    // v0.39：被纠缠目标主动远离 → 机器人高精度反应射击；估价迁移成本，别让 AI 自己送（每机器人每回合1次/已反应不计）
+    if (needBase && !neutral && (x !== unit.x || y !== unit.y) && unit.entangledBy && unit.entangledBy.length) {
+      for (var eui = 0; eui < unit.entangledBy.length; eui++) {
+        var euid = unit.entangledBy[eui], ent = null;
+        for (var eni = 0; eni < enemies.length; eni++) if (enemies[eni].uid === euid) { ent = enemies[eni]; break; }
+        if (!ent || ent.hp <= 0 || ent.arenaId !== arena.id) continue;
+        if (ent.entangleShotRound === ctx.state.round) continue;
+        if (WG.hexDistance(x, y, ent.x, ent.y) <= WG.hexDistance(unit.x, unit.y, ent.x, ent.y)) continue; // 必须远离
+        var rwE = null;
+        for (var ewi = 0; ewi < (ent.weapons || []).length; ewi++) {
+          var wE = ent.weapons[ewi];
+          if (wE.entangle || weaponIsMelee(wE) || (wE.range || 1) <= 1) continue;
+          if (!weaponUsable(ent, ewi, ctx.state)) continue;
+          if (!weaponDomainOk(ctx, ent, wE, unit)) continue;
+          rwE = wE; break;
+        }
+        if (!rwE) continue;
+        var rex = expectedDamage(rwE, unit, 0.8, ent);
+        threat += (rex.hpDamage + rex.shieldDamage * 0.4) * 0.4;
+      }
+    }
     var base = 0;
     if (needBase) {
-      var ideal = idealRangeFor(unit, w);
+      var ideal = idealRangeFor(ctx, unit, w);
       var nearestUse = nearest;
       if (unit.templateId === 'concord_paladin') {
         var naP = nearestAngelDist(ctx, unit, x, y);
@@ -1452,15 +1716,18 @@
       var coverScore = (!neutral && isGround) ? selfCover * (0.8 + 1.4 * w.caution) : 0;
       var cluster = clusterPenalty(ctx, unit, x, y);
       base = objectiveScore(ctx, unit, x, y) + idealScore + coverScore + cluster - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution));
-      // v0.8：天使靠近“可坠舰的敌方舰船”→ 更可能拿到舰骸标记（用于 2AP 陨星之手）
-      if (!neutral && unit.orbitalReaction && (unit.abilities || []).indexOf('apex_wreck_push') >= 0 && (!unit.wreckTokens || unit.wreckTokens.length < 2)) {
-        var nearShip = 0;
-        for (var si = 0; si < enemies.length; si++) {
-          var se = enemies[si];
-          if (se.domain !== 'space' || se.wreckOnDeath === false || se.hp <= 0) continue;
-          if (WG.hexDistance(x, y, se.x, se.y) <= 4) nearShip++;
+      // v0.40：天使靠近“原地残骸”（同战场，占格距离≤2）→ 更可能用陨星之手（1AP、需相邻残骸才能推；无 token）
+      if (!neutral && unit.orbitalReaction && (unit.abilities || []).indexOf('apex_wreck_push') >= 0 && ctx.state && ctx.state.pendingWrecks) {
+        var pws = ctx.state.pendingWrecks, nearWreck = 0;
+        var myC0 = unitCellsAt(unit, x, y);
+        for (var si = 0; si < pws.length; si++) {
+          var pw0 = pws[si];
+          if (!pw0) continue;
+          if (pw0.arenaId && pw0.arenaId !== arena.id) continue;
+          var wc0 = (Array.isArray(pw0.cells) && pw0.cells.length) ? pw0.cells : [{ x: pw0.x, y: pw0.y }];
+          if (minDistBetweenCells(myC0, wc0) <= 2) nearWreck++;
         }
-        if (nearShip > 0) base += Math.min(2, nearShip) * 2.2;
+        if (nearWreck > 0) base += Math.min(2, nearWreck) * 2.2;
       }
       // v0.11：有断点能力的 Angel → 向未破坏据点靠拢（≤3 格内可断点；2 分点/高价值优先）
       if (!neutral && (unit.abilities || []).indexOf('apex_sabotage') >= 0 && ctx.content.abilities && ctx.content.abilities.apex_sabotage) {
@@ -1497,6 +1764,16 @@
       if (!neutral && unit.carrier) {
         base += carrierRepairSupport(ctx, unit, x, y) * 2;
       }
+      // v0.36：天谴者等只警戒平台受友舰掩护（3 格内友方舰船各 +1.2，封顶 2）
+      if (!neutral && onlyOverwatchPlatform(unit)) {
+        var escN = 0;
+        for (var esi = 0; esi < ctx.allies.length; esi++) {
+          var es = ctx.allies[esi];
+          if (!es || es.uid === unit.uid || es.hp <= 0 || !es.ship) continue;
+          if (unitMinDistAt(unit, x, y, es.x, es.y) <= 3) escN++;
+        }
+        base += Math.min(2, escN) * 1.2;
+      }
       // v0.20：突击机器人当 screen（挡 paladin/护 Angel）：靠近敌方圣骑或己方 Angel
       if (!neutral && unit.templateId === 'apex_robot') {
         var rNearPal = 0, rNearAng = 0;
@@ -1517,8 +1794,17 @@
         if (wlcP) base += 6;
       }
       // v0.12：合成人/Angel 主动钻进敌步兵格（同格缠斗）：压制其火力 + 25% 自伤风险 + 保护（其他远程 40% 误伤）
-      if (!neutral && unit.infiltrator && unit.domain === 'ground' && myCoInfs.length) {
+      // v0.35：炮塔工程师是支援位，不主动钻敌步兵格（不拿这个贴脸加成）
+      if (!neutral && !isTurretSupport(unit) && unit.infiltrator && unit.domain === 'ground' && myCoInfs.length) {
         base += Math.min(2, myCoInfs.length) * (unit.orbitalReaction ? 8.5 : 4.5);
+      }
+      // v0.35：炮塔工程师靠向舰骸（回收充能 / 带掩体布置）；没有舰骸时无影响
+      if (!neutral && isTurretSupport(unit)) {
+        var nwE = nearestWreckDist(ctx, x, y);
+        if (nwE < 90) base -= Math.min(12, nwE * 0.4);
+        // 支援位：在敌火力下别为了抢据点贴脸（据点分打折；无威胁时照常占点）
+        var objE = objectiveScore(ctx, unit, x, y);
+        if (objE > 0) base -= objE * (threat > 0.5 ? 0.7 : 0.25);
       }
     }
     return { base: base, offense: sumPairs(pairs, apAfter, discountAvail), threat: threat };
@@ -1530,27 +1816,68 @@
       var naC = nearestAngelDist(ctx, unit, x, y);
       if (naC < 90) nearest = naC; // v0.26：圣骑追 Angel
     }
-    var ideal = idealRangeFor(unit, ctx.w);
-    var s = objectiveScore(ctx, unit, x, y);
+    var ideal = idealRangeFor(ctx, unit, ctx.w);
+    var s = objectiveScore(ctx, unit, x, y) * (isTurretSupport(unit) ? 0.5 : 1);
     if (nearest < 90) s -= Math.abs(nearest - ideal) * (1.0 + 1.2 * ctx.w.kite);
-    if (unit.infiltrator && unit.domain === 'ground') {
+    if (!isTurretSupport(unit) && unit.infiltrator && unit.domain === 'ground') {
       var ciCh = coLocatedInfantryList(ctx, unit.side, unitCellsAt(unit, x, y));
       if (ciCh.length) s += Math.min(2, ciCh.length) * (unit.orbitalReaction ? 8.5 : 4.5);
+    }
+    if (isTurretSupport(unit)) {
+      var nwC = nearestWreckDist(ctx, x, y);
+      if (nwC < 90) s -= Math.min(12, nwC * 0.4);
     }
     if (unit.side !== 'concord') {
       var wlcC = wideShieldLCAt(ctx, unit.side, unitCellsAt(unit, x, y));
       if (wlcC) s += 3; // v0.14：贴近陆巡广域护盾圈
     }
     if (unit.carrier) s += carrierRepairSupport(ctx, unit, x, y) * 1.2; // v0.21：航母跟着机群维修
+    if (onlyOverwatchPlatform(unit)) {
+      var escC = 0;
+      for (var eci = 0; eci < ctx.allies.length; eci++) {
+        var ec = ctx.allies[eci];
+        if (!ec || ec.uid === unit.uid || ec.hp <= 0 || !ec.ship) continue;
+        if (unitMinDistAt(unit, x, y, ec.x, ec.y) <= 3) escC++;
+      }
+      s += Math.min(2, escC) * 0.8; // v0.36：靠友舰掩护
+    }
     if (unit.domain === 'ground' && !isDescendingNow(ctx, unit)) s += coverAt(ctx, ctx.arena, x, y) * (0.8 + 1.4 * ctx.w.caution) * 0.5;
     s += clusterPenalty(ctx, unit, x, y) * 0.6;
     return s;
   }
 
+  // ================================================================ v0.44：舰骸（pending wrecks + wreck 地形）阻挡战舰 / 太空射击穿骸 −40
+  function shipWreckAt(ctx, arena, x, y) {
+    var ws = (ctx.state && ctx.state.pendingWrecks) || [];
+    for (var i = 0; i < ws.length; i++) {
+      var w = ws[i];
+      if (!w || (w.arenaId && w.arenaId !== arena.id)) continue;
+      var cells = (Array.isArray(w.cells) && w.cells.length) ? w.cells : [{ x: w.x, y: w.y }];
+      for (var j = 0; j < cells.length; j++) if (cells[j].x === x && cells[j].y === y) return true;
+    }
+    var t = ctx.content && ctx.content.terrains && ctx.content.terrains[arena.terrain[y] ? arena.terrain[y][x] : null];
+    return !!(t && (t.id === 'wreck' || t.name === '舰骸'));
+  }
+  function shipWreckBlockedAt(ctx, arena, x, y, unit) {
+    // 与引擎 _wreckBlocksShipFootprint 同口径：直接用 unit.footprint 的原生偏移（引擎就是这样加的）
+    var fp = (unit && Array.isArray(unit.footprint) && unit.footprint.length) ? unit.footprint : null;
+    var cs = fp ? fp.map(function (f) { return { x: x + f[0], y: y + f[1] }; }) : unitCellsAt(unit, x, y);
+    for (var i = 0; i < cs.length; i++) if (shipWreckAt(ctx, arena, cs[i].x, cs[i].y)) return true;
+    return false;
+  }
+  // 太空/轨道射击穿过舰骸 → 命中 −40（引擎 _spaceWreckBetween 同口径；不阻断 LOS）。
+  function spaceWreckBetween(ctx, attacker, target) {
+    var arena = ctx.state && ctx.state.arenas && ctx.state.arenas[attacker.arenaId || (ctx.arena && ctx.arena.id)];
+    if (!arena || (arena.type !== 'orbit' && arena.type !== 'space')) return false;
+    var line = WG.hexLine(attacker.x, attacker.y, target.x, target.y);
+    for (var i = 1; i < line.length - 1; i++) if (shipWreckAt(ctx, arena, line[i].x, line[i].y)) return true;
+    return false;
+  }
   // ================================================================ 寻路预测（与引擎 _dijkstra / _canPlaceUnit 同口径）
   // 目的：一次算完可达格、moveUnit 之后的朝向（last step dir）与路径（用于敌人警戒风险）。
   // 与 WG.getReachable 相比省掉一次重复的 Dijkstra。
   function canPlaceAt(ctx, arena, x, y, unit, occ, mode, allowFriendly) {
+    if (unit.ship && shipWreckBlockedAt(ctx, arena, x, y, unit)) return false; // v0.44：战舰不可停在/穿过舰骸
     if (hasFootprintSupport(unit)) {
       // v0.7：同层一 hex 一单位（air/ground 可叠）；allowFriendly 仅用于 transit（终点仍 false）。
       return footprintPlaceOK(ctx, arena, x, y, unit, unit.domain, occ || buildOccupancy(arena, unit.uid), mode, allowFriendly);
@@ -1607,6 +1934,7 @@
         if (!WG.inBounds(arena, nb.x, nb.y)) continue;
         var t = content.terrains[arena.terrain[nb.y][nb.x]];
         if (unit.domain === 'ground' && (!t || t.passable === false)) continue;
+        if (unit.ship && shipWreckBlockedAt(ctx, arena, nb.x, nb.y, unit)) continue; // v0.44：战舰不可穿过舰骸
         if (fpMode) {
           // v0.7：经过格允许穿过同层友军（allowFriendly=true）；终点是否可停由下方 canPlaceAt（allowFriendly=false）过滤。
           // v0.27：passThroughEnemy 另允许穿过同层敌方单位格（allowEnemyPass）。
@@ -1682,7 +2010,7 @@
             if (!!wp.ciws !== (pass === 0)) continue;
             if (!weaponUsable(e, wi, ctx.state)) continue;
             if (!weaponDomainOk(ctx, e, wp, unit)) continue;
-            if (d < (wp.minRange || 0) || d > (wp.range != null ? wp.range : 0)) continue;
+            if (d < (wp.minRange || 0) || d > effectiveRangeFor(ctx, e, wp)) continue; // v0.43 有效射程
             var eMeleeOW = weaponIsMelee(wp);
             if (rules.facingArcs && !wp.indirect && !eMeleeOW && !WG.arcContains(e.facing, e.arc, e.x, e.y, myNearOW.x, myNearOW.y)) continue;
             if (rules.losEnabled !== false && !wp.indirect && !eMeleeOW && e.domain === 'ground' && unit.domain === 'ground' && !antiAirVsDescending(ctx, wp, unit)) {
@@ -1726,7 +2054,7 @@
     if (!weaponDomainOk(ctx, unit, wp, e)) return false;
     if (wp.laser && blocksLaserAt(ctx, ctx.arena, e.x, e.y)) return false;
     var d = unitEdgeDistAt(unit, x, y, e);
-    if (d < (wp.minRange || 0) || d > (wp.range != null ? wp.range : 0)) return false;
+    if (d < (wp.minRange || 0) || d > effectiveRangeFor(ctx, unit, wp)) return false;
     var melee = weaponIsMelee(wp);
     if (ctx.rules.losEnabled && !wp.indirect && !melee && unit.domain === 'ground' && e.domain === 'ground' && !antiAirVsDescending(ctx, wp, e)) {
       if (!losClear(ctx, ctx.arena, x, y, e.x, e.y)) return false;
@@ -1799,13 +2127,20 @@
       }
       danger = buildOverwatchDanger(ctx, unit, cells);
     }
+    // v0.37：天使 deepStrike 前压斩首高价值舰（巡洋/航母/天谴者）时，降低警戒/安全权重，别让安全压过斩首
+    var deepAggro = false;
+    if (unit.deepStrike) {
+      for (var eiA = 0; eiA < ctx.enemies.length; eiA++) if ((ctx.enemies[eiA].shipKillVP || 0) > 0) { deepAggro = true; break; }
+    }
     var best = null;
     for (var cj = 0; cj < cands.length; cj++) {
       var c2 = cands[cj];
       var ev = evalHex(ctx, unit, c2.x, c2.y, c2.facing, apAfterMove, true);
       var hazard = 0;
       if (danger && c2.path) hazard = pathHazard(danger, c2.path);
-      var val = ev.base + ev.offense - hazard;
+      if (deepAggro) hazard *= 0.35; // 警戒圈不吓退斩首
+      var deepRelief = deepAggro ? Math.min(8, (ev.threat || 0) * 0.5) : 0; // 抵掉一部分“被集火”的安全惩罚
+      var val = ev.base + ev.offense - hazard + deepRelief;
       if (!best || val > best.value + 1e-9) best = { value: val, x: c2.x, y: c2.y };
     }
     return best;
@@ -1994,25 +2329,30 @@
     var factor = (state.arenaOrder.indexOf(option.arenaId) > state.phaseIndex) ? 1.0 : 0.62;
     var deep = !!unit.deepStrike;
     if (deep) factor = Math.max(factor, 0.85); // v0.9：轨道突袭不在未来阶段时也保留较高价值
-    // v0.9：有 token 的天使回地面 → 计入陨星之手（40/24/12 半径3）的期望价值
+    // v0.40：天使落点若与原地残骸同战场相邻 → 计入星陨之手（1AP、40/24/12 半径3）的期望价值；无 token
     var wreckGain = 0;
-    if (probe.orbitalReaction && (probe.abilities || []).indexOf('apex_wreck_push') >= 0 && probe.wreckTokens && probe.wreckTokens.length && targetCtx.arena.type !== 'orbit' && targetCtx.arena.type !== 'space') {
+    if (probe.orbitalReaction && (probe.abilities || []).indexOf('apex_wreck_push') >= 0) {
       var wpAb = state.content.abilities && state.content.abilities.apex_wreck_push;
       if (wpAb) {
         var wpProbe = probeForm(probe, { ap: apFull });
+        if (wpProbe.arenaId == null) wpProbe.arenaId = option.arenaId;
         var wr = bestWreckPush(targetCtx, wpProbe, { id: 'apex_wreck_push', ability: wpAb });
         if (wr && wr.value > 0) wreckGain = wr.value;
       }
     }
     // v0.9：轨道突袭额外价值（敌舰=舰骸标记/制轨/高价值目标）；有存活天使时任意舰死都给 token
     var shipBonus = 0;
+    var deepShipVP = 0;
     if (deep && targetCtx.arena.type === 'orbit') {
       var ships = 0;
       for (var ei2 = 0; ei2 < targetCtx.enemies.length; ei2++) {
         var en2 = targetCtx.enemies[ei2];
         if (en2.domain === 'space' && en2.wreckOnDeath !== false) ships++;
+        if (en2.domain === 'space' && (en2.shipKillVP || 0) > 0) deepShipVP += en2.shipKillVP;
       }
       if (ships > 0) shipBonus = Math.min(12, 3 + ships * 2.5);
+      // v0.37：斩首高价值舰（巡洋3/航母2/天谴者1）额外收益；船 VP 也计入落点价值
+      if (deepShipVP > 0) shipBonus += Math.min(18, deepShipVP * 4);
     }
     var best = null;
     for (var j = 0; j < cands.length; j++) {
@@ -2022,7 +2362,21 @@
       var ev = evalHex(targetCtx, probe, c.x, c.y, unit.facing, apFull, true, false, null, 0);
       var objGain = objectiveScore(targetCtx, probe, c.x, c.y);
       if (!(ev.offense > 3 || orbitBonus > 4 || objGain > 6 || wreckGain > 10 || shipBonus > 0)) continue;
-      var raw = ev.base + ev.offense + orbitBonus + shipBonus + wreckGain;
+      // v0.37：天使斩首优先——即使落点被敌方警戒覆盖，也给“突破/斩首”加成，不让安全权重压过船 VP 收益
+      var decapBonus = 0;
+      if (deep && targetCtx.arena.type === 'orbit' && deepShipVP > 0) {
+        decapBonus = Math.min(10, 2 + deepShipVP * 2);
+        if (targetCtx.hasOverwatch) {
+          var owD = buildOverwatchDanger(targetCtx, probe, [{ x: c.x, y: c.y }]);
+          var owSum = 0;
+          for (var owI = 0; owI < owD.length; owI++) {
+            var owV = owD[owI][cellKey(c.x, c.y)] || 0;
+            if (owV > owSum) owSum = owV;
+          }
+          decapBonus += Math.min(10, owSum * 0.8);
+        }
+      }
+      var raw = ev.base + ev.offense + orbitBonus + shipBonus + wreckGain + decapBonus;
       var value = raw * factor;
       if (!best || value > best.value + 1e-9) {
         best = { value: value, option: option, target: { arenaId: option.arenaId, x: c.x, y: c.y }, raw: raw, orbitBonus: orbitBonus, factor: factor, offense: ev.offense, objective: objGain };
@@ -2052,6 +2406,12 @@
         if (healValue(ctx, unit, ab) > 0) return false;
       } else if (ab.effect === 'boardShip') {
         return false; // v0.20：能跳帮就不是“闲着”
+      } else if (ab.effect === 'markTarget') {
+        var mkv = bestMarkTarget(ctx, unit, info, ab);
+        if (mkv && mkv.value >= abilityThreshold(ctx, ab)) return false; // v0.41：值得标记就不是“闲着”
+      } else if (ab.effect === 'rangeDebuff') {
+        var sjv = bestSpiritJam(ctx, unit, info, ab);
+        if (sjv && sjv.value >= abilityThreshold(ctx, ab)) return false; // v0.43：值得精神干扰就不是“闲着”
       } else if (ab.effect === 'sabotage') {
         var sbv = bestSabotage(ctx, unit, info, ab);
         if (sbv && sbv.value >= abilityThreshold(ctx, ab)) return false;
@@ -2086,6 +2446,14 @@
     var hunt = unit.templateId === 'concord_paladin'; // v0.26：圣骑追猎 Angel（可转域）
     var idle = isIdleForSwitch(state, ctx, unit, w);
     if (!idle && !deep && !hunt) return null; // v0.9：deepStrike（Angel）非空闲也评估跨层；v0.26 圣骑同理
+    // v0.40：与原地残骸同战场相邻且有价值 → 先用星陨之手（1AP、无 token）；不要为了跨层/斩首把残骸留着
+    if (deep && (unit.ap || 0) >= 1) {
+      var wab0 = state.content.abilities && state.content.abilities.apex_wreck_push;
+      if (wab0) {
+        var wr0 = bestWreckPush(ctx, unit, { id: 'apex_wreck_push', ability: wab0 });
+        if (wr0 && wr0.value > 0) return null;
+      }
+    }
     var rules = state.rules;
     var curBase = evalHex(ctx, unit, unit.x, unit.y, unit.facing, 0, true).base;
 
@@ -2187,7 +2555,8 @@
   function auraPenaltyForAnchor(ctx, targetSide, px, py) {
     return auraPenaltyAt(ctx, other(targetSide), px, py, null);
   }
-  // 天使轨道反应步数：有效闪避 = max(0, evasion − suppression*5 − 围猎光环)；步数 = floor(eff/10)，上限 3。
+  // 天使轨道反应步数：有效闪避 = max(0, evasion − suppression×suppressionPenalty − 围猎光环)；步数 = floor(eff/10)，上限 3。
+  // v0.30：压制每层 5→8，因此压制项按 rules.suppressionPenalty 动态算（不再写死 ×5）。
   function reactionStepsAt(ctx, u, px, py) {
     var suppPen = ctx.rules.suppressionPenalty == null ? 5 : ctx.rules.suppressionPenalty;
     var ev = unitEvasionOf(u); // v0.14 分域闪避
@@ -2300,7 +2669,8 @@
           if (!near) continue;
           var v = strikeValueV05(ctx, arena, unit.side, x, y, ab);
           // v0.13（engine C3ADDD19）：仅「轨道齐射」命中 Angel → +1CP（CP≈5 分）；联合火力网/电磁蜂群/战略支援不计。
-          var cpStrike = !!(ab && (ab.id === 'concord_orbital_strike' || /轨道齐射/.test(ab.name || '')));
+          // v0.37：两种帝国轨道轰炸（旧 concord_orbital_strike / 天谴者 concord_harbinger_bombard）命中 Angel 都给 +1CP
+          var cpStrike = !!(ab && (ab.id === 'concord_orbital_strike' || ab.id === 'concord_harbinger_bombard' || /轨道齐射|轨道轰炸/.test(ab.name || '')));
           if (unit.side === 'concord' && cpStrike) {
             for (var cbi = 0; cbi < arena.units.length; cbi++) {
               var cbu = arena.units[cbi];
@@ -2370,13 +2740,15 @@
     if (ab.requiresOrbitalControl && orbitalDisabledFor(state, unit.side)) return null; // v0.6
     var anyGround = ab.targetArena === 'anyGround';
     var arenaIds = anyGround ? groundArenaIds(state) : [unit.arenaId];
+    // v0.44：轨道激光只锁 targetDomains（地面+空中，不含轨道/太空）；缺省仍 ground
+    var td = (Array.isArray(ab.targetDomains) && ab.targetDomains.length) ? ab.targetDomains : ['ground'];
     var best = null;
     for (var ai = 0; ai < arenaIds.length; ai++) {
       var aid = arenaIds[ai], arena = state.arenas[aid];
       if (!arena) continue;
       for (var ui = 0; ui < arena.units.length; ui++) {
         var t = arena.units[ui];
-        if (t.side === unit.side || t.domain !== 'ground') continue;
+        if (t.side === unit.side || td.indexOf(t.domain) < 0) continue;
         var v = beamValueV05(ctx, t, ab);
         if (!best || v > best.value + 1e-9) best = { value: v, target: { arenaId: aid, x: t.x, y: t.y }, targetUid: t.uid };
       }
@@ -2520,60 +2892,83 @@
       }
       return wBest;
     }
-    var arena = ctx.arena;
-    if (arena.type === 'orbit' || arena.type === 'space') return null;
+    // v0.40：残骸留在原地（pendingWrecks: arenaId/x/y/cells/inPlace）；不再有 wreckTokens。
+    // 天使必须与要推的残骸同战场且占格相邻（≤ wreckRange，默认1）；目标仍是任一地面战场格。
+    var unitArena = unit.arenaId || (ctx.arena && ctx.arena.id);
     var pending = state.pendingWrecks || [];
     if (!pending.length) return null;
-    var wreck = null, wscore = -1;
-    for (var i = 0; i < pending.length; i++) {
-      var pw = pending[i];
-      var ps = (pw.damage || 12) * ((pw.impactRadius != null ? pw.impactRadius : 1) + 1);
-      if (ps > wscore) { wscore = ps; wreck = pw; }
+    var wRange = ab.wreckRange != null ? Number(ab.wreckRange) : 1;
+    var unitCells = unitCellsNow(unit);
+    // v0.44：跳帮毁舰后的免费星陨（本回合、0AP、一次、只该残骸）；过期/不在场时回退普通星陨
+    var freeId = unit.freeWreckPushWreckId;
+    var freeUntil = unit.freeWreckPushUntilRound != null ? unit.freeWreckPushUntilRound : -1;
+    var freeOn = !!(freeId && state.round <= freeUntil);
+    var freeWreck = null, freeAdjacent = false;
+    if (freeOn) {
+      for (var fi = 0; fi < pending.length; fi++) {
+        var fw = pending[fi];
+        if (!fw || fw.id !== freeId) continue;
+        if (fw.arenaId && fw.arenaId !== unitArena) break;
+        var fCells = (Array.isArray(fw.cells) && fw.cells.length) ? fw.cells : [{ x: fw.x, y: fw.y }];
+        if (minDistBetweenCells(unitCells, fCells) <= wRange) { freeWreck = fw; freeAdjacent = true; }
+        break;
+      }
     }
-    if (!wreck) return null;
+    var freeUse = !!(freeOn && freeWreck && freeAdjacent);
+    var apCostW = freeUse ? 0 : (ab.apCost != null ? ab.apCost : 1);
+    if (unit.ap < apCostW) return null;
+    var wreck = null, wscore = -Infinity;
+    if (freeUse) {
+      wreck = freeWreck; // 优先用免费这次指定的残骸
+    } else {
+      for (var i = 0; i < pending.length; i++) {
+        var pw = pending[i];
+        if (!pw) continue;
+        if (pw.arenaId && pw.arenaId !== unitArena) continue;
+        var wCells = (Array.isArray(pw.cells) && pw.cells.length) ? pw.cells : [{ x: pw.x, y: pw.y }];
+        var wd = minDistBetweenCells(unitCells, wCells);
+        if (wd > wRange) continue; // 必须同战场相邻才能推
+        var ps = (pw.damage || 12) * (((pw.impactRadius != null ? pw.impactRadius : 1)) + 1) - wd * 0.01;
+        if (ps > wscore) { wscore = ps; wreck = pw; }
+      }
+      if (!wreck) return null;
+    }
+    var wArenaIds = groundArenaIds(state);
+    if (!wArenaIds.length) return null;
     var radius = ab.impactRadius != null ? ab.impactRadius : (wreck.impactRadius != null ? wreck.impactRadius : 1);
     var dmg = ab.damage != null ? ab.damage : (wreck.damage || 12);
     var range = ab.range != null ? ab.range : 99;
     var affects = ab.affects || 'enemies';
     var hitEnemies = affects === 'enemies' || affects === 'all';
     var hitAllies = affects === 'allies' || affects === 'all';
-    var centers = {};
-    function add(u, sign) {
-      var worth = worthOf(ctx, u);
-      var sh = Math.min(u.shield || 0, dmg);
-      var rem = dmg - sh;
-      var armor = u.armor || 0;
-      var hpLoss = Math.min(u.hp, Math.max(0, rem - armor));
-      var kills = (rem - armor) >= u.hp;
-      var v = (hpLoss * worth + sh * worth * 0.3 + (kills ? worth * 1.8 : 0)) * sign;
-      var cells = WG.hexesInRadius(u.x, u.y, radius);
-      for (var ci = 0; ci < cells.length; ci++) {
-        var c = cells[ci];
-        if (!WG.inBounds(arena, c.x, c.y)) continue;
-        if (WG.hexDistance(unit.x, unit.y, c.x, c.y) > range) continue;
-        var k2 = c.x + ':' + c.y;
-        var e = centers[k2];
-        if (!e) e = centers[k2] = { x: c.x, y: c.y, value: 0 };
-        e.value += v;
-      }
-    }
-    for (var ui = 0; ui < arena.units.length; ui++) {
-      var u = arena.units[ui];
-      var isEnemy = u.side !== unit.side;
-      if (isEnemy ? !hitEnemies : !hitAllies) continue;
-      add(u, isEnemy ? 1 : -1.6);
-    }
+    var dmgByDist = (Array.isArray(ab.damageByDistance) && ab.damageByDistance.length) ? ab.damageByDistance : null;
     var best = null;
-    for (var kk in centers) {
-      if (!Object.prototype.hasOwnProperty.call(centers, kk)) continue;
-      var c2 = centers[kk];
-      if (!best || c2.value > best.value + 1e-9) best = c2;
+    for (var wai = 0; wai < wArenaIds.length; wai++) {
+      var waid = wArenaIds[wai], wArena = state.arenas[waid];
+      if (!wArena) continue;
+      for (var wy = 0; wy < wArena.height; wy++) {
+        for (var wx = 0; wx < wArena.width; wx++) {
+          var wVal = 0;
+          for (var wui = 0; wui < wArena.units.length; wui++) {
+            var wu = wArena.units[wui];
+            if (!wu || wu.hp <= 0) continue;
+            var wmd = cellsMinDistToHex(unitCellsNow(wu), wx, wy);
+            if (wmd > radius) continue;
+            var wIsEnemy = wu.side !== unit.side;
+            if (wIsEnemy ? !hitEnemies : !hitAllies) continue;
+            var wDmgU = dmgByDist ? (dmgByDist[Math.min(wmd, dmgByDist.length - 1)] || 0) : dmg;
+            wVal += strikeDamageValue(ctx, wu, wDmgU, wIsEnemy ? 1 : -1.6);
+          }
+          if (wVal > 0 && (!best || wVal > best.value + 1e-9)) best = { value: wVal, arenaId: waid, x: wx, y: wy };
+        }
+      }
     }
     if (!best || best.value <= 0) return null;
     return {
       value: best.value,
-      target: { arenaId: unit.arenaId, x: best.x, y: best.y, wreckId: wreck.id },
-      wreckId: wreck.id
+      target: { arenaId: best.arenaId, x: best.x, y: best.y, wreckId: wreck.id },
+      wreckId: wreck.id,
+      free: freeUse
     };
   }
 
@@ -2616,7 +3011,7 @@
             var t = alliesIn[aj];
             if (!weaponDomainOk(ctx, e, wp, t)) continue;
             var d = minDistBetweenCells(unitCellsNow(e), unitCellsNow(t));
-            if (d < (wp.minRange || 0) || d > (wp.range != null ? wp.range : 0)) continue;
+            if (d < (wp.minRange || 0) || d > effectiveRangeFor(ctx, e, wp)) continue; // v0.43 有效射程
             var melee2 = weaponIsMelee(wp);
             var nearT = nearestCellToHex(unitCellsNow(t), e.x, e.y);
             if (ctx.rules.facingArcs && !wp.indirect && !melee2 && !WG.arcContains(e.facing, e.arc, e.x, e.y, nearT.x, nearT.y)) continue;
@@ -2646,6 +3041,314 @@
       if (!best || value > best.value + 1e-9) best = { value: value, target: { x: c.x, y: c.y, arenaId: arena.id }, prevented: gain };
     }
     return best;
+  }
+
+  // 炮塔布置点危险度估计：把“炮塔模板属性”的虚拟单位放在 (x,y)，用与引擎同口径的来袭伤害期望
+  // （含地形掩体如舰骸 cover2、炮塔护甲/闪避），再除以 unit worth 得到约等于 HP 的期望伤害。
+  // 用途：deployTurret 选“能活到下一回合”的位置；避免为了射程内敌人多把塔贴脸送掉。
+  function turretThreatAtCell(ctx, unit, tpl, x, y) {
+    try {
+      var probe = Object.assign({}, unit, {
+        x: x, y: y, hp: tpl.hp || 1, maxHp: tpl.hp || 1, shield: 0, maxShield: 0,
+        armor: tpl.armor || 0, evasion: tpl.evasion || 0,
+        evasionBuffUntil: -1, moveBonusAP: 0, moveBonusEvasion: 0,
+        footprint: (tpl.footprints && tpl.footprints[0] && tpl.footprints[0].cells) || unit.footprint || [[0, 0]]
+      });
+      var w = worthOf(ctx, unit);
+      return Math.max(0, incomingDamageValue(ctx, unit, probe) / Math.max(0.5, w));
+    } catch (e) { return 0; }
+  }
+  // v0.35 布置自动炮塔（deployTurret）：消耗 1 充能，在 1 格内空格/舰骸格放炮塔（1AP/0CP；不改地形、舰骸保留）。
+  // 合法目标只信引擎 WG.getAbilityTargets；无充能/无合法格/无敌人 → 不用。
+  // 选位（v0.35 按 Lead 反馈调整）：优先“炮塔能活到下一回合”——舰骸等掩体格、来袭伤害低/远离敌方火力、
+  // 靠后且有友军在侧；射程内敌人多只是小加分（不再为覆盖敌人贴脸送塔）；工程师自身受威胁时也不加位移奖励。
+  function bestDeploy(ctx, unit, info, ab) {
+    var state = ctx.state, arena = ctx.arena;
+    if (arena.type === 'orbit' || arena.type === 'space') return null;
+    if (!ctx.enemies || !ctx.enemies.length) return null;
+    var chargeCost = ab.chargeCost != null ? Math.max(0, Math.floor(ab.chargeCost)) : 1;
+    if ((unit.charge || 0) < chargeCost) return null;
+    var targets = [];
+    try { targets = WG.getAbilityTargets(state, unit.uid, info.id) || []; } catch (e) { targets = []; }
+    if (!targets.length) return null;
+    var tpl = ctx.content.units && ctx.content.units[(ab.turretUnit || 'apex_salvage_turret')];
+    if (!tpl) return null;
+    var tplWorth = computeWorth(ctx.content, unit.side, tpl.hp || 0, tpl.shield || 0, tpl.orbitPower || 0, tpl.weapons, tpl.abilities, tpl.role);
+    var range = 8;
+    var tws = tpl.weapons || [];
+    for (var wi = 0; wi < tws.length; wi++) if ((tws[wi].range || 0) > range) range = tws[wi].range;
+    var threat = 0;
+    try { threat = incomingDamageValue(ctx, unit, unit); } catch (e) { threat = 0; }
+    var hpRef = Math.max(1, tpl.hp || 1);
+    var best = null;
+    for (var ti = 0; ti < targets.length; ti++) {
+      var c = targets[ti];
+      if (c.arenaId !== arena.id) continue;
+      var near = 0, nearWorth = 0, nearest = 99, approach = 0;
+      for (var ei = 0; ei < ctx.enemies.length; ei++) {
+        var e = ctx.enemies[ei];
+        var d = (typeof WG.hexToUnitMinDistance === 'function') ? WG.hexToUnitMinDistance(c.x, c.y, e) : WG.hexDistance(c.x, c.y, e.x, e.y);
+        if (d < nearest) nearest = d;
+        if (d <= range) { near++; nearWorth += worthOf(ctx, e); }
+        else if (d <= range + 4) approach++;
+      }
+      // v0.35 反馈①：优先“下一回合射程 8 内至少能打到敌人”的格；射程外（near=0）不随便放，留给移动/开马力去找位置
+      if (!(near > 0)) continue;
+      var cover = 0;
+      try { cover = coverAt(ctx, arena, c.x, c.y) || 0; } catch (e2) { cover = 0; }
+      var dangerRaw = turretThreatAtCell(ctx, unit, tpl, c.x, c.y); // 约期望 HP 伤害/轮（含掩体/甲/闪避）
+      var survival = Math.max(0, Math.min(1, 1 - dangerRaw / hpRef));
+      var nearBonus = Math.min(6, 1.5 + near * 1.0 + nearWorth * 0.25 + Math.min(0.8, approach * 0.25));
+      var friendlyNear = 0;
+      for (var fi = 0; fi < ctx.allies.length; fi++) {
+        var al = ctx.allies[fi];
+        if (al.uid === unit.uid || al.hp <= 0 || al.autoTurret) continue;
+        if (WG.hexDistance(al.x, al.y, c.x, c.y) <= 2) friendlyNear += 0.5;
+      }
+      friendlyNear = Math.min(2, friendlyNear);
+      // v0.35 反馈：优先“下一轮能开火”（near>0 已硬性；不因生存系数压到阈值以下）——安全在“同样能开火”的格之间排序
+      // 权重：舰骸/建筑等掩体、受威胁低（survival）、离敌稍远（nearest）、有友军在侧；射程内敌人数只作小加分
+      var value = 10 + tplWorth * 0.9 + nearBonus + cover * 3.0 + friendlyNear + survival * 8
+        + Math.min(2, nearest * 0.25) - (dangerRaw > 0 ? 2 : 0) + (threat > 0.5 ? 1 : 0);
+      if (!best || value > best.value + 1e-9) best = { value: value, target: { arenaId: arena.id, x: c.x, y: c.y }, near: near, nearest: nearest, approach: approach, cover: cover, dangerRaw: dangerRaw, survival: survival };
+    }
+    return best;
+  }
+
+  // v0.35 废物利用（salvageCharge）：从 1 格内舰骸回收 +1 充能（1AP/0CP；舰骸保留，可反复）；充能满/无舰骸不用。
+  // 估值 ≈ 1 点充能 = 炮塔 worth 的一部分（没有充能时更高，可直接解锁布置）；优先射程内敌人更多/靠前的舰骸格（将来原地布置）。
+  function bestSalvageCharge(ctx, unit, info, ab) {
+    var state = ctx.state, arena = ctx.arena;
+    if (arena.type === 'orbit' || arena.type === 'space') return null;
+    var chargeMax = unit.chargeMax != null ? Math.max(0, Math.floor(unit.chargeMax)) : 0;
+    var charge = unit.charge || 0;
+    if (!(chargeMax > 0) || charge >= chargeMax) return null;
+    var gain = ab.chargeGain != null ? Math.max(0, Math.floor(ab.chargeGain)) : 1;
+    if (!(gain > 0)) return null;
+    var targets = [];
+    try { targets = WG.getAbilityTargets(state, unit.uid, info.id) || []; } catch (e) { targets = []; }
+    if (!targets.length) return null;
+    var tpl = ctx.content.units && ctx.content.units[(ab.turretUnit || 'apex_salvage_turret')];
+    var tplWorth = tpl ? computeWorth(ctx.content, unit.side, tpl.hp || 0, tpl.shield || 0, tpl.orbitPower || 0, tpl.weapons, tpl.abilities, tpl.role) : 4.5;
+    var range = 8;
+    if (tpl) { var tws = tpl.weapons || []; for (var wi = 0; wi < tws.length; wi++) if ((tws[wi].range || 0) > range) range = tws[wi].range; }
+    var base = 9 + Math.min(1, gain) * (1.2 + tplWorth * 0.9);
+    if (charge < 1) base += 3; // 没充能时回收可直接解锁布置
+    var best = null;
+    for (var ti = 0; ti < targets.length; ti++) {
+      var c = targets[ti];
+      if (c.arenaId !== arena.id) continue;
+      var near = 0, nearest = 99;
+      for (var ei = 0; ei < ctx.enemies.length; ei++) {
+        var e = ctx.enemies[ei];
+        var d = (typeof WG.hexToUnitMinDistance === 'function') ? WG.hexToUnitMinDistance(c.x, c.y, e) : WG.hexDistance(c.x, c.y, e.x, e.y);
+        if (d < nearest) nearest = d;
+        if (d <= range) near++;
+      }
+      var dangerRaw = tpl ? turretThreatAtCell(ctx, unit, tpl, c.x, c.y) : 0;
+      // 目标选择：优先安全（炮塔以后可原地布置）且靠前的舰骸；动作价值仍按“+1 充能”的 base 计
+      var score = Math.min(3, near * 0.6) - Math.min(3, dangerRaw * 0.5);
+      if (!best || score > best.score + 1e-9) best = { value: base, score: score, target: { arenaId: arena.id, x: c.x, y: c.y }, near: near, dangerRaw: dangerRaw };
+    }
+    return best;
+  }
+
+  // v0.35 开足马力（moveBoost）：1CP/0AP/冷却1；+2 移动专用 AP，额外移动 AP 用完前闪避 +evasionBonus。
+  // 只在“受威胁（+20 闪避能减少来袭伤害）”或“额外移动能到达本来够不到的目标（敌人/舰骸/据点）”时用；不为用而用。
+  // 额外 AP 只用于移动，AI 的移动决策走 WG.getMoveInfo / getMoveCost（引擎已把 moveBonusAP 算进 canAfford）；命中/威胁镜像已含闪避加成。
+  function bestMoveBoost(ctx, unit, info, ab) {
+    if ((unit.moveBonusAP || 0) > 0) return null;
+    var mv = unitMoveOf(unit) || 0;
+    if (!(mv > 0)) return null;
+    var boostAP = ab.moveAP != null ? Math.max(1, Math.floor(ab.moveAP)) : 2;
+    var boostEv = ab.evasionBonus != null ? Math.max(0, Number(ab.evasionBonus)) : 20;
+    var cpCost = ab.cpCost != null ? ab.cpCost : 1;
+    if (cpCost > 0 && cpAvailable(ctx, unit) < cpCost) return null;
+    var apN = Math.max(0, unit.ap || 0);
+    var probe = Object.assign({}, unit, { moveBonusAP: boostAP, moveBonusEvasion: boostEv });
+    var defNow = 0, defBoost = 0;
+    try { defNow = incomingDamageValue(ctx, unit, unit); defBoost = incomingDamageValue(ctx, unit, probe); } catch (e) { defNow = 0; defBoost = 0; }
+    var defGain = Math.max(0, defNow - defBoost);
+    var reachNow = mv * apN;
+    var reachBoost = mv * (apN + boostAP);
+    var myCells = unitCellsNow(unit);
+    var weaponRange = 0;
+    var ws = unit.weapons || [];
+    for (var wi = 0; wi < ws.length; wi++) {
+      var r = effectiveRangeFor(ctx, unit, ws[wi]); // v0.43 有效射程（被精神干扰时减半）
+      if (r > weaponRange) weaponRange = r;
+    }
+    var needReach = false;
+    // 目标 1：进入任一武器的射程/近战距离；炮塔工程师不为了追敌开马力（支援位靠后）
+    if (!isTurretSupport(unit)) {
+      for (var ei = 0; ei < ctx.enemies.length && !needReach; ei++) {
+        var e = ctx.enemies[ei];
+        var d = minDistBetweenCells(myCells, unitCellsNow(e));
+        var need = Math.max(0, d - weaponRange);
+        if (need > reachNow + 1e-9 && need <= reachBoost + 1e-9) needReach = true;
+      }
+    } else if ((unit.charge || 0) > 0) {
+      // v0.35 反馈②：有充能但身边没有“下一轮可开火”的布置格 → 开马力前压到距敌≤9（相邻布置格距敌≤8）；
+      // 只要这一轮额外移动能走到（即使普通 AP 也够），就先开马力（+2 移动 AP 且闪避 +20），再移动/布置。
+      var nearestE = 99;
+      for (var ei2 = 0; ei2 < ctx.enemies.length; ei2++) {
+        var dE = minDistBetweenCells(myCells, unitCellsNow(ctx.enemies[ei2]));
+        if (dE < nearestE) nearestE = dE;
+      }
+      var needE = Math.max(0, nearestE - 9);
+      if (needE > 1e-9 && needE <= reachBoost + 1e-9) needReach = true;
+    }
+    // 目标 2：到舰骸旁（布置/回收）或据点（站上去）
+    var arena = ctx.arena;
+    if (!needReach && arena && arena.terrain) {
+      for (var y = 0; y < arena.height && !needReach; y++) for (var x = 0; x < arena.width; x++) {
+        var tid = arena.terrain[y] && arena.terrain[y][x];
+        if (tid !== 'wreck') continue;
+        var dw = WG.hexDistance(unit.x, unit.y, x, y);
+        var needW = Math.max(0, dw - 1);
+        if (needW > reachNow + 1e-9 && needW <= reachBoost + 1e-9) { needReach = true; break; }
+      }
+    }
+    if (!needReach && !isTurretSupport(unit) && ctx.objectives) {
+      for (var oi = 0; oi < ctx.objectives.length; oi++) {
+        var o = ctx.objectives[oi];
+        var dObj = WG.hexDistance(unit.x, unit.y, o.x, o.y);
+        if (dObj > reachNow + 1e-9 && dObj <= reachBoost + 1e-9) { needReach = true; break; }
+      }
+    }
+    // v0.40：必须有“明确的移动方案”才开马力（避免只吃闪避 buff / 浪费 1CP）。
+    // 用带额外 AP 的 probe 评估最佳落点；纯防御收益但无值得走的位 → 不用。
+    var bestMv = null, curVal = 0;
+    try {
+      var ce = evalHex(ctx, unit, unit.x, unit.y, unit.facing, apN, true);
+      curVal = (ce.base || 0) + (ce.offense || 0);
+      bestMv = bestMove(ctx, probe, apN);
+    } catch (eM) { bestMv = null; }
+    if (!bestMv) return null;
+    var moveGain = bestMv.value - curVal;
+    if (!(moveGain > 1.5 || needReach)) return null; // 没有值得走的位就不为 buff 用
+    var gain = 0;
+    if (defGain > 0.5) gain += defGain;
+    // 需要额外移动才能到位：给足移动收益（高于普通“先走一步”的落点改善，才会先开马力；安全放塔价值仍更高）
+    if (needReach) gain += 14;
+    if (moveGain > 0) gain += Math.min(8, moveGain * 0.5);
+    if (!(gain > 2)) return null;
+    return { value: gain, defGain: defGain, needReach: needReach, moveGain: moveGain, plan: { x: bestMv.x, y: bestMv.y } };
+  }
+
+  // v0.41 目标标记（apex_mark / markTarget）：1AP/0CP/射程10/每回合1次；目标敌方单位。
+  // 价值 = 己方所有攻击者对被标记者 +markBonus 命中带来的期望增益（本次+下一轮）+ 目标优先级；已标记/低价值不重复。
+  function bestMarkTarget(ctx, unit, info, ab) {
+    var state = ctx.state;
+    if (typeof WG.getAbilityTargets !== 'function') return null;
+    var targets = [];
+    try { targets = WG.getAbilityTargets(state, unit.uid, info.id) || []; } catch (e) { return null; }
+    if (!targets.length) return null;
+    var bonus = ab.markBonus != null ? Number(ab.markBonus) : 10;
+    if (!(bonus > 0)) return null;
+    var best = null;
+    for (var ti = 0; ti < targets.length; ti++) {
+      var bt = targets[ti];
+      var target = WG.getUnit(state, bt.targetUid || bt.uid);
+      if (!target || target.hp <= 0 || target.side === unit.side) continue;
+      // 已被己方标记且仍生效：不重复（重复施放只刷新，浪费 1AP；除非已过期）
+      if (target.markedBySide === unit.side && target.markedUntilRound != null && state.round <= target.markedUntilRound) continue;
+      var coverT = effectiveCoverAt(ctx, ctx.arena, target);
+      var blocksT = blocksLaserAt(ctx, ctx.arena, target.x, target.y);
+      var gain = 0;
+      for (var ai = 0; ai < ctx.allies.length; ai++) {
+        var ally = ctx.allies[ai];
+        if (!ally || ally.hp <= 0 || ally.boarded) continue;
+        for (var wi = 0; wi < (ally.weapons || []).length; wi++) {
+          if (!weaponUsable(ally, wi, state)) continue;
+          var wp = ally.weapons[wi];
+          if (wp.overwatchOnly) continue;
+          if (!weaponDomainOk(ctx, ally, wp, target)) continue;
+          var dd = minDistBetweenCells(unitCellsNow(ally), unitCellsNow(target));
+          if (dd < (wp.minRange || 0) || dd > effectiveRangeFor(ctx, ally, wp)) continue; // v0.43 有效射程
+          var h0 = estimateHit(ctx, ally, target, wp, target.x, target.y, coverT, blocksT, 0, null, crossfirePenaltyFor(target, ally.x, ally.y, target.x, target.y));
+          if (h0 < 0) continue;
+          var h1 = (h0 >= 100) ? 100 : Math.max(5, Math.min(95, h0 + bonus));
+          if (h1 <= h0) continue;
+          var ex0 = expectedDamage(wp, target, h0 / 100, ally), ex1 = expectedDamage(wp, target, h1 / 100, ally);
+          var wt = worthOf(ctx, target);
+          var g = (ex1.hpDamage - ex0.hpDamage) * wt + (ex1.shieldDamage - ex0.shieldDamage) * wt * 0.3 + (ex1.killProb - ex0.killProb) * wt * 1.6;
+          if (g > 0) gain += g;
+        }
+      }
+      var val = gain + 0.15 * worthOf(ctx, target);
+      if (!best || val > best.value + 1e-9) {
+        best = { value: val, target: { targetUid: target.uid, arenaId: unit.arenaId, x: target.x, y: target.y }, targetUid: target.uid };
+      }
+    }
+    return best;
+  }
+
+  // v0.43 精神干扰（rangeDebuff）：1AP/0CP/冷却1；以自身为中心半径4，同战场敌方武器有效射程减半（最低1），至下一轮。
+  // 价值 = 己方全体“来袭伤害”在干扰前后的差值（团队收益）+ 受影响/实际降射程敌人数的小额控制价值；无敌人/无射程变化/收益低不用。
+  function bestSpiritJam(ctx, unit, info, ab) {
+    var state = ctx.state;
+    var radius = ab.radius != null ? Math.max(0, Number(ab.radius)) : 4;
+    var mult = ab.rangeMultiplier != null ? Math.max(0.01, Math.min(1, Number(ab.rangeMultiplier))) : 0.5;
+    var minR = ab.minWeaponRange != null ? Math.max(0, Math.floor(Number(ab.minWeaponRange))) : 1;
+    if (!(radius > 0) || mult >= 1) return null;
+    var affected = [], changed = 0;
+    var myCells = unitCellsNow(unit);
+    for (var ei = 0; ei < ctx.enemies.length; ei++) {
+      var e = ctx.enemies[ei];
+      if (!e || e.hp <= 0 || e.boarded) continue;
+      if (minDistBetweenCells(myCells, unitCellsNow(e)) > radius) continue;
+      var any = false;
+      for (var wi = 0; wi < (e.weapons || []).length; wi++) {
+        var w = e.weapons[wi];
+        var base = w && w.range != null ? Number(w.range) : 0;
+        if (!(base > 0) || base <= 1) continue;
+        var eff = Math.max(minR, Math.floor(base * mult));
+        if (eff < base) { any = true; break; }
+      }
+      if (any) { affected.push(e); changed++; }
+    }
+    if (!affected.length || !changed) return null;
+    var allies = [];
+    for (var ai = 0; ai < ctx.allies.length; ai++) {
+      var al = ctx.allies[ai];
+      if (al && al.hp > 0 && !al.boarded) allies.push(al);
+    }
+    var before = 0, after = 0, saves = [];
+    try {
+      for (var bi = 0; bi < allies.length; bi++) before += incomingDamageValue(ctx, allies[bi], allies[bi]);
+      for (var si = 0; si < affected.length; si++) {
+        var en = affected[si];
+        saves.push({ e: en, u: en.rangeDebuffUntilRound, f: en.rangeDebuffFactor, m: en.rangeDebuffMinRange });
+        en.rangeDebuffUntilRound = state.round + (ab.durationRounds != null ? Math.max(0, Math.floor(Number(ab.durationRounds))) : 1);
+        en.rangeDebuffFactor = mult;
+        en.rangeDebuffMinRange = minR;
+      }
+      for (var af = 0; af < allies.length; af++) after += incomingDamageValue(ctx, allies[af], allies[af]);
+    } finally {
+      for (var ri = 0; ri < saves.length; ri++) {
+        saves[ri].e.rangeDebuffUntilRound = saves[ri].u;
+        saves[ri].e.rangeDebuffFactor = saves[ri].f;
+        saves[ri].e.rangeDebuffMinRange = saves[ri].m;
+      }
+    }
+    var gain = Math.max(0, before - after);
+    // 收益过低（没有实际威胁削减、敌人也少）不为用而用；阈值在 chooseAction 里再过 abilityThreshold
+    if (!(gain > 0.2) && changed < 2) return null;
+    var val = gain * 1.4 + Math.min(4, changed * 0.5);
+    if (!(val > 0)) return null;
+    return { value: val, gain: gain, affected: changed, target: { x: unit.x, y: unit.y, arenaId: unit.arenaId }, targetUid: unit.uid };
+  }
+
+  // v0.36 放飞空天战机（launchFighter）：2AP/0CP/每回合1次；机库>0/有落点/本轮次数由引擎 legal 保证。
+  // 新机本回合可行动（引擎 ready）；航母用 2AP 换 1 架战机（放完余 1AP 可移动/撤离）；无敌人/无战机模板不浪费。
+  function bestLaunchFighter(ctx, unit, info, ab) {
+    if (!ctx.enemies || !ctx.enemies.length) return null;
+    if (!((unit.hangar || 0) > 0)) return null;
+    var tpl = ctx.content.units && ctx.content.units[(ab.fighterTemplate || 'concord_spacefighter')];
+    var fw = tpl ? computeWorth(ctx.content, unit.side, tpl.hp || 0, tpl.shield || 0, tpl.orbitPower || 0, tpl.weapons, tpl.abilities, tpl.role) : 5;
+    var value = 14 + fw * 2.2 + (tpl && tpl.fighter ? 2 : 0);
+    return { value: value, target: { arenaId: unit.arenaId, x: unit.x, y: unit.y } };
   }
 
   function healValue(ctx, unit, ab) {
@@ -2684,7 +3387,7 @@
         var ew = e.weapons[ei];
         if (!weaponUsable(e, ei, ctx.state)) continue;
         if (!weaponDomainOk(ctx, e, ew, unit)) continue;
-        if (d < (ew.minRange || 0) || d > (ew.range != null ? ew.range : 0)) continue;
+        if (d < (ew.minRange || 0) || d > effectiveRangeFor(ctx, e, ew)) continue; // v0.43 有效射程
         var eMelee = weaponIsMelee(ew);
         if (rules.facingArcs && !ew.indirect && !eMelee && !WG.arcContains(e.facing, e.arc, e.x, e.y, myNearCell.x, myNearCell.y)) continue;
         if (losNeed && !ew.indirect && !eMelee && !antiAirVsDescending(ctx, ew, unit)) {
@@ -2717,7 +3420,7 @@
         if (!weaponUsable(unit, wi, ctx.state)) continue;
         if (!weaponDomainOk(ctx, unit, wp, e)) continue;
         var d = unitsMinDist(unit, e); // v0.7 边缘距离
-        if (d > (wp.range != null ? wp.range : 0) + 2) continue;
+        if (d > effectiveRangeFor(ctx, unit, wp) + 2) continue; // v0.43 有效射程 + 警戒余量
         var pen = wp.ciws ? 0 : owPenalty; // v0.8 CIWS 免警戒 −10
         var hit = estimateHit(ctx, unit, e, wp, e.x, e.y, ctx.enemyCover[e.uid] || 0, false, pen, { uid: unit.uid, x: unit.x, y: unit.y }, crossfirePenaltyFor(e, unit.x, unit.y, e.x, e.y));
         if (hit < 0) continue;
@@ -2750,7 +3453,7 @@
     return false;
   }
   // 轨道阶段：是否为（本回合地面阶段的）增援留 1 CP。
-  // 地面阶段：若有轨道打击能力且轨道控制可争，为下一轮轨道阶段留 1 CP（否则永远凑不出“增援+轰炸”）。
+  // 地面阶段：v0.37 旧船回 2CP（巡洋舰轰炸/激光、护卫舰激光）→ 为下一轮留 1 CP；天谴者 0CP 轰炸不占预算（其 1CP 激光仍需）。
   function hasGroundArena(state) {
     for (var i = 0; i < state.arenaOrder.length; i++) {
       var t = state.arenas[state.arenaOrder[i]].type;
@@ -2767,7 +3470,8 @@
       if (u.side !== side) continue;
       for (var j = 0; j < (u.abilities || []).length; j++) {
         var ab = state.content.abilities && state.content.abilities[u.abilities[j]];
-        if (ab && ab.requiresOrbitalControl && (ab.effect === 'strike' || ab.effect === 'orbitalLaser')) return true;
+        // v0.36：轨道轰炸 0CP/1AP，不再需要为它留 CP；仍需 CP 的轨道技能（激光 2AP1CP）才留
+        if (ab && ab.requiresOrbitalControl && (ab.effect === 'strike' || ab.effect === 'orbitalLaser') && (ab.cpCost || 0) > 0) return true;
       }
     }
     return false;
@@ -2853,6 +3557,39 @@
           bestVal = vEb;
           best = { type: 'ability', abilityId: info.id, ab: ab, target: { x: unit.x, y: unit.y, arenaId: unit.arenaId }, value: vEb, label: ab.name || info.id };
         }
+      } else if (ab.effect === 'launchFighter') {
+        // v0.36 放飞空天战机：2AP/0CP/每回合1次；引擎 legal 已拦机库空/无落点/本轮已用；无敌人不浪费
+        if (ap < apCost) continue;
+        var lv = bestLaunchFighter(ctx, unit, info, ab);
+        if (!lv || !(lv.value > 0)) continue;
+        // v0.36：航母的首要任务是放飞（2AP；放完仍余 1AP 移动/撤离；0AP 武器/攻击仍可在之后执行）——先放飞再加权比较
+        var vLv = curBase + lv.value + sumPairs(nowPairs, ap - apCost, 0) + 1000;
+        if (vLv > bestVal + 1e-6) {
+          bestVal = vLv;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: lv.target, value: vLv, label: ab.name || info.id };
+        }
+      } else if (ab.effect === 'markTarget') {
+        // v0.41 目标标记：1AP/0CP/每回合1次；让己方所有攻击对目标 +markBonus 命中（本次+下一轮）；已标记不重复、低价值不浪费
+        if (ap < apCost) continue;
+        var mk = bestMarkTarget(ctx, unit, info, ab);
+        if (!mk || !(mk.value > 0)) continue;
+        if (mk.value < abilityThreshold(ctx, ab)) continue;
+        var vMk = curBase + mk.value + sumPairs(nowPairs, ap - apCost, 0);
+        if (vMk > bestVal + 1e-6) {
+          bestVal = vMk;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: mk.target, value: vMk, label: ab.name || info.id };
+        }
+      } else if (ab.effect === 'rangeDebuff') {
+        // v0.43 精神干扰：1AP/0CP/冷却1；以自身为中心半径4；敌方武器有效射程减半（最低1）至下一轮；无伤、不影响技能/轨道/跳帮/陨星。
+        if (ap < apCost) continue;
+        var sj = bestSpiritJam(ctx, unit, info, ab);
+        if (!sj || !(sj.value > 0)) continue;
+        if (sj.value < abilityThreshold(ctx, ab)) continue;
+        var vSj = curBase + sj.value + sumPairs(nowPairs, ap - apCost, 0);
+        if (vSj > bestVal + 1e-6) {
+          bestVal = vSj;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: sj.target, value: vSj, label: ab.name || info.id };
+        }
       } else if (ab.effect === 'sabotage') {
         var svAb = bestSabotage(ctx, unit, info, ab);
         if (!svAb || !(svAb.value > 0)) continue;
@@ -2861,6 +3598,37 @@
         if (vSab > bestVal + 1e-6) {
           bestVal = vSab;
           best = { type: 'ability', abilityId: info.id, ab: ab, target: svAb.target, value: vSab, label: ab.name || info.id };
+        }
+      } else if (ab.effect === 'deployTurret') {
+        // v0.35 布置自动炮塔：消耗 1 充能（1AP/0CP）；无充能/无合法格/无敌人不选；目标只信引擎 getAbilityTargets
+        if (ap < apCost) continue;
+        var dv = bestDeploy(ctx, unit, info, ab);
+        if (!dv || !(dv.value > 0)) continue;
+        if (dv.value < abilityThreshold(ctx, ab)) continue;
+        var vDv = curBase + dv.value + sumPairs(nowPairs, ap - apCost, 0);
+        if (vDv > bestVal + 1e-6) {
+          bestVal = vDv;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: dv.target, value: vDv, label: ab.name || info.id };
+        }
+      } else if (ab.effect === 'salvageCharge') {
+        // v0.35 废物利用：舰骸回收 +1 充能（1AP/0CP；舰骸保留）；充能满/无舰骸不选；与攻击比价（无更好行动才回收）
+        if (ap < apCost) continue;
+        var scv = bestSalvageCharge(ctx, unit, info, ab);
+        if (!scv || !(scv.value > 0)) continue;
+        if (scv.value < abilityThreshold(ctx, ab)) continue;
+        var vSc = curBase + scv.value + sumPairs(nowPairs, ap - apCost, 0);
+        if (vSc > bestVal + 1e-6) {
+          bestVal = vSc;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: scv.target, value: vSc, label: ab.name || info.id };
+        }
+      } else if (ab.effect === 'moveBoost') {
+        // v0.35 开足马力：0AP/1CP；受威胁或额外移动能到位时才用；生效中引擎不允许重复（bestMoveBoost 也跳过）
+        var mbv = bestMoveBoost(ctx, unit, info, ab);
+        if (!mbv || !(mbv.value > 0)) continue;
+        var vMb = curBase + mbv.value + sumPairs(nowPairs, ap, 0);
+        if (vMb > bestVal + 1e-6) {
+          bestVal = vMb;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: { arenaId: unit.arenaId, x: unit.x, y: unit.y }, value: vMb, label: ab.name || info.id };
         }
       } else if (ab.effect === 'boardShip') {
         // v0.20 跳帮：2AP；目标舰近战累计≥maxHp×1/4 且 ≤1 格；下回合舰毁、Angel 不可选中
@@ -2920,7 +3688,8 @@
           if (!ev || !(ev.value > 0)) continue;
           if (ev.value < abilityThreshold(ctx, ab)) continue;
         }
-        var vAb = curBase + ev.value + sumPairs(nowPairs, ap - apCost, 0);
+        var actAP = (ab.effect === 'wreckPush' && ev.free) ? 0 : apCost; // v0.44：免费星陨 0AP
+        var vAb = curBase + ev.value + sumPairs(nowPairs, ap - actAP, 0);
         if (vAb > bestVal + 1e-6) {
           bestVal = vAb;
           best = { type: 'ability', abilityId: info.id, ab: ab, target: ev.target, value: vAb, label: ab.name || info.id, wreckId: ev.wreckId };
@@ -2942,17 +3711,25 @@
     }
 
     // ---- 移动（v0.26：非舰每次 1AP；战舰每回合前 N 次免费；可多次移动；AP0 有免费舰移仍可动）
+    var boostMove = null; // v0.40：开足马力生效中必须把额外移动 AP 真的用掉（优先连续移动）
     if (unitMoveOf(unit) > 0) {
       var miC = moveInfoOf(state, unit);
       if (miC && miC.ok && miC.canAfford) {
         var mvCost = miC.cost || 0;
-        var mv = bestMove(ctx, unit, ap - mvCost); // 移动后剩余 AP = ap − cost
-        if (mv && mv.value > bestVal + 1e-6) {
-          bestVal = mv.value;
-          best = { type: 'move', x: mv.x, y: mv.y, value: mv.value };
+        // v0.35：移动优先扣 moveBonusAP（只用于移动）；移动后正常 AP = ap − (cost − 额外AP支付部分)
+        var bonusPay = Math.min(unit.moveBonusAP || 0, mvCost);
+        var mv = bestMove(ctx, unit, ap - (mvCost - bonusPay)); // 移动后剩余 AP
+        if (mv) {
+          if ((unit.moveBonusAP || 0) > 0) boostMove = { type: 'move', x: mv.x, y: mv.y, value: mv.value };
+          if (mv.value > bestVal + 1e-6) {
+            bestVal = mv.value;
+            best = { type: 'move', x: mv.x, y: mv.y, value: mv.value };
+          }
         }
       }
     }
+    // v0.40：用了 full_throttle 后，后续动作优先移动（用额外移动 AP 机动），不为 buff 停手/只做别的
+    if (boostMove) return boostMove;
 
     // ---- 转向（v0.8：0 AP，但本次激活命中 −15；转完还能打才值）
     if (!isMissionCmd && rules.facingArcs && unit.arc < 360 && !unit.turnPenalty) {
@@ -2983,8 +3760,31 @@
     return best;
   }
 
+  // v0.38：AP0 时是否仍有 0AP 行动（近身格斗 AP1 + 移动后近战折扣 = 0AP；或 0AP 技能）。
+  // 旧逻辑只检查 0AP 技能，导致“移动后用 0AP 近身格斗”被提前结束激活；新近战需要它。
+  function hasZeroCostAction(state, uid) {
+    var u = WG.getUnit(state, uid);
+    if (!u) return false;
+    try {
+      var lz = WG.getLegalAbilities(state, uid) || [];
+      for (var zi = 0; zi < lz.length; zi++) {
+        if (lz[zi] && lz[zi].ok && lz[zi].ability && (lz[zi].ability.apCost != null ? lz[zi].ability.apCost : 1) === 0) return true;
+      }
+    } catch (e0) { /* ignore */ }
+    for (var wi = 0; wi < (u.weapons || []).length; wi++) {
+      var wp = u.weapons[wi];
+      if (wp.overwatchOnly) continue;
+      var ac = attackCostOf(state, u, wi);
+      if (!ac || !ac.ok || !ac.affordable || ac.cost > 0) continue;
+      try { if ((WG.getAttackTargets(state, uid, wi) || []).length) return true; } catch (e1) { /* ignore */ }
+    }
+    return false;
+  }
+
   // ================================================================ 执行一次激活
-  function runActivation(state, side, uid, w) {
+  function runActivation(state, side, uid, w, actOpts) {
+    var maxActions = (actOpts && isNum(actOpts.maxActions) && actOpts.maxActions >= 1) ? Math.floor(actOpts.maxActions) : null; // v0.40/task-45：演示用逐动作
+    var limitReached = false;
     var actions = [];
     var summary = [];
     var guard = 0, fails = 0;
@@ -3001,18 +3801,9 @@
       var miLoop = moveInfoOf(state, uid);
       if (u.ap <= 0) {
         var canMv0 = miLoop && miLoop.ok && miLoop.canAfford;
-        if (u.moved && !canMv0) break; // 已移动且 AP0（无免费舰移）→ 激活结束
-        if (!u.moved && !canMv0) {
-          // 未移动、AP0：仅在还有 0AP 技能（如委以重任）时继续；否则结束
-          var zOk0 = false;
-          try {
-            var lz = WG.getLegalAbilities(state, uid) || [];
-            for (var zi = 0; zi < lz.length; zi++) {
-              if (lz[zi] && lz[zi].ok && lz[zi].ability && (lz[zi].ability.apCost != null ? lz[zi].ability.apCost : 1) === 0) { zOk0 = true; break; }
-            }
-          } catch (e0) { zOk0 = false; }
-          if (!zOk0) break;
-        }
+        // v0.38：0AP 行动（近身格斗移动后折扣 / 0AP 技能）仍可继续；没有才结束
+        var zOk0 = hasZeroCostAction(state, uid);
+        if (!canMv0 && !zOk0) break;
       }
       if (state.activeSide !== side || state.phase !== startArena) break;
       var ctx = buildCtx(state, side, w);
@@ -3045,8 +3836,10 @@
             var aname = (state.arenas[swRes.arenaId] && state.arenas[swRes.arenaId].name) || swRes.arenaId || '';
             actions.push({ type: 'switchDomain', toDomain: step.toDomain, fromDomain: swRes.fromDomain, arenaId: swRes.arenaId, x: swRes.x, y: swRes.y, cost: swRes.cost, arenaChanged: !!swRes.arenaChanged, descending: swRes.fromDomain === 'space' && (swRes.toDomain === 'ground' || swRes.toDomain === 'air') });
             summary.push((swRes.arenaChanged ? '转场→' : '换形态→') + dname + (swRes.arenaChanged ? '（' + aname + '）' : ''));
+            if (maxActions && actions.length >= maxActions) { limitReached = true; break; }
             if (swRes.arenaChanged) break;
           }
+          if (limitReached) break;
           if (didSwitch) {
             if (state.winner) break;
             var uAfter = WG.getUnit(state, uid);
@@ -3065,13 +3858,13 @@
         var tname = target ? target.name : '目标';
         res = WG.attack(state, uid, choice.targetUid, choice.wi);
         if (res && res.ok) {
-          actions.push({ type: 'attack', weaponIndex: choice.wi, targetUid: choice.targetUid, hit: !!res.hit, killed: !!res.killed, damage: res.damage, hpDamage: res.hpDamage, deflected: !!res.deflected, recoil: res.recoil || null, targetDescending: !!(target && target.descending && target.descendingRound === state.round), crossfirePenalty: res.crossfirePenalty || 0 });
+          actions.push({ type: 'attack', weaponIndex: choice.wi, targetUid: choice.targetUid, targetX: target ? target.x : undefined, targetY: target ? target.y : undefined, hit: !!res.hit, killed: !!res.killed, damage: res.damage, hpDamage: res.hpDamage, deflected: !!res.deflected, recoil: res.recoil || null, targetDescending: !!(target && target.descending && target.descendingRound === state.round), crossfirePenalty: res.crossfirePenalty || 0 });
           label = (res.hit ? (res.killed ? '击毁 ' : '命中 ') : '未命中 ') + tname;
         }
       } else if (choice.type === 'ability') {
         res = WG.useAbility(state, uid, choice.abilityId, choice.target);
         if (res && res.ok) {
-          actions.push({ type: 'ability', abilityId: choice.abilityId, affected: res.affected, healed: res.healed, shieldRestored: res.shieldRestored, friendlyFire: !!res.friendlyFire, laser: !!res.laser, beamId: res.beamId || null, reactions: (res.reactions && res.reactions.length) ? res.reactions.length : 0, x: choice.target && choice.target.x, y: choice.target && choice.target.y, objectiveId: choice.target && choice.target.objectiveId, objectiveVp: res.objectiveVp != null ? res.objectiveVp : undefined, vpGained: res.vpGained != null ? res.vpGained : undefined, apGain: res.apGain, boarded: !!res.boarded, targetUid: res.targetUid || (choice.target && choice.target.targetUid) || undefined, shipName: res.shipName || undefined });
+          actions.push({ type: 'ability', abilityId: choice.abilityId, arenaId: (choice.target && choice.target.arenaId) || state.phase, affected: res.affected, healed: res.healed, shieldRestored: res.shieldRestored, friendlyFire: !!res.friendlyFire, laser: !!res.laser, beamId: res.beamId || null, reactions: (res.reactions && res.reactions.length) ? res.reactions.length : 0, x: choice.target && choice.target.x, y: choice.target && choice.target.y, objectiveId: choice.target && choice.target.objectiveId, objectiveVp: res.objectiveVp != null ? res.objectiveVp : undefined, vpGained: res.vpGained != null ? res.vpGained : undefined, apGain: res.apGain, boarded: !!res.boarded, targetUid: res.targetUid || (choice.target && choice.target.targetUid) || undefined, shipName: res.shipName || undefined });
           label = (choice.label || choice.abilityId) + (res.affected != null ? '×' + res.affected : '');
         }
       } else if (choice.type === 'move') {
@@ -3097,12 +3890,14 @@
       }
       fails = 0;
       if (label) summary.push(label);
+      if (maxActions && actions.length >= maxActions) { limitReached = true; break; }
       if (choice.type === 'move' && res && res.died) break;
     }
     // 收尾：若该单位仍是当前行动方且没结束，结束它的激活（保证每次调用都有进展）
+    // v0.40/task-45：达到 maxActions 时直接停（不提前 endActivation），后续 act 可继续同一单位。
     var fin = WG.getUnit(state, uid);
     // v0.13：AP0 未移动仍可移动；若 AI 选择不再动（结束/没法动）要主动结束激活（否则会卡在 AP0 未 done）
-    if (!state.winner && fin && !fin.done && state.activeSide === side && state.phase === startArena) { // v0.26：AI 决定结束时主动结束激活（AP/免费移动用尽或不再动）
+    if (!limitReached && !state.winner && fin && !fin.done && state.activeSide === side && state.phase === startArena) { // v0.26：AI 决定结束时主动结束激活（AP/免费移动用尽或不再动）
       var er = WG.endActivation(state, uid);
       if (er && er.ok) { actions.push({ type: 'end' }); }
     }
@@ -3162,6 +3957,8 @@
           score += 7;
         } else if (ab.effect === 'blink') {
           score += 2.5;
+        } else if (ab.effect === 'launchFighter') {
+          score += 20; // v0.36：航母先手放飞（2AP），新机本回合可行动
         }
       }
       var uCells = unitCellsNow(u);
@@ -3290,6 +4087,8 @@
     if (!state || state.winner) return { ok: false, unitUid: null, error: '对局已经结束' };
     var side = state.activeSide;
     if (side !== 'concord' && side !== 'apex') return { ok: false, unitUid: null, error: '未知行动方：' + side };
+    var maxActions = (opts && isNum(opts.maxActions) && opts.maxActions >= 1) ? Math.floor(opts.maxActions) : null;
+    if (!maxActions && partialByState) partialByState.delete(state); // 默认调用保持旧行为
     var raw = null;
     if (opts && opts.doctrine != null) raw = opts.doctrine;
     else if (state.doctrine && state.doctrine[side] != null) raw = state.doctrine[side];
@@ -3312,13 +4111,32 @@
     var ready = WG.getReadyUnits(state, side);
     if (!ready.length) return { ok: false, unitUid: null, error: '没有可行动单位' };
     var ctx = buildCtx(state, side, w);
-    var unit = pickUnit(state, ctx, ready);
+    var unit = null;
+    // v0.40/task-45：上次 maxActions 停在半途的单位优先继续（同一单位），保持“移动→攻击→技能”的连贯逐动作演示。
+    if (maxActions && partialByState) {
+      var mark = partialByState.get(state);
+      if (mark && mark.side === side) {
+        var marked = WG.getUnit(state, mark.uid);
+        if (marked && !marked.done && !marked.boarded && marked.arenaId === state.phase && ready.some(function (x) { return x.uid === mark.uid; })) unit = marked;
+      }
+      if (!unit) partialByState.delete(state);
+    }
+    if (!unit) unit = pickUnit(state, ctx, ready);
     if (!unit) return { ok: false, unitUid: null, error: '没有可行动单位' };
-    // 3) 执行该单位的一次激活（含其 0~2 AP 动作）
-    var run = runActivation(state, side, unit.uid, w);
+    // 3) 执行该单位的一次激活（含其 0~2 AP 动作；传 maxActions 时最多执行 N 个动作）
+    var run = runActivation(state, side, unit.uid, w, opts);
+    if (maxActions && partialByState) {
+      var afterU = WG.getUnit(state, unit.uid);
+      if (afterU && !afterU.done && !afterU.boarded && !state.winner && state.activeSide === side && afterU.arenaId === state.phase && run.actions && run.actions.length >= maxActions) {
+        partialByState.set(state, { uid: unit.uid, side: side });
+      } else {
+        partialByState.delete(state);
+      }
+    }
     return {
       ok: run.ok !== false, unitUid: unit.uid, kind: 'activation',
-      summary: run.summary, actions: run.actions, error: run.error
+      summary: run.summary, actions: run.actions, error: run.error,
+      maxActions: maxActions || undefined
     };
   }
 
@@ -3352,9 +4170,17 @@
 
   // 调试/自检：AI 的命中率预估（应与引擎 v0.4 命中口径一致：ammo/laser/烟幕/围猎光环/下降中 cover=0）。
   // 返回 -1 表示“AI 认为打不到”（目标在烟幕内且武器是激光、或领域/高度不允许）。仅供测试核对，不是正式接口。
+  // v0.43 调试/自检：AI 有效射程镜像（应与 WG.getEffectiveWeaponRange 一致；精神干扰时减半）。
+  function debugEffectiveRange(state, uid, wi) {
+    var u = WG.getUnit(state, uid);
+    if (!u || !u.weapons || !u.weapons[wi]) return null;
+    var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
+    return effectiveRangeFor(ctx, u, u.weapons[wi]);
+  }
   function debugHit(state, attackerUid, targetUid, wi) {
     var attacker = WG.getUnit(state, attackerUid), target = WG.getUnit(state, targetUid);
     if (!attacker || !target) return null;
+    if (target.boardedBy) return -1; // v0.40：跳帮舰不可再被瞄准
     var wp = attacker.weapons[wi];
     if (!wp) return null;
     var ctx = buildCtx(state, attacker.side, resolveDoctrine(attacker.side, null), attacker.arenaId);
@@ -3369,8 +4195,10 @@
   function debugAttackValue(state, attackerUid, targetUid, wi) {
     var attacker = WG.getUnit(state, attackerUid), target = WG.getUnit(state, targetUid);
     if (!attacker || !target) return null;
+    if (target.boardedBy) return 0; // v0.40：跳帮中的舰不可再被瞄准/估值
     var wp = attacker.weapons[wi];
     if (!wp) return null;
+    if (wp.overwatchOnly) return null; // v0.36：只能警戒射击的武器不参与主动攻击估值
     var ctx = buildCtx(state, attacker.side, resolveDoctrine(attacker.side, null), attacker.arenaId);
     if (!ctx.arena || target.arenaId !== ctx.arena.id) return null;
     if (!weaponDomainOk(ctx, attacker, wp, target)) return null;
@@ -3385,6 +4213,7 @@
   function debugStrike(state, uid, abilityId) {
     var u = WG.getUnit(state, uid);
     if (!u) return null;
+    if ((u.abilities || []).indexOf(abilityId) < 0) return null; // v0.36：单位未拥有该技能（如护卫舰已无轨道轰炸）
     var ab = state.content.abilities && state.content.abilities[abilityId];
     if (!ab) return null;
     if (ab.requiresOrbitalControl && orbitalDisabledFor(state, u.side)) return null; // v0.6：轨道节点损失 → 不可用
@@ -3435,7 +4264,7 @@
   // 调试/自检：v0.10 多段期望（每段命中/盾/甲，DP 击杀概率）——返回 {hit, eSh, eHp, killProb}。
   function debugShotExpected(state, aUid, tUid, wi) {
     var a = WG.getUnit(state, aUid), t = WG.getUnit(state, tUid);
-    if (!a || !t) return null;
+    if (!a || !t || t.boardedBy) return null; // v0.40：跳帮舰不可再被瞄准
     var wp = a.weapons[wi]; if (!wp) return null;
     var ctx = buildCtx(state, a.side, resolveDoctrine(a.side, null), a.arenaId);
     if (!ctx.arena || t.arenaId !== ctx.arena.id) return null;
@@ -3449,6 +4278,7 @@
   function debugKillBonus(state, aUid, tUid, wi) {
     var a = WG.getUnit(state, aUid), t = WG.getUnit(state, tUid);
     if (!a || !t) return null;
+    if (t.boardedBy) return 0; // v0.40：跳帮舰不再作为目标
     var wp = a.weapons[wi]; if (!wp) return null;
     var ctx = buildCtx(state, a.side, resolveDoctrine(a.side, null), a.arenaId);
     if (!ctx.arena || t.arenaId !== ctx.arena.id) return null;
@@ -3468,6 +4298,7 @@
   function debugTargetBonus(state, aUid, tUid, wi) {
     var a = WG.getUnit(state, aUid), t = WG.getUnit(state, tUid);
     if (!a || !t) return null;
+    if (t.boardedBy) return 0; // v0.40：跳帮舰不再作为目标
     var ctx = buildCtx(state, a.side, resolveDoctrine(a.side, null), a.arenaId);
     if (!ctx.arena || t.arenaId !== ctx.arena.id) return null;
     return v08TargetBonus(ctx, a, t, a.weapons[wi] || null);
@@ -3496,12 +4327,29 @@
     var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
     return bestBlink(ctx, u, { id: abilityId, ability: ab });
   }
-  // 调试/自检：v0.5 轨道反应步数（与引擎 _orbitalReactionSteps 同口径：evasion − suppression*5 − aura）。
+  // 调试/自检：v0.5 轨道反应步数（与引擎 _orbitalReactionSteps 同口径：evasion − suppression×rules.suppressionPenalty − aura；v0.30 起每层 8）。
   function debugReactionSteps(state, uid) {
     var u = WG.getUnit(state, uid);
     if (!u) return null;
     var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
     return reactionStepsAt(ctx, u, u.x, u.y);
+  }
+  // 调试/自检：v0.35 工程师三技能估值（deployTurret / salvageCharge / moveBoost）。返回 best helper 结果或 null。
+  function debugSkillValue(state, uid, effect) {
+    var u = WG.getUnit(state, uid);
+    if (!u) return null;
+    var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
+    var info = null;
+    var abs = (typeof WG.getLegalAbilities === 'function') ? (WG.getLegalAbilities(state, uid) || []) : [];
+    for (var i = 0; i < abs.length; i++) if (abs[i].ability && abs[i].ability.effect === effect) { info = abs[i]; break; }
+    if (!info) return null;
+    var ab = info.ability;
+    if (effect === 'deployTurret') return bestDeploy(ctx, u, info, ab);
+    if (effect === 'salvageCharge') return bestSalvageCharge(ctx, u, info, ab);
+    if (effect === 'moveBoost') return bestMoveBoost(ctx, u, info, ab);
+    if (effect === 'markTarget') return bestMarkTarget(ctx, u, info, ab);
+    if (effect === 'rangeDebuff') return bestSpiritJam(ctx, u, info, ab);
+    return null;
   }
 
   return {
@@ -3511,6 +4359,7 @@
     playGame: playGame,
     _debugReach: debugReach,
     _debugHit: debugHit,
+    _debugEffectiveRange: debugEffectiveRange,
     _debugAttackValue: debugAttackValue,
     _debugStrike: debugStrike,
     _debugReactionSteps: debugReactionSteps,
@@ -3523,6 +4372,8 @@
     _debugSabotage: debugSabotage,
     _debugMeleeRisk: debugMeleeRisk,
     _debugOverwatchDanger: debugOverwatchDanger,
-    _debugTargetBonus: debugTargetBonus
+    _debugTargetBonus: debugTargetBonus,
+    _debugSkillValue: debugSkillValue,
+    _debugRecoil: debugRecoil
   };
 });

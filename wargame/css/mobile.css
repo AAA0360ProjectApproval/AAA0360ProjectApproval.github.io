@@ -1,1 +1,166 @@
-﻿/* ============================================================   星海推演 · 手机端适配   1) 首页简化文字  2) 对局横屏布局  3) 触摸手势  4) 长按属性面板   ============================================================ *//* 地图手势：禁掉浏览器默认的滚动/缩放/长按菜单 */.map-wrap { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }body { -webkit-tap-highlight-color: transparent; }/* 返回公示网（由 mobile.js 在 /wargame/ 路径下注入） */#back-site {  position: fixed; left: max(6px, env(safe-area-inset-left)); bottom: max(6px, env(safe-area-inset-bottom));  z-index: 99990; padding: 4px 8px; font-size: 10px; letter-spacing: .04em;  color: #9fb3c8; background: rgba(8, 18, 34, .88); border: 1px solid #2a4a66; border-radius: 4px;  text-decoration: none; font-family: "Cascadia Mono", Consolas, monospace; opacity: .8;}#back-site:hover { color: #5ee7ff; border-color: #5ee7ff; opacity: 1; }/* ---------- 横屏提示（竖屏手机进入对局时出现） ---------- */#rotate-hint { display: none; }@media (orientation: portrait) and (max-width: 900px) {  html[data-view="game"] #rotate-hint {    position: fixed; inset: 0; z-index: 99980; display: flex; align-items: center; justify-content: center;    padding: 24px; text-align: center; background: rgba(3, 6, 12, .95); backdrop-filter: blur(6px);  }}html.rotate-skipped #rotate-hint { display: none !important; }#rotate-hint .rh-box { max-width: 18rem; display: flex; flex-direction: column; align-items: center; gap: 10px; }.rh-icon { font-size: 40px; animation: rh-rot 1.8s ease-in-out infinite; }@keyframes rh-rot { 0%, 20% { transform: rotate(0deg); } 60%, 100% { transform: rotate(90deg); } }#rotate-hint h2 { font-size: 18px; letter-spacing: .1em; margin: 0; color: #fff; }#rotate-hint p { margin: 0 0 6px; font-size: 12px; color: #9fb3c8; line-height: 1.7; }/* ---------- 手机屏：首页简化 + 对局紧凑 ---------- */@media (max-width: 900px) {  /* 首页：只留标题、两个大按钮、想定卡片 */  .home { padding: 14px 14px 40px; }  .hero { grid-template-columns: 1fr !important; gap: 0 !important; }  .hero-art, .hero-sub, .hero-tags, .hero-stats, .hero-kicker, .home-foot, .home-note,  .home-section-head p, .scn-tag, .scn-cta, .feature-grid { display: none !important; }  .hero h1 { font-size: 40px; margin: 4px 0 14px; }  .hero-actions { gap: 8px; }  .hero-actions .btn { height: 40px; padding: 0 16px; }  .hero-actions [data-action="open-editor"] { display: none; }  .home-section { margin-top: 16px; }  .home-section-head { align-items: center; }  .home-section-head h2 { font-size: 15px; }  .scn-grid { gap: 8px; }  .scn-card { padding: 10px 12px; gap: 4px; }  .scn-card .scn-name { font-size: 15px; }  .scn-meta { font-size: 10px; gap: 8px; }  .home-section:has(.feature-grid) { display: none !important; }  /* 对局界面简化文字 */  .m-head p, .ng-label-note, .ng-scn-tag, .ng-selected-info, .ng-doc-desc,  .field-hint, .m-foot .foot-note,  .cmd-panel .cmd-sub, .turn-card > p, .turn-card .tips { display: none !important; }  /* 侧栏单位卡片：词条只留名字和数值；长解释、规则小字、预览全部收进「长按详情」 */  .side-scroll .uc-desc,  .side-scroll .trait-box,  .side-scroll .w-note,  .side-scroll .w-main > .w-meta ~ .w-meta,  .side-scroll .ab-desc,  .side-scroll .ab-note,  .side-scroll .bnote { display: none !important; }  .side-scroll .uc-sub { font-size: 10.5px; }  .modal-overlay { padding: 8px; }  .modal { max-height: calc(100vh - 16px); }  /* 顶栏：只留品牌图、回合/阶段/阵营、VP、CP、新对局/音效/动效 */  .topbar { height: auto; min-height: 46px; padding: 5px 8px; gap: 6px; flex-wrap: wrap; row-gap: 4px; }  .brand-text, .brand-sub, .scn-chip, .cmd-top, .top-spacer, .vp-goal { display: none !important; }  .brand { gap: 0; }  .brand-mark { width: 28px; height: 28px; }  .top-actions { gap: 4px; margin-left: auto; }  .top-actions .btn { height: 30px; padding: 0 7px; }  .top-actions .btn .btn-label { display: none !important; }  .top-actions .btn[data-action="open-editor"],  .top-actions .btn[data-action="open-batch"],  .top-actions .btn[data-action="open-help"] { display: none !important; }  .status-group { gap: 4px; }  .status-group .pill { height: 26px; padding: 0 7px; font-size: 10.5px; gap: 4px; }  .pill .pill-k { font-size: 10px; }  .cp-chips { font-size: 11px; gap: 4px; }  .vp-block { gap: 4px; transform: scale(.86); transform-origin: left center; }  /* 战场标签栏 */  .arena-bar { min-height: 34px; gap: 6px; flex-wrap: nowrap; }  .arena-tabs { padding: 2px; }  .arena-tab { height: 30px; padding: 0 9px; gap: 5px; }  .arena-tab .tab-name { font-size: 11.5px; }  .arena-tab .tab-arena { max-width: 64px; font-size: 9px; }  .ai-control { height: 30px; padding: 0 6px; font-size: 10px; }  .ai-control .ai-label { display: none; }  /* 简化文字：隐藏提示栏、图例、坐标读数 */  .hint-bar, .map-legend, .map-inspector { display: none !important; }  .map-wrap { padding: 30px 8px 24px; }  .map-chips { left: 8px; top: 8px; gap: 4px; }  .map-chip { height: 22px; padding: 0 8px; font-size: 10px; }  .map-zoom { right: 6px; bottom: 6px; gap: 3px; padding: 3px; }  .mz-btn { width: 28px; height: 28px; font-size: 11px; }  .map-zoom .mz-fit { width: auto; padding: 0 6px; font-size: 10px; }  .mz-label { display: none; }  .log-panel { height: 150px; }}/* ---------- 手机横屏对局：地图左、侧栏右，一屏放下 ---------- */@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {  html[data-view="game"] body { overflow: hidden; }  html[data-view="game"] .app { height: 100vh; min-height: 0; }  html[data-view="game"] .main { min-height: 0; }  html[data-view="game"] .topbar {    height: 42px; min-height: 42px; padding: 0 6px; gap: 5px; flex-wrap: nowrap; overflow: hidden; row-gap: 0;  }  html[data-view="game"] .topbar .brand-mark { width: 24px; height: 24px; }  html[data-view="game"] .topbar .top-actions { margin-left: 0; }  html[data-view="game"] .topbar .btn { height: 28px; }  html[data-view="game"] .work { flex-direction: row !important; overflow: hidden; }  html[data-view="game"] .battle { padding: 4px 6px; gap: 4px; }  html[data-view="game"] .map-stage { min-height: 0 !important; flex: 1; border-radius: 12px; }  html[data-view="game"] .sidebar {    width: 248px !important; flex: 0 0 248px; border-top: 0 !important; border-left: 1px solid var(--line); overflow: hidden;  }  html[data-view="game"] .side-scroll { max-height: none !important; overflow-y: auto !important; padding: 6px !important; }  html[data-view="game"] .log-panel { height: 112px; }  html[data-view="game"] .log-panel.is-collapsed { height: auto; }  html[data-view="game"] .arena-bar { min-height: 28px; }  html[data-view="game"] .arena-tab { height: 26px; }  html[data-view="game"] .map-wrap { padding: 26px 6px 20px; }  html[data-view="game"] .map-chips { left: 6px; top: 6px; }  html[data-view="game"] .map-zoom { right: 6px; bottom: 6px; }}/* ---------- 长按单位：完整详情（复用桌面版单位卡片，只读） ---------- */.unit-sheet-modal { width: min(620px, 100%); }.unit-sheet-modal .modal-body { overflow-y: auto; }.usheet { position: relative; padding: 6px 8px 10px; }.usheet-head { display: flex; align-items: baseline; gap: 8px; padding: 4px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }.usheet-t { font-size: 12px; letter-spacing: .1em; color: var(--gold); font-weight: 600; }.usheet-sub { font-size: 10px; color: var(--dim); }.usheet-close { margin-left: auto; position: sticky; top: 6px; z-index: 30; flex-shrink: 0; }.usheet .unit-card { border-radius: 12px; }/* 详情里只读：隐藏所有操作按钮，只留关闭按钮 */.usheet button:not(.usheet-close) { display: none !important; }@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {  .unit-sheet-modal { width: min(720px, 100%); }  .unit-sheet-modal .modal-body { max-height: calc(100vh - 16px); }}
+/* ============================================================
+   星海推演 · 手机端适配
+   1) 首页简化文字  2) 对局横屏布局  3) 触摸手势  4) 长按详情  5) 减轻手机 GPU 闪烁
+   ============================================================ */
+
+/* 地图手势：禁掉浏览器默认的滚动/缩放/长按菜单 */
+.map-wrap { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body { -webkit-tap-highlight-color: transparent; }
+
+/* ---------- 减轻手机 GPU 合成负担（缩放/拖动/看 AI 对打时的闪烁） ----------
+   整张 SVG 的投影滤镜、单位发光滤镜、地图装饰层在手机上逐帧重算会掉帧/闪；
+   去掉这些视觉效果后地图仍然可读（选中/可攻击光环还在）。 */
+@media (max-width: 900px), (pointer: coarse) {
+  .map-svg { filter: none !important; }
+  .map-stage::before, .map-stage::after { display: none !important; }
+  .unit.is-selected .u-body,
+  .unit.is-selected.side-apex .u-body,
+  .unit.is-targetable .u-body,
+  .unit.is-tweening { filter: none !important; }
+  .unit.is-acting .u-body { animation: none !important; }
+  .hl-target, .hl-ability, .hl-entry, .hl-domain, .hl-reach, .hl-range, .hl-deep,
+  .unit .u-target-ring { animation: none !important; }
+}
+
+/* 返回公示网（由 mobile.js 在 /wargame/ 路径下注入） */
+#back-site {
+  position: fixed; left: max(6px, env(safe-area-inset-left)); bottom: max(6px, env(safe-area-inset-bottom));
+  z-index: 99990; padding: 4px 8px; font-size: 10px; letter-spacing: .04em;
+  color: #9fb3c8; background: rgba(8, 18, 34, .88); border: 1px solid #2a4a66; border-radius: 4px;
+  text-decoration: none; font-family: "Cascadia Mono", Consolas, monospace; opacity: .8;
+}
+#back-site:hover { color: #5ee7ff; border-color: #5ee7ff; opacity: 1; }
+
+/* ---------- 横屏提示（竖屏手机进入对局时出现） ---------- */
+#rotate-hint { display: none; }
+@media (orientation: portrait) and (max-width: 900px) {
+  html[data-view="game"] #rotate-hint {
+    position: fixed; inset: 0; z-index: 99980; display: flex; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; background: rgba(3, 6, 12, .95); backdrop-filter: blur(6px);
+  }
+}
+html.rotate-skipped #rotate-hint { display: none !important; }
+#rotate-hint .rh-box { max-width: 18rem; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.rh-icon { font-size: 40px; animation: rh-rot 1.8s ease-in-out infinite; }
+@keyframes rh-rot { 0%, 20% { transform: rotate(0deg); } 60%, 100% { transform: rotate(90deg); } }
+#rotate-hint h2 { font-size: 18px; letter-spacing: .1em; margin: 0; color: #fff; }
+#rotate-hint p { margin: 0 0 6px; font-size: 12px; color: #9fb3c8; line-height: 1.7; }
+
+/* ---------- 手机屏：首页简化 + 对局紧凑 ---------- */
+@media (max-width: 900px) {
+  /* 首页：只留标题、两个大按钮、想定卡片 */
+  .home { padding: 14px 14px 40px; }
+  .hero { grid-template-columns: 1fr !important; gap: 0 !important; }
+  .hero-art, .hero-sub, .hero-tags, .hero-stats, .hero-kicker, .home-foot, .home-note,
+  .home-section-head p, .scn-tag, .scn-cta, .feature-grid { display: none !important; }
+  .hero h1 { font-size: 40px; margin: 4px 0 14px; }
+  .hero-actions { gap: 8px; }
+  .hero-actions .btn { height: 40px; padding: 0 16px; }
+  .hero-actions [data-action="open-editor"] { display: none; }
+  .home-section { margin-top: 16px; }
+  .home-section-head { align-items: center; }
+  .home-section-head h2 { font-size: 15px; }
+  .scn-grid { gap: 8px; }
+  .scn-card { padding: 10px 12px; gap: 4px; }
+  .scn-card .scn-name { font-size: 15px; }
+  .scn-meta { font-size: 10px; gap: 8px; }
+  .home-section:has(.feature-grid) { display: none !important; }
+
+  /* 对局界面简化文字 */
+  .m-head p, .ng-label-note, .ng-scn-tag, .ng-selected-info, .ng-doc-desc,
+  .field-hint, .m-foot .foot-note,
+  .cmd-panel .cmd-sub, .turn-card > p, .turn-card .tips { display: none !important; }
+
+  /* 侧栏单位卡片：词条只留名字和数值；长解释、规则小字、预览全部收进「长按详情」 */
+  .side-scroll .uc-desc,
+  .side-scroll .trait-box,
+  .side-scroll .w-note,
+  .side-scroll .w-main > .w-meta ~ .w-meta,
+  .side-scroll .ab-desc,
+  .side-scroll .ab-note,
+  .side-scroll .bnote { display: none !important; }
+  .side-scroll .uc-sub { font-size: 10.5px; }
+
+  .modal-overlay { padding: 8px; }
+  .modal { max-height: calc(100vh - 16px); }
+
+  /* 顶栏：只留品牌图、回合/阶段/阵营、VP、CP、新对局/音效/动效 */
+  .topbar { height: auto; min-height: 46px; padding: 5px 8px; gap: 6px; flex-wrap: wrap; row-gap: 4px; }
+  .brand-text, .brand-sub, .scn-chip, .cmd-top, .top-spacer, .vp-goal { display: none !important; }
+  .brand { gap: 0; }
+  .brand-mark { width: 28px; height: 28px; }
+  .top-actions { gap: 4px; margin-left: auto; }
+  .top-actions .btn { height: 30px; padding: 0 7px; }
+  .top-actions .btn .btn-label { display: none !important; }
+  .top-actions .btn[data-action="open-editor"],
+  .top-actions .btn[data-action="open-batch"],
+  .top-actions .btn[data-action="open-help"] { display: none !important; }
+  .status-group { gap: 4px; }
+  .status-group .pill { height: 26px; padding: 0 7px; font-size: 10.5px; gap: 4px; }
+  .pill .pill-k { font-size: 10px; }
+  .cp-chips { font-size: 11px; gap: 4px; }
+  .vp-block { gap: 4px; transform: scale(.86); transform-origin: left center; }
+
+  /* 战场标签栏 */
+  .arena-bar { min-height: 34px; gap: 6px; flex-wrap: nowrap; }
+  .arena-tabs { padding: 2px; }
+  .arena-tab { height: 30px; padding: 0 9px; gap: 5px; }
+  .arena-tab .tab-name { font-size: 11.5px; }
+  .arena-tab .tab-arena { max-width: 64px; font-size: 9px; }
+  .ai-control { height: 30px; padding: 0 6px; font-size: 10px; }
+  .ai-control .ai-label { display: none; }
+
+  /* 简化文字：隐藏提示栏、图例、坐标读数 */
+  .hint-bar, .map-legend, .map-inspector { display: none !important; }
+  .map-wrap { padding: 30px 8px 24px; }
+  .map-chips { left: 8px; top: 8px; gap: 4px; }
+  .map-chip { height: 22px; padding: 0 8px; font-size: 10px; }
+  .map-zoom { right: 6px; bottom: 6px; gap: 3px; padding: 3px; }
+  .mz-btn { width: 28px; height: 28px; font-size: 11px; }
+  .map-zoom .mz-fit { width: auto; padding: 0 6px; font-size: 10px; }
+  .mz-label { display: none; }
+  .log-panel { height: 150px; }
+}
+
+/* ---------- 手机横屏对局：地图左、侧栏右，一屏放下 ---------- */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {
+  html[data-view="game"] body { overflow: hidden; }
+  html[data-view="game"] .app { height: 100vh; min-height: 0; }
+  html[data-view="game"] .main { min-height: 0; }
+  html[data-view="game"] .topbar {
+    height: 42px; min-height: 42px; padding: 0 6px; gap: 5px; flex-wrap: nowrap; overflow: hidden; row-gap: 0;
+  }
+  html[data-view="game"] .topbar .brand-mark { width: 24px; height: 24px; }
+  html[data-view="game"] .topbar .top-actions { margin-left: 0; }
+  html[data-view="game"] .topbar .btn { height: 28px; }
+  html[data-view="game"] .work { flex-direction: row !important; overflow: hidden; }
+  html[data-view="game"] .battle { padding: 4px 6px; gap: 4px; }
+  html[data-view="game"] .map-stage { min-height: 0 !important; flex: 1; border-radius: 12px; }
+  html[data-view="game"] .sidebar {
+    width: 248px !important; flex: 0 0 248px; border-top: 0 !important; border-left: 1px solid var(--line); overflow: hidden;
+  }
+  html[data-view="game"] .side-scroll { max-height: none !important; overflow-y: auto !important; padding: 6px !important; }
+  html[data-view="game"] .log-panel { height: 112px; }
+  html[data-view="game"] .log-panel.is-collapsed { height: auto; }
+  html[data-view="game"] .arena-bar { min-height: 28px; }
+  html[data-view="game"] .arena-tab { height: 26px; }
+  html[data-view="game"] .map-wrap { padding: 26px 6px 20px; }
+  html[data-view="game"] .map-chips { left: 6px; top: 6px; }
+  html[data-view="game"] .map-zoom { right: 6px; bottom: 6px; }
+}
+
+/* ---------- 长按单位：完整详情（复用桌面版单位卡片，只读） ---------- */
+.unit-sheet-modal { width: min(620px, 100%); }
+.unit-sheet-modal .modal-body { overflow-y: auto; }
+.usheet { position: relative; padding: 6px 8px 10px; }
+.usheet-head { display: flex; align-items: baseline; gap: 8px; padding: 4px 6px 8px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.usheet-t { font-size: 12px; letter-spacing: .1em; color: var(--gold); font-weight: 600; }
+.usheet-sub { font-size: 10px; color: var(--dim); }
+.usheet-close { margin-left: auto; position: sticky; top: 6px; z-index: 30; flex-shrink: 0; }
+.usheet .unit-card { border-radius: 12px; }
+/* 详情里只读：隐藏所有操作按钮，只留关闭按钮 */
+.usheet button:not(.usheet-close) { display: none !important; }
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {
+  .unit-sheet-modal { width: min(720px, 100%); }
+  .unit-sheet-modal .modal-body { max-height: calc(100vh - 16px); }
+}

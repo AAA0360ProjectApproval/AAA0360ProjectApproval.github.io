@@ -1,4 +1,4 @@
-/* 星海推演 · 手机端增强
+﻿/* 星海推演 · 手机端增强
  * 触摸手势：单指拖动平移、双指缩放；长按单位查看属性；横屏提示与全屏锁定；/wargame/ 下注入返回公示网链接。
  * 只影响触摸设备/小屏，不改动规则与桌面交互。 */
 (function (global) {
@@ -257,10 +257,43 @@
     }
   };
 
+  /* ---------- 手机渲染节流：看 AI 对打（尤其瞬时/高速）时，整张地图每 16ms 重建一次会不停闪 ---------- */
+  function installRenderThrottle() {
+    if (UI._mobileRenderPatched || !UI.renderGame) return;
+    UI._mobileRenderPatched = true;
+    var orig = UI.renderGame;
+    var MIN_GAP = 160;           /* 高速 AI 时全图最多约 6 次/秒重建 */
+    var last = 0;
+    var pending = null;
+    UI.renderGame = function () {
+      var ai = UI.state && UI.state.ai;
+      var sp = UI.settings ? Number(UI.settings.speed) : 1;
+      var fastAi = !!(ai && ai.running && sp >= 999);
+      if (!fastAi) {
+        if (pending) { clearTimeout(pending); pending = null; }
+        last = (global.performance && performance.now) ? performance.now() : Date.now();
+        return orig.apply(this, arguments);
+      }
+      var now = (global.performance && performance.now) ? performance.now() : Date.now();
+      var wait = MIN_GAP - (now - last);
+      if (wait <= 0) {
+        last = now;
+        return orig.apply(this, arguments);
+      }
+      if (pending) return;
+      pending = setTimeout(function () {
+        pending = null;
+        last = (global.performance && performance.now) ? performance.now() : Date.now();
+        try { if (UI.state && UI.state.view === 'game' && UI.state.game) orig.call(UI); } catch (e) { /* ignore */ }
+      }, wait);
+    };
+  }
+
   function init() {
     addBackLink();
     ensureRotateHint();
     bindTouch();
+    installRenderThrottle();
     syncView();
     var work = doc.getElementById('work');
     if (work && global.MutationObserver) {

@@ -1392,18 +1392,42 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .fx-ring-soft { border-color: rgba(125, 211, 252, .65); animation-duration: .55s; }
 .fx-ripple { border-color: rgba(125, 211, 252, .95); border-width: 3px; box-shadow: 0 0 12px rgba(125, 211, 252, .6); }
 .fx-boom { border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(255, 245, 210, .98), rgba(255, 160, 80, .88) 34%, rgba(255, 80, 40, 0) 72%); animation: fxBoom .82s ease-out forwards; }
-.fx-floater { transform: translate(-50%, -50%); animation: fxFloat 1.45s ease-out forwards; }
+.fx-floater { transform: translate(-50%, -50%); animation: fxFloat 1.9s ease-out forwards; }
 .fx-floater span { display: inline-block; font-family: var(--mono); font-weight: 800; font-size: 15px; color: #fff3d2; text-shadow: 0 1px 6px rgba(0, 0, 0, .95), 0 0 10px rgba(255, 200, 110, .55); white-space: nowrap; }
 .fx-floater.friendly span { color: #ffb3c4; }
 .fx-floater.miss span { color: #cbd5e1; font-size: 13px; }
 .fx-floater.gold span { color: #ffe7b3; }
 .fx-floater.kill span { color: #ff9db0; font-size: 18px; }
 .fx-floater.cross span { color: #ffd98a; font-size: 11px; }
-.fx-beam { width: 0; border-left: 5px solid rgba(255, 241, 190, .92); box-shadow: 0 0 18px 6px rgba(255, 215, 106, .75); animation: fxBeam .95s ease-out forwards; }
+.fx-beam { width: 0; border-left: 5px solid rgba(255, 241, 190, .92); box-shadow: 0 0 18px 6px rgba(255, 215, 106, .75); transform-origin: 0 0; animation: fxBeamDown .35s cubic-bezier(.2, .8, .3, 1) forwards; }
+.fx-warn { position: absolute; transform: translate(-50%, -50%); z-index: 36; display: flex; align-items: center; justify-content: center; background: #ffd400; color: #0a0a0a; pointer-events: none; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); box-shadow: 0 0 22px rgba(255, 212, 0, .9); animation: fxWarn .9s steps(1, end) forwards; }
+.fx-warn span { font-family: var(--mono); font-weight: 900; font-size: 26px; line-height: 1; color: #0a0a0a; text-shadow: none; }
+/* v0.44：5 闪、由慢到快（灭的间隔 13%→12%→10%→8%；亮 6%）；总 0.9s（v0.43 为 0.7s 两闪） */
+@keyframes fxWarn {
+  0%, 5.9% { opacity: 1; }
+  6%, 18.9% { opacity: 0; }
+  19%, 24.9% { opacity: 1; }
+  25%, 36.9% { opacity: 0; }
+  37%, 42.9% { opacity: 1; }
+  43%, 52.9% { opacity: 0; }
+  53%, 58.9% { opacity: 1; }
+  59%, 66.9% { opacity: 0; }
+  67%, 72.9% { opacity: 1; }
+  73%, 100% { opacity: 0; }
+}
+@keyframes fxBeamDown { 0% { opacity: .25; transform: scaleY(0); } 18% { opacity: 1; } 100% { opacity: 1; transform: scaleY(1); } }
 .fx-slash { width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; border: 3px solid rgba(255, 241, 190, .95); border-left-color: transparent; border-bottom-color: transparent; transform: rotate(40deg); animation: fxSlash .7s ease-out forwards; }
 .fx-ghost { width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 2px solid rgba(125, 211, 252, .75); background: radial-gradient(circle, rgba(125, 211, 252, .28), rgba(125, 211, 252, 0) 70%); animation: fxGhost .65s ease-out forwards; }
 .fx-ghost.gold { border-color: rgba(255, 215, 106, .8); background: radial-gradient(circle, rgba(255, 215, 106, .25), rgba(255, 215, 106, 0) 70%); }
 .fx-thrust { width: 42px; height: 42px; margin: -21px 0 0 -21px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 215, 106, .82), rgba(255, 120, 60, 0) 70%); animation: fxGhost .6s ease-out forwards; }
+.hl-wreck { fill: rgba(255, 196, 106, .16); stroke: rgba(255, 196, 106, .85); stroke-width: 1.6; stroke-dasharray: 5 4; pointer-events: all; }
+.hl-wreck.is-adj { fill: rgba(255, 215, 106, .32); stroke: #ffe7b3; stroke-width: 2.4; stroke-dasharray: none; }
+.wreck-tag rect { fill: rgba(12, 18, 32, .88); stroke: rgba(255, 196, 106, .8); stroke-width: 1; }
+.wreck-tag text { fill: #ffe7b3; font-size: 9.5px; font-weight: 700; font-family: var(--mono); }
+.fx-tracer-multi { height: 2px; margin-top: -1px; opacity: .86; filter: brightness(1.15); }
+.unit.is-tweening { filter: drop-shadow(0 0 8px rgba(125, 211, 252, .75)); }
+.action-banner { position: absolute; left: 50%; top: 10px; z-index: 45; transform: translate(-50%, -10px); opacity: 0; pointer-events: none; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255, 215, 106, .55); background: rgba(8, 16, 30, .88); color: #fff3d2; font-size: 12.5px; font-weight: 700; letter-spacing: .2px; box-shadow: 0 6px 22px rgba(0, 0, 0, .45); transition: opacity .22s ease, transform .22s ease; max-width: 82%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.action-banner.is-on { opacity: 1; transform: translate(-50%, 0); }
 .fx-shake { animation: fxShake .34s linear; }
 .fx-shake-strong { animation: fxShakeStrong .5s linear; }
 @keyframes fxTracer { 0% { opacity: 0; } 12% { opacity: 1; } 70% { opacity: .85; } 100% { opacity: 0; } }

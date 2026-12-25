@@ -66,6 +66,7 @@
     if (!G || !unit) return '';
     if (G.winner) return '对局已结束';
     if (unit.boarded) return '跳帮中（舰内，不可选中/不可行动）';
+    if (unit.autoTurret === true) return '自动炮塔自动开火，不会主动行动（AP0 / 不动；每回合开始自动开火一次）';
     if (UI.isStructure && UI.isStructure(unit)) return '建筑设施不主动行动（每回合开始自动先手开火）';
     if (unit.done) return '本阶段已行动完毕';
     if (unit.ap <= 0) {
@@ -165,7 +166,7 @@
         sidePill +
       '</div>';
     var vpR = UI.vpRules(G);
-    var vpTip = '胜利点：先达到 ' + vpWin + ' VP（或回合结束后领先）者获胜。战果来源（v0.11）：占点；帝国击杀天使 +' + vpR.angelKill + 'VP；Apex 击杀帝国指挥单位 +' + vpR.commandKill + 'VP；Apex 清空层（轨道 +' + vpR.layerClear.orbit + ' / 战区 +' + vpR.layerClear.theater + ' / 战术 +' + vpR.layerClear.tactical + '，每层一次）；Apex 天使断点破坏据点 +' + vpR.sabotage + 'VP（每据点一次；据点受损、收益减半、仍可占领；见「断点破坏」）；帝国击杀普通合成人 +' + vpR.ordinaryKillCP + 'CP（不是 VP）。';
+    var vpTip = '胜利点：先达到 ' + vpWin + ' VP（或回合结束后领先）者获胜。战果来源（v0.11）：占点；帝国击杀天使 +' + vpR.angelKill + 'VP；Apex 击杀帝国指挥单位 +' + vpR.commandKill + 'VP；Apex 清空层（轨道 +' + vpR.layerClear.orbit + ' / 战区 +' + vpR.layerClear.theater + ' / 战术 +' + vpR.layerClear.tactical + '，每层一次）；Apex 天使断点破坏据点 +' + vpR.sabotage + 'VP（每据点一次；据点受损、收益减半、仍可占领；见「断点破坏」）；帝国击杀天使 +' + vpR.angelKill + 'VP；帝国击杀普通合成人（铁壁/灵能者/工程师）v0.39 起<b>不再给 CP/VP</b>（ordinaryKillCP=' + vpR.ordinaryKillCP + '；v0.10–v0.38 曾 +1 CP，不是 VP）。';
     var vpBlock =
       '<div class="vp-block" title="' + UI.attr(vpTip) + '">' +
         '<span class="vp-side concord"><span>黑棱</span><b>' + vp.concord + '</b></span>' +
@@ -177,7 +178,7 @@
         '<span class="vp-goal">/ ' + (vpWin || '—') + '</span>' +
       '</div>';
     var cp =
-      '<div class="cp-chips" title="指挥点（CP）：用于轨道轰炸、推坠舰与增援；v0.10 帝国击杀普通合成人 +' + vpR.ordinaryKillCP + 'CP（封顶 cpCap）">' +
+      '<div class="cp-chips" title="指挥点（CP）：用于轨道轰炸、推坠舰与增援；v0.39 起击杀普通合成人不再给 CP/VP（ordinaryKillCP=' + vpR.ordinaryKillCP + '；v0.10–v0.38 曾 +1 CP，封顶 cpCap，不是 VP）">' +
         '<span class="pill-k">CP</span>' +
         '<span class="cp-chip concord"><span class="cp-gem">◆</span><b>' + (G.cp ? G.cp.concord : 0) + '</b></span>' +
         '<span class="cp-chip apex"><span class="cp-gem">◆</span><b>' + (G.cp ? G.cp.apex : 0) + '</b></span>' +
@@ -228,13 +229,13 @@
     var refreshInfo = UI.contentNeedsRefresh ? UI.contentNeedsRefresh() : null;
     var refreshBanner = refreshInfo
       ? '<div class="home-note warn">' + UI.icon('alert') +
-          '<div><b>本地内容为旧版 v' + UI.esc(refreshInfo.stored) + '</b>，默认内容已更新到 <b>v' + UI.esc(refreshInfo.current) + '</b>（v0.29：防空导弹自带永远警戒（无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填）；速射高炮仍需 1 AP 开警戒；任何形态 / 层间转场（ground↔air / air↔space / ground↔space 等，视为经过空中）都触发防空导弹警戒射击；导弹命中空中目标（含天使之羽）的范围伤害只在空中结算（空中溅射），不伤地面单位（含相邻地面合成人）；保留 v0.28：防空车「防空导弹」85 命中 / 射程 24 / 范围伤害 5（被刀劈后仅范围 5）；地面↔太空转场时，处于警戒的防空车用防空导弹对转场中的单位警戒射击一次（−10 命中、开火后解除警戒；其他转场仍不触发）；天使之羽新技能「过载机动」2 AP / 闪避 +40（55→95）/ 持续到下一轮结束 / 冷却 2（常规攻击命中压到 5% 下限；必中与激光无掩体 100% 不变）；保留 v0.27：相邻敌方远程惩罚（远程攻击者相邻敌方、目标不贴身 → 命中 −10）；天使之羽 AP 3→4、近战攻击 1→2 AP、移动后下一次近战 −1 AP（只作用于下一次行动，再移动可刷新）、可穿同层敌方单位所在格（进入敌占格移动力 ×2）；保留 v0.26：移动耗 AP（非舰每次 1；战舰每回合首移免费、之后 1 AP；有 AP 可多次移动）；圣骑反 Angel（圣裁光矛 28/65 AP2、圣盾重锤 27/80 AP2；对天使 +20 命中/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1 最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动命中 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；保留 v0.24 航母 hangar 2→1（HP100/盾50/维修0/轨道力2；开局只放飞 1 架战机）；圣骑回 2 台（tactical@28,12/@30,12、theater@32,14/@33,13、linked 战区@34,14/@35,13、linked 战术@31,4/@30,12）；Apex 各 +1 apex_mage（tactical@5,12、theater@6,15、linked 战区@8,14、linked 战术@5,13）；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.21 航母 120/70/AP3/机库/维修/释放、圣骑移速 10/12/14、机器人 HP8/2×5=10/60；保留 v0.20 Angel「跳帮」（2AP/0CP/射程1；近战累计≥舰最大HP 1/4；跳帮中不可选中；下回合舰毁；提前毁释放）；太空战机 orbitPower 0；orbit/linked orbit 各 +1 护卫（orbit 帝国 9/轨道力 14、linked orbit 帝国 7/轨道力 11:3）；新增「突击机器人」；保留 v0.19 舰船对空/太空 +10、v0.18 轨道太空战机 2→1（各留 (18,8)）；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14：舰船新数值——巡洋 100/60、护卫 70/40、缴获 60/30、炮船 24/8、歼击舰 20/10；CIWS 10×6=60；主炮 minRange 5/4/4/3；Angel 分域 55/14·65/16·75/18、近战 35 必中/对舰无视护盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵单次上限 12/受伤火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧存档仍可使用，但缺少的新字段按无新机制兼容；如需载入新版规则与数值，请在编辑器点「恢复默认」——<b>不会自动删除</b>本地内容。</div>' +
+          '<div><b>本地内容为旧版 v' + UI.esc(refreshInfo.stored) + '</b>，默认内容已更新到 <b>v' + UI.esc(refreshInfo.current) + '</b>（v0.44：舰骸标签统一「舰骸」；轨道轰炸危险警示改<b>5 闪、由慢到快</b>（约 0.9s；保留聚焦→警示→柱下伸→爆炸→回镜头；烟幕不闪）；有效射程按形态/干扰：空天战机太空 3（空中 10/8）、裂星重雷 r20、开足马力 3 AP、轨道轰炸 28/18/10、轨道激光地面+空中；轨道目标不能选轨道层；跳帮毁舰下回合天使获得<b>免费星陨之手（本回合 0 AP、一次、仅该舰骸）</b>；战舰不能穿舰骸、太空穿骸命中 −40；炮塔 desc 复原（自动警戒仍在行为/帮助）；旧规则保留；保留 v0.43：天使之羽新增「<b>精神干扰</b>」apex_spirit_jam（1 AP / 0 CP / 冷却1；以自身为中心半径4；同战场内所有敌方单位；武器有效射程 ×0.5 向下取整、最低1；持续到下一轮结束；刷新不叠层；无伤；不影响技能/轨道/跳帮/陨星；半径内无敌不可用）；<b>自动炮塔布置后自动处于警戒模式</b>（不花 AP；每回合开始自动回到警戒；警戒射击消耗后下轮恢复；自动开火保留）；旧规则保留；保留 v0.42：陆行巡洋舰自身护盾 <b>40</b> 与广域护盾<b>共享同池</b>（<code>wideShieldShared</code>；被动 0 AP；半径 3；护盾随自身盾同步）；范围外→内的直接攻击<b>整次全吞</b>（最后一击也全吞、不溢出到目标）；<b>武器范围伤害额外削盾</b>：攻击范围（目标锚点半径 <code>splashRadius</code>）与保护范围（LC 占格半径 3）重叠 N 格 → 护盾额外吃 <b>基础 splash × (1 + 25%×N)</b>（首格起算；N=0 不触发；最后一击 floor 0、不溢出；范围内单位仍照常吃范围伤害；轨道/陨星不算；直攻被全吞则无范围、不削盾）；旧独立 wide 内容兼容；旧规则保留；保留 v0.41：新增两个弱机器人补位——<b>侦察机器人</b>（HP6/闪30/移8；轻型脉冲枪 2 伤×3 枪/50；技能「目标标记」apex_mark 1 AP/射程10/每回合1次：高萌攻击被标记者 +10 命中，持续到下一轮结束、重复刷新不叠层）与<b>火力支援机器人</b>（HP7/闪10/移3；轻迫击炮 5×2/50 间接 minRange6 + 轻型防空导弹 4×2/65 对空/太空）；合成人数值：铁壁 18/20、灵能 14/16、工程师 14/8、机器人 10/25、天使 20/40；编成 linked/theater 各 +2（侦察+火力支援）、tactical +1 侦察；units 32 / abilities 23；旧规则保留；保留 v0.40：星陨之手 2 AP→<b>1 AP</b>、无舰骸标记；战舰被毁后残骸<b>留在原地</b>（不再发标记、不再回合末自动坠落），天使之羽须与残骸<b>同战场相邻（≤1 格）</b>才能推；跳帮中的舰（<code>boardedBy</code>）<b>不可再被选为攻击目标/预览/合法武器</b>；战略支援演出改为<b>先聚焦→危险警示(黄底黑字 ! 闪两下)→柱子从上方下伸→爆炸→镜头回原视角</b>；AI 开足马力会把 2 点额外移动 AP 用于机动；旧规则保留；保留 v0.39：突击机器人加「纠缠」（1 伤 × 5 枪 / 80% / 近战 / 压制0；命中后目标被纠缠，主动远离 → 机器人用机器人群高精度警戒射击：命中 +20、不吃警戒 −10、每台每回合 1 次、顶替普通警戒不双重；机器人移动 / 被毁 / 目标远离解除）；取消击杀普通合成人 +1 CP 奖励（ordinaryKillCP 0；实际是 CP 不是 VP）；天使击杀 VP=1；旧规则保留；保留 v0.38：灵能冲击（r4 / 5伤 / 100% / 压制4 / 后坐力4）已确认；步兵上限改逐发：多枪每发单独 min(伤害,cap)、总伤可超 cap 可灭队、单发高伤仍 cap、范围不吃 cap；旧规则保留；保留 v0.37：只有天谴者享受便宜轨道——天谴者专用轨道轰炸 0 CP / 1 AP / 每回合 2 次 + 轨道激光 2 AP / 1 CP / 每回合 1 次；巡洋舰回原版轨道轰炸 2 CP / 1 AP / 冷却 1、轨道激光 1 AP / 2 CP / 冷却 1；护卫舰只剩原版轨道激光（1 AP / 2 CP / 冷却 1）；天谴者移动 6→4；天使之羽转场可落入敌方警戒圈（增援仍只落安全格）；击沉舰船 VP：巡洋舰 3 / 航母 2 / 天谴者 1（不叠加 commandKill；缴获舰不设）；旧规则/工程师 v35/航母放飞 v36 保留；保留 v0.36：航母「放飞空天战机」主动技能（2 AP / 0 CP / 每回合 1 次，机库 1→6；不再自动放飞）；「轨道齐射」改名「轨道轰炸」；新增「天谴者」（护卫舰面板、仅近防炮只能警戒不能主动开火）；旧规则/工程师 v35 保留；保留 v0.35：工程师三技能——布置自动炮塔（消耗 1 充能，1 AP / 0 CP / 射程 1，1 格内空格含舰骸；初始 1 充能上限 3；不改地形）；废物利用改 +1 充能（1 AP / 0 CP / 射程 1，选舰骸格；不清除舰骸；满 3 不可用）；开足马力（1 CP / 0 AP / 冷却 1：+2 只能用于移动的额外 AP，用完前闪避 +20；激活结束清零）；自动炮塔 HP 12→20，在舰骸格吃掩体（cover 2）；旧规则保留；保留 v0.34：找回用户编辑器改动（v31/v32/v33：队形 / 尺寸 / 描述 / 数值；后者覆盖前者）；高萌统领→高萌工程师（HP12 / 盾5 / 移8；只留自卫手枪 + 废物利用；去掉裁决 / 裂空光束 / 散射烟雾）；废物利用 2 AP / 0 CP / 射程 1：目标 1 格内舰骸格 → 消耗舰骸 → 原地自动炮塔（HP12 / 甲2 / 无盾 / 不动 / AP0；每回合开始自动开火一次打最近敌人；近防炮 射程8 / 枪数5 / 每发10 / 命中65 / 360° / 压制2 / 可打地空太；被毁不产舰骸）；近战只打同层 / 范围重叠 / 借过一下规则保留；保留 v0.33：近战只打同层（weapon.melee 或 range≤1：地面近战打不到空中/太空，空中/太空近战也打不到地面/另一层；同层照旧；远程跨层不变；6 件近战：格斗刃 / 圣盾重锤 / 斩舰刀斩击 / 借过一下 / 重盾冲撞 / 裁决）；编辑器可编辑武器「枪数 / 段数（shots）」（≥1 整数，缺省 1 = 单发；所有武器可见可改；非法输入提示/钳制不写坏）；规则/数值不变；保留 v0.32：突击机器人=步兵（infantry:true / infantryDamageCap 5：非范围直击单次上限 5、受伤火力因子、范围伤害仍可杀）；普通攻击范围伤害实装（splash>0 命中后按目标锚点半径 splashRadius 结算；含主目标/友军/射手自己；空中命中时地面单位不吃）；重叠每多一格 +25%（不设上限；单格 ×1、2 格 ×1.25、3 格 ×1.5、7 格 ×2.5；只放大范围伤害，直击不放大；主目标先吃直击再吃一份范围伤害）；天使新近战「借过一下」：伤害 6 / 1 AP / 必中 / 无压制 / 移动后下一次近战 −1（1→0 AP）/ 攻击后穿过目标到对侧第一个合法格（无合法落点只攻击不穿过；不耗 AP、不触发警戒、不改 moved/朝向）；保留 v0.31：找回用户自定义（不是平衡改动）——合并用户 v28/v29 存档的改名 / 数值 / 20 条描述：大气猎手（原空天战机）、空天战机（原太空战机）、铁壁突击兵（HP14 / 盾15）、合成人灵能者（HP12 / 盾10 / 回盾10 / 移5，3 武器：星火术 / 灵能冲击 / 自卫手枪）、斩舰刀斩击 / 便携炮击 / 裁决 / 快速跃迁 / 灵能打击；天使之羽 HP 15→20、一次性导弹巢 18→20、便携炮击压制 3→1；v0.29 防空规则与 v0.30 压制规则不变；保留 v0.30：压制每层命中 −5→−8（上限 5 层 → −40%）；交叉火力额外压制 +1/+2/+3 → +2/+3/+4（60°/120°/180°，不受压制抗性抵减，与武器压制叠到上限 5）；交叉闪避惩罚仍 −8/−16/−24；上限 5 / 每轮 −1 / 抗性规则不变；天使轨道反应压制按 ×8（基础闪避 地面55/空中65/太空75）；保留 v0.29：防空导弹自带永远警戒（无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填）；速射高炮仍需 1 AP 开警戒；任何形态 / 层间转场（ground↔air / air↔space / ground↔space 等，视为经过空中）都触发防空导弹警戒射击；导弹命中空中目标（含天使之羽）的范围伤害只在空中结算（空中溅射），不伤地面单位（含相邻地面合成人）；保留 v0.28：防空车「防空导弹」85 命中 / 射程 24 / 范围伤害 5（被刀劈后仅范围 5）；地面↔太空转场时，处于警戒的防空车用防空导弹对转场中的单位警戒射击一次（−10 命中、开火后解除警戒；其他转场仍不触发）；天使之羽新技能「过载机动」2 AP / 闪避 +40（55→95）/ 持续到下一轮结束 / 冷却 2（常规攻击命中压到 5% 下限；必中与激光无掩体 100% 不变）；保留 v0.27：相邻敌方远程惩罚（远程攻击者相邻敌方、目标不贴身 → 命中 −10）；天使之羽 AP 3→4、近战攻击 1→2 AP、移动后下一次近战 −1 AP（只作用于下一次行动，再移动可刷新）、可穿同层敌方单位所在格（进入敌占格移动力 ×2）；保留 v0.26：移动耗 AP（非舰每次 1；战舰每回合首移免费、之后 1 AP；有 AP 可多次移动）；圣骑反 Angel（圣裁光矛 28/65 AP2、圣盾重锤 27/80 AP2；对天使 +20 命中/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1 最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动命中 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；保留 v0.24 航母 hangar 2→1（HP100/盾50/维修0/轨道力2；开局只放飞 1 架战机）；圣骑回 2 台（tactical@28,12/@30,12、theater@32,14/@33,13、linked 战区@34,14/@35,13、linked 战术@31,4/@30,12）；Apex 各 +1 apex_mage（tactical@5,12、theater@6,15、linked 战区@8,14、linked 战术@5,13）；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.21 航母 120/70/AP3/机库/维修/释放、圣骑移速 10/12/14、机器人 HP8/2×5=10/60；保留 v0.20 Angel「跳帮」（2AP/0CP/射程1；近战累计≥舰最大HP 1/4；跳帮中不可选中；下回合舰毁；提前毁释放）；太空战机 orbitPower 0；orbit/linked orbit 各 +1 护卫（orbit 帝国 9/轨道力 14、linked orbit 帝国 7/轨道力 11:3）；新增「突击机器人」；保留 v0.19 舰船对空/太空 +10、v0.18 轨道太空战机 2→1（各留 (18,8)）；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14：舰船新数值——巡洋 100/60、护卫 70/40、缴获 60/30、炮船 24/8、歼击舰 20/10；CIWS 10×6=60；主炮 minRange 5/4/4/3；Angel 分域 55/14·65/16·75/18、近战 35 必中/对舰无视护盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵单次上限 12/受伤火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧存档仍可使用，但缺少的新字段按无新机制兼容；如需载入新版规则与数值，请在编辑器点「恢复默认」——<b>不会自动删除</b>本地内容。</div>' +
           '<button class="btn btn-ghost btn-sm" data-action="open-editor">打开编辑器</button>' +
         '</div>'
       : '';
     var ignoredBanner = UI.contentMeta.ignoredLegacy
       ? '<div class="home-note warn">' + UI.icon('alert') +
-          '<div><b>检测到旧版内容存档（v28 或更早），已忽略</b>，当前使用 <b>v0.29 默认内容</b>（v0.29：防空导弹自带永远警戒（无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填）；速射高炮仍需 1 AP 开警戒；任何形态 / 层间转场（ground↔air / air↔space / ground↔space 等，视为经过空中）都触发防空导弹警戒射击；导弹命中空中目标（含天使之羽）的范围伤害只在空中结算（空中溅射），不伤地面单位（含相邻地面合成人）；保留 v0.28：防空车「防空导弹」85 命中 / 射程 24 / 范围伤害 5（被刀劈后仅范围 5）；地面↔太空转场时，处于警戒的防空车用防空导弹对转场中的单位警戒射击一次（−10 命中、开火后解除警戒；其他转场仍不触发）；天使之羽新技能「过载机动」2 AP / 闪避 +40（55→95）/ 持续到下一轮结束 / 冷却 2（常规攻击命中压到 5% 下限；必中与激光无掩体 100% 不变）；保留 v0.27：相邻敌方远程惩罚（远程攻击者相邻敌方、目标不贴身 → 命中 −10）；天使之羽 AP 3→4、近战攻击 1→2 AP、移动后下一次近战 −1 AP（只作用于下一次行动，再移动可刷新）、可穿同层敌方单位所在格（进入敌占格移动力 ×2）；保留 v0.26：移动耗 AP（非舰每次 1；战舰每回合首移免费、之后 1 AP；有 AP 可多次移动）；圣骑反 Angel（圣裁光矛 28/65 AP2、圣盾重锤 27/80 AP2；对天使 +20 命中/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1 最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动命中 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；保留 v0.24 航母 hangar 2→1（HP100/盾50/维修0/轨道力2；开局只放飞 1 架战机）；圣骑回 2 台（tactical@28,12/@30,12、theater@32,14/@33,13、linked 战区@34,14/@35,13、linked 战术@31,4/@30,12）；Apex 各 +1 apex_mage（tactical@5,12、theater@6,15、linked 战区@8,14、linked 战术@5,13）；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.21 航母 120/70/AP3/机库/维修/释放、圣骑移速 10/12/14、机器人 HP8/2×5=10/60；保留 v0.20 Angel「跳帮」（2AP/0CP/射程1；近战累计≥舰最大HP 1/4；跳帮中不可选中；下回合舰毁；提前毁释放）；太空战机 orbitPower 0；orbit/linked orbit 各 +1 护卫（orbit 帝国 9/轨道力 14、linked orbit 帝国 7/轨道力 11:3）；新增「突击机器人」；保留 v0.19 舰船对空/太空 +10、v0.18 轨道太空战机 2→1（各留 (18,8)）；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14 舰船新数值/CIWS 10×6/主炮 min；Angel 分域与近战 35 必中/对舰无视盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵上限 5/火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧版自定义修改不会自动迁移；如需保留旧修改，请使用旧版导出的 JSON（详见文档）。<b>旧存档仍保留在本机，未被删除。</b></div>' +
+          '<div><b>检测到旧版内容存档（v43 或更早），已忽略</b>，当前使用 <b>v0.44 默认内容</b>（v0.44：舰骸标签统一「舰骸」；轨道轰炸危险警示改<b>5 闪、由慢到快</b>（约 0.9s；保留聚焦→警示→柱下伸→爆炸→回镜头；烟幕不闪）；有效射程按形态/干扰：空天战机太空 3（空中 10/8）、裂星重雷 r20、开足马力 3 AP、轨道轰炸 28/18/10、轨道激光地面+空中；轨道目标不能选轨道层；跳帮毁舰下回合天使获得<b>免费星陨之手（本回合 0 AP、一次、仅该舰骸）</b>；战舰不能穿舰骸、太空穿骸命中 −40；炮塔 desc 复原（自动警戒仍在行为/帮助）；旧规则保留；保留 v0.43：天使之羽新增「<b>精神干扰</b>」apex_spirit_jam（1 AP / 0 CP / 冷却1；以自身为中心半径4；同战场内所有敌方单位；武器有效射程 ×0.5 向下取整、最低1；持续到下一轮结束；刷新不叠层；无伤；不影响技能/轨道/跳帮/陨星；半径内无敌不可用）；<b>自动炮塔布置后自动处于警戒模式</b>（不花 AP；每回合开始自动回到警戒；警戒射击消耗后下轮恢复；自动开火保留）；旧规则保留；保留 v0.42：陆行巡洋舰自身护盾 <b>40</b> 与广域护盾<b>共享同池</b>（<code>wideShieldShared</code>；被动 0 AP；半径 3；护盾随自身盾同步）；范围外→内的直接攻击<b>整次全吞</b>（最后一击也全吞、不溢出到目标）；<b>武器范围伤害额外削盾</b>：攻击范围（目标锚点半径 <code>splashRadius</code>）与保护范围（LC 占格半径 3）重叠 N 格 → 护盾额外吃 <b>基础 splash × (1 + 25%×N)</b>（首格起算；N=0 不触发；最后一击 floor 0、不溢出；范围内单位仍照常吃范围伤害；轨道/陨星不算；直攻被全吞则无范围、不削盾）；旧独立 wide 内容兼容；旧规则保留；保留 v0.41：新增两个弱机器人补位——<b>侦察机器人</b>（HP6/闪30/移8；轻型脉冲枪 2 伤×3 枪/50；技能「目标标记」apex_mark 1 AP/射程10/每回合1次：高萌攻击被标记者 +10 命中，持续到下一轮结束、重复刷新不叠层）与<b>火力支援机器人</b>（HP7/闪10/移3；轻迫击炮 5×2/50 间接 minRange6 + 轻型防空导弹 4×2/65 对空/太空）；合成人数值：铁壁 18/20、灵能 14/16、工程师 14/8、机器人 10/25、天使 20/40；编成 linked/theater 各 +2（侦察+火力支援）、tactical +1 侦察；units 32 / abilities 23；旧规则保留；保留 v0.40：星陨之手 2 AP→<b>1 AP</b>、无舰骸标记；战舰被毁后残骸<b>留在原地</b>（不再发标记、不再回合末自动坠落），天使之羽须与残骸<b>同战场相邻（≤1 格）</b>才能推；跳帮中的舰（<code>boardedBy</code>）<b>不可再被选为攻击目标/预览/合法武器</b>；战略支援演出改为<b>先聚焦→危险警示(黄底黑字 ! 闪两下)→柱子从上方下伸→爆炸→镜头回原视角</b>；AI 开足马力会把 2 点额外移动 AP 用于机动；旧规则保留；保留 v0.39：突击机器人加「纠缠」（1 伤 × 5 枪 / 80% / 近战 / 压制0；命中后目标被纠缠，主动远离 → 机器人用机器人群高精度警戒射击：命中 +20、不吃警戒 −10、每台每回合 1 次、顶替普通警戒不双重；机器人移动 / 被毁 / 目标远离解除）；取消击杀普通合成人 +1 CP 奖励（ordinaryKillCP 0；实际是 CP 不是 VP）；天使击杀 VP=1；旧规则保留；保留 v0.38：灵能冲击（r4 / 5伤 / 100% / 压制4 / 后坐力4）已确认；步兵上限改逐发：多枪每发单独 min(伤害,cap)、总伤可超 cap 可灭队、单发高伤仍 cap、范围不吃 cap；旧规则保留；保留 v0.37：只有天谴者享受便宜轨道——天谴者专用轨道轰炸 0 CP / 1 AP / 每回合 2 次 + 轨道激光 2 AP / 1 CP / 每回合 1 次；巡洋舰回原版轨道轰炸 2 CP / 1 AP / 冷却 1、轨道激光 1 AP / 2 CP / 冷却 1；护卫舰只剩原版轨道激光（1 AP / 2 CP / 冷却 1）；天谴者移动 6→4；天使之羽转场可落入敌方警戒圈（增援仍只落安全格）；击沉舰船 VP：巡洋舰 3 / 航母 2 / 天谴者 1（不叠加 commandKill；缴获舰不设）；旧规则/工程师 v35/航母放飞 v36 保留；保留 v0.36：航母「放飞空天战机」主动技能（2 AP / 0 CP / 每回合 1 次，机库 1→6；不再自动放飞）；「轨道齐射」改名「轨道轰炸」；新增「天谴者」（护卫舰面板、仅近防炮只能警戒不能主动开火）；旧规则/工程师 v35 保留；保留 v0.35：工程师三技能——布置自动炮塔（消耗 1 充能，1 AP / 0 CP / 射程 1，1 格内空格含舰骸；初始 1 充能上限 3；不改地形）；废物利用改 +1 充能（1 AP / 0 CP / 射程 1，选舰骸格；不清除舰骸；满 3 不可用）；开足马力（1 CP / 0 AP / 冷却 1：+2 只能用于移动的额外 AP，用完前闪避 +20；激活结束清零）；自动炮塔 HP 12→20，在舰骸格吃掩体（cover 2）；旧规则保留；保留 v0.34：找回用户编辑器改动（v31/v32/v33：队形 / 尺寸 / 描述 / 数值；后者覆盖前者）；高萌统领→高萌工程师（HP12 / 盾5 / 移8；只留自卫手枪 + 废物利用；去掉裁决 / 裂空光束 / 散射烟雾）；废物利用 2 AP / 0 CP / 射程 1：目标 1 格内舰骸格 → 消耗舰骸 → 原地自动炮塔（HP12 / 甲2 / 无盾 / 不动 / AP0；每回合开始自动开火一次打最近敌人；近防炮 射程8 / 枪数5 / 每发10 / 命中65 / 360° / 压制2 / 可打地空太；被毁不产舰骸）；近战只打同层 / 范围重叠 / 借过一下规则保留；保留 v0.33：近战只打同层（weapon.melee 或 range≤1：地面近战打不到空中/太空，空中/太空近战也打不到地面/另一层；同层照旧；远程跨层不变；6 件近战：格斗刃 / 圣盾重锤 / 斩舰刀斩击 / 借过一下 / 重盾冲撞 / 裁决）；编辑器可编辑武器「枪数 / 段数（shots）」（≥1 整数，缺省 1 = 单发；所有武器可见可改；非法输入提示/钳制不写坏）；规则/数值不变；保留 v0.32：突击机器人=步兵（infantry:true / infantryDamageCap 5：非范围直击单次上限 5、受伤火力因子、范围伤害仍可杀）；普通攻击范围伤害实装（splash>0 命中后按目标锚点半径 splashRadius 结算；含主目标/友军/射手自己；空中命中时地面单位不吃）；重叠每多一格 +25%（不设上限；单格 ×1、2 格 ×1.25、3 格 ×1.5、7 格 ×2.5；只放大范围伤害，直击不放大；主目标先吃直击再吃一份范围伤害）；天使新近战「借过一下」：伤害 6 / 1 AP / 必中 / 无压制 / 移动后下一次近战 −1（1→0 AP）/ 攻击后穿过目标到对侧第一个合法格（无合法落点只攻击不穿过；不耗 AP、不触发警戒、不改 moved/朝向）；保留 v0.31：找回用户自定义（不是平衡改动）——合并用户 v28/v29 存档的改名 / 数值 / 20 条描述：大气猎手（原空天战机）、空天战机（原太空战机）、铁壁突击兵（HP14 / 盾15）、合成人灵能者（HP12 / 盾10 / 回盾10 / 移5，3 武器：星火术 / 灵能冲击 / 自卫手枪）、斩舰刀斩击 / 便携炮击 / 裁决 / 快速跃迁 / 灵能打击；天使之羽 HP 15→20、一次性导弹巢 18→20、便携炮击压制 3→1；v0.29 防空规则与 v0.30 压制规则不变；保留 v0.30：压制每层命中 −5→−8（上限 5 层 → −40%）；交叉火力额外压制 +1/+2/+3 → +2/+3/+4（60°/120°/180°，不受压制抗性抵减，与武器压制叠到上限 5）；交叉闪避惩罚仍 −8/−16/−24；上限 5 / 每轮 −1 / 抗性规则不变；天使轨道反应压制按 ×8（基础闪避 地面55/空中65/太空75）；保留 v0.29：防空导弹自带永远警戒（无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填）；速射高炮仍需 1 AP 开警戒；任何形态 / 层间转场（ground↔air / air↔space / ground↔space 等，视为经过空中）都触发防空导弹警戒射击；导弹命中空中目标（含天使之羽）的范围伤害只在空中结算（空中溅射），不伤地面单位（含相邻地面合成人）；保留 v0.28：防空车「防空导弹」85 命中 / 射程 24 / 范围伤害 5（被刀劈后仅范围 5）；地面↔太空转场时，处于警戒的防空车用防空导弹对转场中的单位警戒射击一次（−10 命中、开火后解除警戒；其他转场仍不触发）；天使之羽新技能「过载机动」2 AP / 闪避 +40（55→95）/ 持续到下一轮结束 / 冷却 2（常规攻击命中压到 5% 下限；必中与激光无掩体 100% 不变）；保留 v0.27：相邻敌方远程惩罚（远程攻击者相邻敌方、目标不贴身 → 命中 −10）；天使之羽 AP 3→4、近战攻击 1→2 AP、移动后下一次近战 −1 AP（只作用于下一次行动，再移动可刷新）、可穿同层敌方单位所在格（进入敌占格移动力 ×2）；保留 v0.26：移动耗 AP（非舰每次 1；战舰每回合首移免费、之后 1 AP；有 AP 可多次移动）；圣骑反 Angel（圣裁光矛 28/65 AP2、圣盾重锤 27/80 AP2；对天使 +20 命中/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1 最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动命中 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；保留 v0.24 航母 hangar 2→1（HP100/盾50/维修0/轨道力2；开局只放飞 1 架战机）；圣骑回 2 台（tactical@28,12/@30,12、theater@32,14/@33,13、linked 战区@34,14/@35,13、linked 战术@31,4/@30,12）；Apex 各 +1 apex_mage（tactical@5,12、theater@6,15、linked 战区@8,14、linked 战术@5,13）；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.21 航母 120/70/AP3/机库/维修/释放、圣骑移速 10/12/14、机器人 HP8/2×5=10/60；保留 v0.20 Angel「跳帮」（2AP/0CP/射程1；近战累计≥舰最大HP 1/4；跳帮中不可选中；下回合舰毁；提前毁释放）；太空战机 orbitPower 0；orbit/linked orbit 各 +1 护卫（orbit 帝国 9/轨道力 14、linked orbit 帝国 7/轨道力 11:3）；新增「突击机器人」；保留 v0.19 舰船对空/太空 +10、v0.18 轨道太空战机 2→1（各留 (18,8)）；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14 舰船新数值/CIWS 10×6/主炮 min；Angel 分域与近战 35 必中/对舰无视盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵上限 5/火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧版自定义修改不会自动迁移；如需保留旧修改，请使用旧版导出的 JSON（详见文档）。<b>旧存档仍保留在本机，未被删除。</b></div>' +
           '<button class="btn btn-ghost btn-sm" data-action="open-editor">打开编辑器</button>' +
         '</div>'
       : '';
@@ -433,10 +434,11 @@
             d.domainToDomain = wantDom;
             d.domainTargetsByArena = {};
             d.domainKeys = {};
-            d.deepActive = false; d.deepZones = null; d.deepDomain = null; d.deepSide = sel.side; d.deepFallback = []; d.deepWatchers = [];
+            d.deepActive = false; d.deepZones = null; d.deepDomain = null; d.deepSide = sel.side; d.deepFallback = []; d.deepWatchers = []; d.deepAngel = false;
             var selDeep = UI.isDeepStrike ? UI.isDeepStrike(sel) : false;
+            var selIsAngel = (sel.type === 'apex_vanguard' || sel.templateId === 'apex_vanguard');
             domOpts.forEach(function (o) {
-              /* 深降：引擎 getDomainSwitches 已只列“敌警戒射程外”的安全格；这里只额外算禁入区用于显示（不覆盖引擎结果，避免口径差误删） */
+              /* 深降：v0.37 起天使之羽转场不再过滤敌警戒覆盖格（引擎已放开）；其它深降单位仍只列安全格；这里算覆盖区仅用于提示/禁入显示 */
               if (selDeep && o.arenaId !== sel.arenaId) {
                 var domArr = UI.state.mode.toDomain === 'space' ? 'space' : (UI.state.mode.toDomain === 'air' ? 'air' : 'ground');
                 var dz = UI.deepStrikeZones(G, o.arenaId, domArr, sel.side);
@@ -444,6 +446,7 @@
                 d.deepZones[o.arenaId] = dz.covered;
                 d.deepWatchers = dz.watchers || [];
                 d.deepActive = true; d.deepDomain = domArr;
+                d.deepAngel = selIsAngel;
               }
               d.domainTargetsByArena[o.arenaId] = o.targets;
               o.targets.forEach(function (t) { d.domainKeys[o.arenaId + ',' + t.x + ',' + t.y] = { arenaId: o.arenaId, x: t.x, y: t.y }; });
@@ -562,8 +565,8 @@
         tools += '<span class="ai-control is-paused" title="未找到 js/ai.js">' + '<span class="ai-dot"></span><span class="ai-label"><b>AI 模块未加载</b><span>无法自动行动</span></span></span>';
       } else {
         var sp = UI.settings.speed;
-        var speeds = [1, 2, 4, 999].map(function (s) {
-          return '<button class="speed-btn' + (sp === s ? ' is-on' : '') + '" data-action="speed" data-speed="' + s + '" title="AI 行动间隔：' + (s === 999 ? '瞬时完成（仍让出界面响应）' : '每单位约 ' + (s === 1 ? '0.5' : s === 2 ? '0.2' : '0.07') + ' 秒') + '">' + UI.speedLabel(s) + '</button>';
+        var speeds = [0.5, 1, 2, 4, 999].map(function (s) {
+          return '<button class="speed-btn' + (sp === s ? ' is-on' : '') + '" data-action="speed" data-speed="' + s + '" title="AI 行动间隔：' + (s === 999 ? '瞬时完成（仍让出界面响应）' : '约 ' + (UI.aiDelay(s) / 1000) + ' 秒 / 步（含移动补间与特效）') + '">' + UI.speedLabel(s) + '</button>';
         }).join('');
         var label = paused ? 'AI 已暂停' : 'AI 行动中';
         var sub = UI.sideName(side) + ' · ' + UI.doctrineLabel(side) + (UI.state.ai.stalled ? ' · 已停滞' : '');
@@ -609,6 +612,111 @@
     st.classList.add(strong ? 'fx-shake-strong' : 'fx-shake');
     setTimeout(function () { st.classList.remove('fx-shake', 'fx-shake-strong'); }, 540);
   };
+  /* v0.39：AI / 人类行动播报 + 单位 token 移动补间（真实平移，不再瞬移） */
+  UI.actionBanner = function (text, ms) {
+    var wrap = UI.$('#map-wrap'); if (!wrap) return;
+    var el = wrap.querySelector('.action-banner');
+    if (!el) { el = document.createElement('div'); el.className = 'action-banner'; wrap.appendChild(el); }
+    el.textContent = text;
+    el.classList.add('is-on');
+    if (UI._abTimer) clearTimeout(UI._abTimer);
+    var dur = ms != null ? ms : Math.max(1400, (UI.aiDelay ? UI.aiDelay(UI.settings.speed) : 1800) * 1.15);
+    UI._abTimer = setTimeout(function () { el.classList.remove('is-on'); }, dur);
+  };
+  UI.captureTokens = function () {
+    var m = {};
+    var els = Array.prototype.slice.call(document.querySelectorAll('.map-svg g.unit[data-uid]'));
+    els.forEach(function (el) {
+      var mm = /translate\(([-\d.]+),([-\d.]+)\)/.exec(el.getAttribute('transform') || '');
+      if (mm) m[el.getAttribute('data-uid')] = { x: Number(mm[1]), y: Number(mm[2]) };
+    });
+    return m;
+  };
+  UI.tweenTokens = function (oldMap, uids) {
+    if (!oldMap || !UI.fxOn() || UI.settings.speed >= 999) return;
+    var els = Array.prototype.slice.call(document.querySelectorAll('.map-svg g.unit[data-uid]'));
+    els.forEach(function (el) {
+      var uid = el.getAttribute('data-uid');
+      if (uids && uids.indexOf(uid) < 0) return;
+      var old = oldMap[uid]; if (!old) return;
+      var mm = /translate\(([-\d.]+),([-\d.]+)\)/.exec(el.getAttribute('transform') || '');
+      if (!mm) return;
+      var to = { x: Number(mm[1]), y: Number(mm[2]) };
+      var dist = Math.sqrt((to.x - old.x) * (to.x - old.x) + (to.y - old.y) * (to.y - old.y));
+      if (dist < 1) return;
+      var dur = Math.min(1100, Math.max(650, 480 + dist * 10));
+      if (UI.settings.speed === 2) dur = Math.min(dur, 720);
+      if (UI.settings.speed === 4) dur = Math.min(dur, 360);
+      el.classList.add('is-tweening');
+      var start = (window.performance && performance.now) ? performance.now() : Date.now();
+      function step(t) {
+        if (!el.isConnected) return;
+        var now = (window.performance && performance.now) ? performance.now() : Date.now();
+        var p = Math.max(0, Math.min(1, (now - start) / dur));
+        var e = 1 - Math.pow(1 - p, 3);
+        el.setAttribute('transform', 'translate(' + (old.x + (to.x - old.x) * e).toFixed(1) + ',' + (old.y + (to.y - old.y) * e).toFixed(1) + ')');
+        if (p < 1) requestAnimationFrame(step);
+        else { el.setAttribute('transform', 'translate(' + to.x.toFixed(1) + ',' + to.y.toFixed(1) + ')'); el.classList.remove('is-tweening'); }
+      }
+      requestAnimationFrame(step);
+    });
+  };
+  /* v0.39：AI 直接走 WGAi.act，不经 afterEngineCall —— 用动作前快照 + act 返回的 actions 生成 FX（每步一个 action；maxActions 未支持时整次激活降级） */
+  UI.aiFxFromActions = function (res, pre, G) {
+    var out = [], moveUids = [];
+    var preU = (pre && pre.units) || {};
+    var unitUid = res && res.unitUid;
+    var cur = preU[unitUid] ? { x: preU[unitUid].x, y: preU[unitUid].y } : null;
+    function tpos(uid) { var p = preU[uid]; return p ? { x: p.x, y: p.y } : null; }
+    ((res && res.actions) || []).forEach(function (a) {
+      if (!a || !a.type) return;
+      try {
+        if (a.type === 'move') {
+          var to = a.to || cur;
+          if (cur && to) {
+            out.push({ type: 'move', uid: unitUid, from: [cur.x, cur.y], to: [to.x, to.y] });
+            moveUids.push(unitUid);
+            cur = { x: to.x, y: to.y };
+          }
+        } else if (a.type === 'attack') {
+          var t = tpos(a.targetUid);
+          if (cur && t) {
+            out.push({ type: 'attack', result: { hit: !!a.hit, killed: !!a.killed, damage: a.damage, hpDamage: a.hpDamage, shieldDamage: Math.max(0, (Number(a.damage) || 0) - (Number(a.hpDamage) || 0)), deflected: !!a.deflected, recoil: a.recoil || null, shots: a.shots || 1 }, ax: cur.x, ay: cur.y, tx: t.x, ty: t.y });
+          }
+        } else if (a.type === 'ability') {
+          var ab = ((UI.content && UI.content.abilities) || {})[a.abilityId] || { name: a.abilityId };
+          var tx = a.x != null ? a.x : (cur ? cur.x : 0), ty = a.y != null ? a.y : (cur ? cur.y : 0);
+          out.push({ type: 'ability', ab: ab, result: { reactions: a.reactions ? [] : [], affected: a.affected }, cx: tx, cy: ty, arenaId: a.arenaId, victims: [], casterX: cur ? cur.x : tx, casterY: cur ? cur.y : ty, casterUid: unitUid });
+        } else if (a.type === 'switchDomain') {
+          var sxp = a.x != null ? a.x : (cur ? cur.x : 0), syp = a.y != null ? a.y : (cur ? cur.y : 0);
+          out.push({ type: 'domain', uid: unitUid, x: sxp, y: syp, toDomain: a.toDomain });
+          cur = { x: sxp, y: syp };
+        } else if (a.type === 'rotate' || a.type === 'overwatch') {
+          if (cur) out.push({ type: 'note', x: cur.x, y: cur.y, txt: a.type === 'rotate' ? '转向' : '进入警戒', cls: 'cross' });
+        } else if (a.type === 'reinforce' || a.type === 'dispatch') {
+          var lu = null; try { lu = WG.getUnit(G, a.unitUid); } catch (e) {}
+          if (lu) out.push({ type: 'formation', uid: lu.uid });
+        }
+      } catch (e) {}
+    });
+    return { fx: out, moveUids: moveUids };
+  };
+  /* v0.39 演示观感：轨道轰炸/激光/陨星等落点技能，把镜头移到目标点（居中并放大到至少 1.3×）；不改变规则/状态。 */
+  UI.focusMapPoint = function (x, y, opts) {
+    var wrap = UI.$('#map-wrap'); if (!wrap) return false;
+    var wr = wrap.getBoundingClientRect(); if (!wr.width || !wr.height) return false;
+    var cur = Number(UI.state.mapZoom) || 1;
+    var z = Math.max(cur, (opts && opts.zoom) || 1.3);
+    z = Math.min(3, Math.max(0.7, z));
+    UI.state.mapZoom = z; UI.state.mapZoomMode = 'manual';
+    UI.applyMapTransform();
+    var p = UI.fxPoint(x, y); if (!p) return false;
+    var pan = UI.state.mapPan || { x: 0, y: 0 };
+    var dx = (wr.left + wr.width / 2) - p.x, dy = (wr.top + wr.height / 2) - p.y;
+    UI.state.mapPan = { x: (pan.x || 0) + dx, y: (pan.y || 0) + dy };
+    UI.applyMapTransform();
+    return true;
+  };
   UI.playFxQueue = function () {
     var q = UI.fxQueue || []; UI.fxQueue = [];
     if (!q.length || !UI.state.game) return;
@@ -621,19 +729,155 @@
     function spark(p, cls) { if (!p) return; addFx('fx-spark ' + (cls || ''), 'left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;', '', 560); }
     function ring(p, cls) { if (!p) return; addFx('fx-ring ' + (cls || ''), 'left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;width:' + (p.s * 0.9).toFixed(1) + 'px;height:' + (p.s * 0.9).toFixed(1) + 'px;', '', 700); }
     function boom(p, cls) { if (!p) return; addFx('fx-boom ' + (cls || ''), 'left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;width:' + (p.s * 1.3).toFixed(1) + 'px;height:' + (p.s * 1.3).toFixed(1) + 'px;', '', 900); }
-    function floater(p, txt, cls, dy) { if (!p) return; addFx('fx-floater ' + (cls || ''), 'left:' + p.x.toFixed(1) + 'px;top:' + (p.y - 26 + (dy || 0)).toFixed(1) + 'px;', '<span>' + UI.esc(txt) + '</span>', 1500); }
+    function floater(p, txt, cls, dy) { if (!p) return; addFx('fx-floater ' + (cls || ''), 'left:' + p.x.toFixed(1) + 'px;top:' + (p.y - 26 + (dy || 0)).toFixed(1) + 'px;', '<span>' + UI.esc(txt) + '</span>', 1900); }
     function trail(a, b) { if (!a || !b) return; var dx = b.x - a.x, dy = b.y - a.y, len = Math.sqrt(dx * dx + dy * dy), ang = Math.atan2(dy, dx) * 180 / Math.PI; addFx('fx-trail', 'left:' + a.x.toFixed(1) + 'px;top:' + a.y.toFixed(1) + 'px;width:' + Math.max(2, len).toFixed(1) + 'px;transform:rotate(' + ang.toFixed(1) + 'deg);', '', 720); }
+    /* v0.40 战略支援演出：先聚焦 → 黄底黑字 ! 闪两下(约0.7s) → 柱子从画面上方下伸(约0.35s) → 爆炸/震动/伤害 → 镜头回原视角。
+       strike / orbitalLaser / wreckPush 都走；烟幕等普通技能不闪警示。人类与 AI 共用本路径。 */
+    UI.fxTrace = UI.fxTrace || [];
+    UI.cancelSupportFx = function () {
+      var sp = UI._support;
+      if (!sp) return;
+      (sp.timers || []).forEach(function (t) { clearTimeout(t); });
+      ['#fx-layer .fx-warn', '#fx-layer .fx-beam'].forEach(function (sel) {
+        Array.prototype.slice.call(document.querySelectorAll(sel)).forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
+      });
+      UI._support = null;
+      if (UI.state.supportFx) UI.state.supportFx.phase = 'cancelled';
+    };
+    UI.supportActive = function () { return !!(UI._support && UI._support.seq); };
+    var supportFx = null;
+    for (var fi = 0; fi < q.length; fi++) {
+      var ff = q[fi];
+      if (!ff || ff.type !== 'ability') continue;
+      var fab = ff.ab || {};
+      if (fab.effect === 'orbitalLaser' || fab.effect === 'wreckPush' || (fab.effect === 'strike' && fab.addTerrain !== 'smoke' && (fab.requiresOrbitalControl || fab.targetArena === 'anyGround' || (Array.isArray(fab.damageByDistance) && fab.damageByDistance.length)))) { supportFx = ff; break; }
+    }
+    if (supportFx) {
+      var sAb = supportFx.ab || {};
+      var sOrig = (UI._support && UI._support.orig) ? UI._support.orig : { tab: UI.state.tab, zoom: Number(UI.state.mapZoom) || 1, mode: UI.state.mapZoomMode || 'auto', pan: { x: (UI.state.mapPan || {}).x || 0, y: (UI.state.mapPan || {}).y || 0 } };
+      UI.cancelSupportFx();
+      var sSeq = (UI._supportSeq = (UI._supportSeq || 0) + 1);
+      var sSpeed = Number(UI.settings.speed) || 1;
+      var sScale = sSpeed >= 999 ? 0.25 : sSpeed >= 4 ? 0.55 : sSpeed >= 2 ? 0.8 : sSpeed > 0 && sSpeed < 1 ? 1.3 : 1;
+      var sWarn = Math.round(900 * sScale), sBeam = Math.round(350 * sScale), sEnd = Math.round(2600 * sScale);
+      var sStack = []; var sTimers = [];
+      function sTrace(kind, extra) { UI.fxTrace.push(Object.assign({ seq: sSeq, kind: kind, t: Date.now(), tab: UI.state.tab, zoom: Number(UI.state.mapZoom) || 1 }, extra || {})); if (UI.fxTrace.length > 120) UI.fxTrace.splice(0, UI.fxTrace.length - 120); }
+      function sCamSig() { return JSON.stringify({ tab: UI.state.tab, zoom: Number(UI.state.mapZoom) || 1, mode: UI.state.mapZoomMode || '', pan: { x: (UI.state.mapPan || {}).x || 0, y: (UI.state.mapPan || {}).y || 0 } }); }
+      var sFocusedSig = '';
+      function sImpact() {
+        var fxI = supportFx, abI = fxI.ab || {}, rI = fxI.result || {};
+        var CI = pt(fxI.cx, fxI.cy);
+        var isLaserI = abI.effect === 'orbitalLaser';
+        var isOrbI = abI.effect === 'strike' && !!(abI.damageByDistance || abI.requiresOrbitalControl);
+        UI.sfx(isLaserI ? 'laser' : (isOrbI ? 'orbital' : 'explode'));
+        if (!motion) return;
+        var castI = pt(fxI.casterX != null ? fxI.casterX : fxI.cx, fxI.casterY != null ? fxI.casterY : fxI.cy);
+        if (castI) { ring(castI, 'fx-ring-gold'); spark(castI, 'fx-spark-gold'); }
+        if (CI) {
+          floater(CI, (abI.name || '技能') + '！', 'gold', -38);
+          if (isOrbI || isLaserI || abI.effect === 'wreckPush') { boom(CI); ring(CI, 'fx-ring-gold'); UI.fxShake(true); }
+          else { ring(CI, 'fx-ring'); if (abI.addTerrain) ring(CI, 'fx-ring-gold'); }
+          if (isOrbI || isLaserI) setTimeout(function () { try { ring(CI, 'fx-ring-gold'); } catch (e) {} }, 190);
+        }
+        (fxI.victims || []).forEach(function (v) {
+          var vu = WG.getUnit(G, v.uid); if (!vu) return;
+          var pv = pt(vu.x, vu.y); if (!pv) return;
+          floater(pv, '-' + v.damage, v.friendly ? 'friendly' : 'hit', -8);
+          if (v.friendly) spark(pv, 'fx-spark-pink');
+        });
+      }
+      function sRestore() {
+        if (UI._supportSeq !== sSeq) return;
+        var curSig = sCamSig();
+        var userChanged = !!sFocusedSig && curSig !== sFocusedSig;
+        if (!userChanged && UI.state.game && sOrig.tab && sOrig.tab !== UI.state.tab && UI.state.game.arenas[sOrig.tab]) {
+          UI.state.tab = sOrig.tab;
+          UI.state.lastPhase = UI.state.game.phase; UI.state.lastRound = UI.state.game.round;
+          UI.state.derived = UI.computeDerived(); UI.renderGame();
+        }
+        if (!userChanged) {
+          UI.state.mapZoom = sOrig.zoom; UI.state.mapZoomMode = sOrig.mode;
+          UI.state.mapPan = { x: sOrig.pan.x || 0, y: sOrig.pan.y || 0 };
+          UI.applyMapTransform();
+        }
+        sTrace(userChanged ? 'restore-skip' : 'restore', { restored: !userChanged, origTab: sOrig.tab, origZoom: sOrig.zoom, curTab: UI.state.tab, curZoom: Number(UI.state.mapZoom) || 1 });
+        UI._support = null;
+        if (UI.state.supportFx) UI.state.supportFx = { seq: sSeq, phase: 'done' };
+      }
+      UI._support = { seq: sSeq, orig: sOrig, timers: sTimers, focusedSig: '' };
+      UI.state.supportFx = { seq: sSeq, phase: 'focus', target: [supportFx.cx, supportFx.cy], tab: supportFx.arenaId || UI.state.tab };
+      try {
+        if (supportFx.arenaId && supportFx.arenaId !== UI.state.tab && G.arenas[supportFx.arenaId]) {
+          UI.state.tab = supportFx.arenaId;
+          UI.state.lastPhase = G.phase; UI.state.lastRound = G.round;
+          UI.state.derived = UI.computeDerived(); UI.renderGame();
+          layer = UI.fxLayer();
+        }
+        UI.focusMapPoint(supportFx.cx, supportFx.cy, { zoom: 1.3 });
+      } catch (eF) { /* 镜头失败不影响演出 */ }
+      sFocusedSig = sCamSig();
+      if (UI._support) UI._support.focusedSig = sFocusedSig;
+      sTrace('focus', { arenaId: supportFx.arenaId || null });
+      if (!motion) {
+        /* 关动效：简化（聚焦→立即结算→回镜头），仍不跳规则 */
+        sImpact(); sRestore(); UI.fxQueue = q.filter(function (fx) { return fx !== supportFx; }); UI.playFxQueue(); return;
+      }
+      var Cw = pt(supportFx.cx, supportFx.cy);
+      if (Cw) {
+        var wEl = document.createElement('div');
+        wEl.className = 'fx-warn';
+        wEl.setAttribute('data-flashes', '5'); wEl.setAttribute('data-pattern', 'slow-fast');
+        wEl.style.cssText = 'left:' + Cw.x.toFixed(1) + 'px;top:' + Cw.y.toFixed(1) + 'px;width:' + (Cw.s * 1.5).toFixed(1) + 'px;height:' + (Cw.s * 1.5).toFixed(1) + 'px;';
+        wEl.innerHTML = '<span>!</span>';
+        layer.appendChild(wEl);
+        setTimeout(function () { if (wEl.parentNode) wEl.parentNode.removeChild(wEl); }, sWarn);
+      }
+      if (UI.state.supportFx) UI.state.supportFx.phase = 'warn';
+      sTrace('warn', { flashes: 5, pattern: 'slow-fast', ms: sWarn });
+      sTimers.push(setTimeout(function () {
+        if (UI._supportSeq !== sSeq) return;
+        Array.prototype.slice.call(document.querySelectorAll('#fx-layer .fx-warn')).forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
+        if (UI.state.supportFx) UI.state.supportFx.phase = 'beam';
+        sTrace('beam', { ms: sBeam });
+        var Cb = pt(supportFx.cx, supportFx.cy);
+        if (Cb && layer) {
+          var bEl = document.createElement('div');
+          bEl.className = 'fx-beam';
+          bEl.style.cssText = 'left:' + Cb.x.toFixed(1) + 'px;top:0;height:' + (Cb.y + 10).toFixed(1) + 'px;';
+          layer.appendChild(bEl);
+          setTimeout(function () { if (bEl.parentNode) bEl.parentNode.removeChild(bEl); }, 950);
+        }
+      }, sWarn));
+      sTimers.push(setTimeout(function () {
+        if (UI._supportSeq !== sSeq) return;
+        if (UI.state.supportFx) UI.state.supportFx.phase = 'impact';
+        sTrace('impact');
+        sImpact();
+      }, sWarn + sBeam));
+      sTimers.push(setTimeout(function () {
+        if (UI._supportSeq !== sSeq) return;
+        sRestore();
+      }, sEnd));
+      q = q.filter(function (fx) { return fx !== supportFx; });
+    }
     q.forEach(function (fx) {
       try {
+        if (fx._support) return;
         if (fx.type === 'move') {
           UI.sfx('move'); if (!motion) return;
           var a = pt(fx.from[0], fx.from[1]), b = pt(fx.to[0], fx.to[1]);
           trail(a, b);
-          if (a) addFx('fx-ghost', 'left:' + a.x.toFixed(1) + 'px;top:' + a.y.toFixed(1) + 'px;', '', 600);
-          if (b) ring(b, 'fx-ring-soft');
+          if (a) { addFx('fx-ghost', 'left:' + a.x.toFixed(1) + 'px;top:' + a.y.toFixed(1) + 'px;', '', 700); ring(a, 'fx-ring-soft'); spark(a, 'fx-spark-cyan'); }
+          if (b) { ring(b, 'fx-ring-soft'); spark(b, 'fx-spark-cyan'); }
         } else if (fx.type === 'formation') {
           var uf = WG.getUnit(G, fx.uid); if (!uf) return; var pf = pt(uf.x, uf.y);
           if (!motion) return; ring(pf, 'fx-ring-soft'); spark(pf, 'fx-spark-cyan');
+        } else if (fx.type === 'domain') {
+          if (!motion) return; var pd = pt(fx.x, fx.y);
+          if (pd) { ring(pd, 'fx-ring-gold'); floater(pd, '转场 → ' + UI.domainName(fx.toDomain || 'ground'), 'gold', -30); }
+        } else if (fx.type === 'note') {
+          if (!motion) return; var pn = pt(fx.x, fx.y);
+          if (pn) { ring(pn, 'fx-ring-soft'); floater(pn, fx.txt || '', fx.cls || 'cross', -26); }
         } else if (fx.type === 'attack') {
           var r = fx.result || {};
           var A = pt(fx.ax, fx.ay), T = pt(fx.tx, fx.ty);
@@ -645,7 +889,13 @@
             if (T) addFx('fx-slash', 'left:' + T.x.toFixed(1) + 'px;top:' + T.y.toFixed(1) + 'px;', '', 700);
             floater(T, '刀劈！仅范围 ' + (r.splash != null ? r.splash : ''), 'gold');
           } else if (r.hit) {
+            if (A) { ring(A, 'fx-ring-gold'); spark(A, 'fx-spark-gold'); }
             tracer(A, T); spark(T, 'fx-spark-white'); ring(T, 'fx-ring');
+            var nShotFx = Math.max(1, Math.min(4, Number(r.shots) || 1));
+            for (var si = 1; si < Math.min(3, nShotFx); si++) {
+              var off = (si - 1) * 5 + 3;
+              tracer(A ? { x: A.x + off, y: A.y - off } : null, T ? { x: T.x + (si % 2 ? 5 : -5), y: T.y - si * 4 } : null, 'fx-tracer-multi');
+            }
             if (r.shieldDamage > 0) ring(T, 'fx-ripple');
             var bits = [];
             if (r.shieldDamage) bits.push('盾-' + r.shieldDamage);
@@ -668,8 +918,17 @@
           var isOrb = ab.effect === 'strike' && !!(ab.damageByDistance || ab.requiresOrbitalControl);
           UI.sfx(isLaser ? 'laser' : (isOrb ? 'orbital' : 'explode'));
           if (!motion) return;
+          var castP = pt(fx.casterX != null ? fx.casterX : fx.cx, fx.casterY != null ? fx.casterY : fx.cy);
+          if (castP) { ring(castP, 'fx-ring-gold'); spark(castP, 'fx-spark-gold'); }
           if (C) {
-            if (ab.effect === 'strike') {
+            floater(C, (ab.name || '技能') + '！', 'gold', -38);
+            if (ab.effect === 'rangeDebuff') {
+              ring(C, 'fx-ring-gold'); spark(C, 'fx-spark-gold');
+              (fx.victims || []).forEach(function (v) { var vu = WG.getUnit(G, v.uid || v); if (!vu) return; var pv = pt(vu.x, vu.y); if (pv) { ring(pv, 'fx-ring-gold'); floater(pv, '武器射程减半', 'gold', -22); } });
+            } else if (ab.effect === 'markTarget') {
+              ring(C, 'fx-ring-gold'); spark(C, 'fx-spark-gold');
+              floater(C, '被标记 · 高萌 +' + (ab.markBonus != null ? ab.markBonus : 10) + ' 命中', 'gold', 14);
+            } else if (ab.effect === 'strike') {
               if (isOrb) {
                 addFx('fx-beam', 'left:' + C.x.toFixed(1) + 'px;top:0;height:' + (C.y + 10).toFixed(1) + 'px;', '', 950);
                 boom(C); ring(C, 'fx-ring-gold');
@@ -972,15 +1231,16 @@
         hlHtml += '<polygon class="hl hl-entry' + (d.deepActive ? ' hl-deep' : '') + '" points="' + hexPoints(cc.x, cc.y, size - 2) + '"/>';
       });
     }
-    /* v0.9：深降禁入区（敌方 overwatch / alwaysOverwatch 武器覆盖）——红/斜线格不可落点 */
+    /* v0.9 / v0.37：深降覆盖区（敌方 overwatch / alwaysOverwatch 武器）——一般深降=禁入区；天使之羽 v0.37=仅提示、可落入 */
     var dsBlockHtml = '';
+    var dsAngelWarn = !!(d.deepActive && d.deepAngel);
     if (d.deepActive && d.deepZones && d.deepZones[UI.state.tab]) {
       var dsCov = d.deepZones[UI.state.tab];
       Object.keys(dsCov).forEach(function (k) {
         var pp = k.split(','); var xb = +pp[0], yb = +pp[1];
         if (!WG.inBounds(arena, xb, yb)) return;
         var cb = centerOf(xb, yb);
-        dsBlockHtml += '<polygon class="hl hl-ds-blocked" points="' + hexPoints(cb.x, cb.y, size - 1.4) + '"><title>' + UI.esc('深降禁入：' + (dsCov[k].name || '敌方') + '「' + (dsCov[k].weapon || '武器') + '」警戒覆盖（射程 ' + dsCov[k].range + ' / 弧 ' + dsCov[k].arc + '°）') + '</title></polygon>';
+        dsBlockHtml += '<polygon class="hl hl-ds-blocked' + (dsAngelWarn ? ' is-warn' : '') + '" points="' + hexPoints(cb.x, cb.y, size - 1.4) + '"><title>' + UI.esc((dsAngelWarn ? '警戒覆盖（v0.37 天使可落入；仅提示）：' : '深降禁入：') + (dsCov[k].name || '敌方') + '「' + (dsCov[k].weapon || '武器') + '」警戒覆盖（射程 ' + dsCov[k].range + ' / 弧 ' + dsCov[k].arc + '°）') + '</title></polygon>';
       });
     }
 
@@ -1077,6 +1337,8 @@
         badges += '<g transform="translate(0,' + ay.toFixed(1) + ')"><rect x="-11" y="-6.5" width="22" height="13" rx="4" fill="rgba(7,19,34,.92)" stroke="rgba(125,211,252,.6)" stroke-width="1"/><text class="u-badge-text" x="0" y="0.4" fill="#bdeeff" font-size="8" style="font-family:var(--font)">' + (u.altitude > 0 ? '空' + u.altitude : '空') + '</text></g>';
       }
       if (u.boardedBy) badges += '<g class="board-badge" transform="translate(' + (-r * 0.72).toFixed(1) + ',' + (-r * 0.72).toFixed(1) + ')"><circle r="6.6" fill="#3a1020" stroke="#ff8fa3" stroke-width="1.1"/><text class="u-badge-text" x="0" y="0.4" fill="#ffe7eb" font-size="8.5">跳</text></g>';
+      if (u.markedBySide && (u.markedUntilRound == null || G.round <= u.markedUntilRound)) badges += '<g class="mark-badge" transform="translate(' + (r * 0.72).toFixed(1) + ',' + (-r * 0.72).toFixed(1) + ')"><circle r="6.6" fill="#3a1808" stroke="#ffb86c" stroke-width="1.1"/><text class="u-badge-text" x="0" y="0.4" fill="#ffe1b0" font-size="8.5">标</text></g>';
+      if (u.rangeDebuffUntilRound != null && Number(u.rangeDebuffUntilRound) >= 0 && G.round <= Number(u.rangeDebuffUntilRound) && Number(u.rangeDebuffFactor) < 1) badges += '<g class="jam-badge" transform="translate(' + (-r * 0.72).toFixed(1) + ',' + (r * 0.72).toFixed(1) + ')"><circle r="6.6" fill="#241038" stroke="#c4a2ff" stroke-width="1.1"/><text class="u-badge-text" x="0" y="0.4" fill="#efe4ff" font-size="8.5">扰</text></g>';
       var duelBadge = (UI.duelInfantryOf || UI.duelInfiltratorOf) ? ((UI.duelInfantryOf && UI.duelInfantryOf(G, u)) || (UI.duelInfiltratorOf && UI.duelInfiltratorOf(G, u))) : null;
       if (duelBadge) badges += '<g class="duel-badge" transform="translate(' + (r * 0.72).toFixed(1) + ',' + (r * 0.72).toFixed(1) + ')"><circle r="6.4" fill="#4a0e18" stroke="#ff8fa3" stroke-width="1.1"/><text class="u-badge-text" x="0" y="0.3" fill="#ffe7eb" font-size="8.5">搏</text></g>';
       var wTokBadge = UI.wreckTokenCount ? UI.wreckTokenCount(u) : 0;
@@ -1168,7 +1430,7 @@
         var col = isLaserHit ? '#c8f6ff' : (chance >= 70 ? '#bbf7d0' : chance >= 40 ? '#ffe1e7' : '#ffb0b0');
         var titleTxt = isLaserHit ? '激光必中：目标无掩体（烟幕不再挡激光，但激光伤害 −75%）' : (descHit ? '下降中：掩体按 0、无视地面视线阻挡（专业防空可打）' : '');
         if (smokeHit) titleTxt += (titleTxt ? '；' : '') + '烟幕：激光仍可命中，但伤害 −75%（按掩体 2 计命中）';
-        if (cfHit > 0) titleTxt += (titleTxt ? '；' : '') + '交叉火力 −' + cfHit + ' 闪避（命中后额外交叉压制 +' + Math.round(cfHit / 8) + ' 层；来向 ' + UI.attackDirsHtml(tu) + '）';
+        if (cfHit > 0) titleTxt += (titleTxt ? '；' : '') + '交叉火力 −' + cfHit + ' 闪避（命中后额外交叉压制 +' + UI.crossfireSuppLayers(G, cfHit) + ' 层；来向 ' + UI.attackDirsHtml(tu) + '）';
         tagHtml += '<g class="hit-tag' + (isLaserHit ? ' is-laser' : '') + (cfHit > 0 ? ' is-cross' : '') + '" transform="translate(' + g.x.toFixed(1) + ',' + ty2.toFixed(1) + ')">' +
           (titleTxt ? '<title>' + UI.esc(titleTxt) + '</title>' : '') +
           '<rect class="ht-bg" x="-23" y="-9.5" width="46" height="19" rx="6" stroke="' + (isLaserHit ? 'rgba(125,211,252,.95)' : cfHit > 0 ? 'rgba(255,196,106,.95)' : chance >= 70 ? 'rgba(134,239,172,.75)' : 'rgba(255,120,144,.7)') + '"/>' +
@@ -1177,10 +1439,26 @@
       });
     }
 
+    /* v0.40：原地残骸标记（舰骸留在原地；同战场相邻可推时高亮） */
+    var wreckHtml = '';
+    (G.pendingWrecks || []).forEach(function (w) {
+      if (!w) return;
+      if (w.arenaId && w.arenaId !== UI.state.tab) return;
+      var adjSelW = false;
+      if (d && d.sel && UI.adjacentWrecksOf) { try { adjSelW = UI.adjacentWrecksOf(G, d.sel, 1).some(function (x) { return x && w && x.id === w.id; }); } catch (e) {} }
+      var wc = (w.cells && w.cells.length) ? w.cells : [{ x: w.x, y: w.y }];
+      wc.forEach(function (c) {
+        var cc = centerOf(c.x, c.y); if (!cc || !cc.x) return;
+        wreckHtml += '<polygon class="hl hl-wreck' + (adjSelW ? ' is-adj' : '') + '" points="' + UI._hexPoints(cc.x, cc.y, size - 2.5) + '"><title>' + UI.esc((w.name || '舰骸') + (adjSelW ? ' — 与所选天使相邻，可用星陨之手推走' : ' — 需天使同战场相邻 ≤1 格才能推')) + '</title></polygon>';
+      });
+      var an = centerOf(w.x, w.y);
+      if (an && an.x) wreckHtml += '<g class="wreck-tag" transform="translate(' + an.x.toFixed(1) + ',' + (an.y - size * 0.95).toFixed(1) + ')"><rect x="-22" y="-8" width="44" height="16" rx="4"/><text x="0" y="0.5" text-anchor="middle" dominant-baseline="central">舰骸</text></g>';
+    });
     var svg = '<svg class="map-svg" xmlns="http://www.w3.org/2000/svg" width="' + svgW + '" height="' + svgH + '" viewBox="0 0 ' + svgW + ' ' + svgH + '">' +
       defs +
       '<g class="hex-layer">' + hexHtml + '</g>' +
       '<g class="foot-layer">' + footHtml + '</g>' +
+      '<g class="wreck-layer">' + wreckHtml + '</g>' +
       '<g class="hl-layer">' + hlHtml + '</g>' +
       '<g class="ds-layer">' + dsBlockHtml + '</g>' +
       '<g class="arc-layer">' + arcHtml + '</g>' +
@@ -1233,7 +1511,8 @@
       chips.push('<span class="map-chip ' + cls + '" title="轨道控制权：存活舰船轨道力之和更高的一方掌握，可发动轨道轰炸"><span class="cdot"></span>制轨权：<b>' + UI.esc(who) + '</b>（' + (oc.power.concord || 0) + ' : ' + (oc.power.apex || 0) + '）</span>');
     }
     if (G.pendingWrecks && G.pendingWrecks.length) {
-      chips.push('<span class="map-chip wreck">' + UI.icon('zap') + '坠舰待处理 ×<b>' + G.pendingWrecks.length + '</b></span>');
+      var wInPlaceN = G.pendingWrecks.filter(function (w) { return w && w.inPlace !== false; }).length;
+      chips.push('<span class="map-chip wreck" title="v0.40：战舰被毁后残骸留在原地（不再给天使舰骸标记、不再回合末自动坠落）；天使之羽需与残骸同战场相邻（≤1 格）才能用「星陨之手」推走。' + G.pendingWrecks.map(function (w) { return (w.name || '舰骸') + ' @' + (w.arenaId || '?') + '(' + w.x + ',' + w.y + ')'; }).join('；') + '">' + UI.icon('zap') + (wInPlaceN === G.pendingWrecks.length ? '舰骸' : '舰骸') + ' ×<b>' + G.pendingWrecks.length + '</b></span>');
     }
     /* v0.5：持续中的轨道激光光束（倒计时） */
     var beamsNow = WG.getBeams ? WG.getBeams(G) : (G.beams || []);
@@ -1251,7 +1530,7 @@
       if (UI.state.mode && UI.state.mode.kind === 'domain') safeCount = ((d.domainTargetsByArena && d.domainTargetsByArena[UI.state.tab]) || []).length;
       else if (UI.state.mode && UI.state.mode.kind === 'reinforce') safeCount = (d.entryHexes || []).length;
       if (d.deepZones && d.deepZones[UI.state.tab]) blocksN = Object.keys(d.deepZones[UI.state.tab]).length;
-      chips.push('<span class="map-chip deep' + ((d.deepFallback && d.deepFallback.length) ? ' is-fallback' : '') + '" title="' + UI.attr('深降：仅敌方警戒射程外可落点；红/斜线格为禁入区（敌方 overwatch / alwaysOverwatch 单位武器覆盖）') + '">' + UI.icon('orbit') + '深降：安全格 <b>' + safeCount + '</b> · 禁入区 <b>' + blocksN + '</b>' + ((d.deepFallback && d.deepFallback.length) ? ' · 无安全格→回退原入场' : '') + '</span>');
+      chips.push('<span class="map-chip deep' + ((d.deepFallback && d.deepFallback.length) ? ' is-fallback' : '') + '" title="' + UI.attr(d.deepAngel ? '深降（v0.37 天使之羽）：转场可落入敌方警戒圈；红/斜线格仅提示敌方 overwatch / alwaysOverwatch 武器覆盖（不阻止落点）；增援仍只落安全格（沿用旧限制）' : '深降：仅敌方警戒射程外可落点；红/斜线格为禁入区（敌方 overwatch / alwaysOverwatch 单位武器覆盖）') + '">' + UI.icon('orbit') + (d.deepAngel ? '深降（天使）：可落点 <b>' + safeCount + '</b> · 警戒覆盖 <b>' + blocksN + '</b>（不禁入）' : '深降：安全格 <b>' + safeCount + '</b> · 禁入区 <b>' + blocksN + '</b>') + ((d.deepFallback && d.deepFallback.length) ? ' · 无安全格→回退原入场' : '') + '</span>');
     }
     var mode = UI.state.mode;
     if (mode && mode.kind === 'attack' && d.sel) {
@@ -1260,7 +1539,7 @@
     } else if (mode && mode.kind === 'ability' && d.currentAbility) {
       var ab = d.currentAbility;
       var isSabChip = !!(d.sabotageMode || (UI.isSabotageAbility && UI.isSabotageAbility(ab)));
-      chips.push('<span class="map-chip targeting">' + UI.icon('crosshair') + (ab.effect === 'orbitalLaser' ? '选择锁定目标：<b>' : isSabChip ? '选择据点（' + UI.esc(ab.range || 1) + ' 格内未破坏' + ((ab.range || 1) <= 1 ? '，站到据点或相邻格' : '') + '）：<b>' : '选择落点：<b>') + UI.esc(ab.name) + '</b>' + (d.anyGround ? '（可切换地面战场）' : '') + (isSabChip ? ' · ' + (ab.apCost != null ? ab.apCost : 3) + ' AP / ' + (ab.cpCost || 0) + ' CP · 成功后据点受损（收益减半、仍可占）· +' + (d.sabotageVp != null ? d.sabotageVp : 2) + 'VP · 每据点一次' : '') + (ab.targetDomains && ab.targetDomains.length ? ' · 仅 ' + UI.esc(ab.targetDomains.map(function (dm) { return UI.domainName(dm); }).join('/')) : '') + (ab.damageByDistance && ab.damageByDistance.length ? ' · 伤害 ' + UI.esc(ab.damageByDistance.join('/')) : '') + (ab.affects === 'all' ? ' · 无差别（含友军）' : '') + (ab.friendlyFireWhen ? ' · 特批无差别' : '') + '</span>');
+      chips.push('<span class="map-chip targeting">' + UI.icon('crosshair') + (ab.effect === 'orbitalLaser' ? '选择锁定目标：<b>' : isSabChip ? '选择据点（' + UI.esc(ab.range || 1) + ' 格内未破坏' + ((ab.range || 1) <= 1 ? '，站到据点或相邻格' : '') + '）：<b>' : (ab.effect === 'salvageTurret' || ab.effect === 'salvageCharge') ? '选择舰骸格（距离 ≤' + UI.esc(ab.range != null ? ab.range : 1) + '）：<b>' : ab.effect === 'deployTurret' ? '选择部署格（距离 ≤' + UI.esc(ab.range != null ? ab.range : 1) + '，空格可含舰骸）：<b>' : '选择落点：<b>') + UI.esc(ab.name) + '</b>' + (d.anyGround ? '（可切换地面战场）' : '') + (isSabChip ? ' · ' + (ab.apCost != null ? ab.apCost : 3) + ' AP / ' + (ab.cpCost || 0) + ' CP · 成功后据点受损（收益减半、仍可占）· +' + (d.sabotageVp != null ? d.sabotageVp : 2) + 'VP · 每据点一次' : '') + (ab.targetDomains && ab.targetDomains.length ? ' · 仅 ' + UI.esc(ab.targetDomains.map(function (dm) { return UI.domainName(dm); }).join('/')) : '') + (ab.damageByDistance && ab.damageByDistance.length ? ' · 伤害 ' + UI.esc(ab.damageByDistance.join('/')) : '') + (ab.affects === 'all' ? ' · 无差别（含友军）' : '') + (ab.friendlyFireWhen ? ' · 特批无差别' : '') + '</span>');
     } else if (mode && mode.kind === 'reinforce') {
       chips.push('<span class="map-chip targeting">' + UI.icon('zap') + '选择入场格：<b>' + UI.esc((d.reinforceTemplate && d.reinforceTemplate.name) || '预备队') + '</b></span>');
     } else if (mode && mode.kind === 'domain') {
@@ -1293,7 +1572,7 @@
     if (st.flagshipLost) flags += '<div class="cmd-flag is-lost">' + UI.icon('alert') + '联合体旗舰损失：Apex 全体命中 −8（永久）</div>';
     else if (flagsA.length) flags += '<div class="cmd-flag">' + UI.icon('flag') + '联合体旗舰在线：' + UI.esc(flagsA.map(function (u) { return u.name; }).join('、')) + '（击沉后 Apex 命中 −8）</div>';
     else if (flagsE) flags += '<div class="cmd-flag is-lost">联合体旗舰损失：Apex 全体命中 −8</div>';
-    if (st.orbitalDisabled) flags += '<div class="cmd-flag is-warn">' + UI.icon('orbit') + '轨道指挥链中断：帝国轨道技能不可用（轨道齐射 / 轨道激光）</div>';
+    if (st.orbitalDisabled) flags += '<div class="cmd-flag is-warn">' + UI.icon('orbit') + '轨道指挥链中断：帝国轨道技能不可用（轨道轰炸（原轨道齐射） / 轨道激光）</div>';
     var missions = UI.missionList(G).map(function (m) {
       var enc = m.status === 'encounter' || m.intercepted;
       return '<div class="mission-row' + (enc ? ' is-encounter' : '') + '">' + UI.icon('flag') + '<div><b>临时任务 · 护航指挥节点</b> → ' + UI.esc(UI.layerName(m.targetLayer)) + '层 · 剩余 <b>' + (m.remaining != null ? m.remaining : Math.max(0, (m.arrivalRound || 0) - G.round)) + '</b> 轮 · ' + UI.esc(UI.missionStatusText(m)) +
@@ -1534,6 +1813,11 @@
     var evDebuff = !!(u.evasionDebuffUntil != null && G.round <= u.evasionDebuffUntil);
     var wreckTok = UI.wreckTokenCount ? UI.wreckTokenCount(u) : 0;
     var ownWreckAb = (u.abilities || []).indexOf('apex_wreck_push') >= 0;
+    var newWreckUI = !!(UI.content && UI.content.abilities && UI.content.abilities.apex_wreck_push && UI.content.abilities.apex_wreck_push.requiresWreckAdjacent);
+    var ownWreckAbDef = (UI.content && UI.content.abilities && UI.content.abilities.apex_wreck_push) || {};
+    var ownWreckAdjN = (newWreckUI && ownWreckAb) ? (UI.adjacentWrecksOf ? UI.adjacentWrecksOf(G, u, ownWreckAbDef.wreckRange != null ? ownWreckAbDef.wreckRange : 1).length : 0) : 0;
+    /* v0.44：跳帮毁舰后的下回合免费星陨之手（本回合有效、0 AP、一次、只推指定舰骸） */
+    var freeWreckU = !!(u.freeWreckPushWreckId && u.freeWreckPushUntilRound != null && G.round <= Number(u.freeWreckPushUntilRound));
     var ownSabotAb = (u.abilities || []).indexOf('apex_sabotage') >= 0;
     var isInfU = UI.isInfantry ? UI.isInfantry(u) : false;
     var duelInfU = (UI.duelInfantryOf && G) ? UI.duelInfantryOf(G, u) : null;
@@ -1542,10 +1826,19 @@
     var isFighterU = UI.isFighter ? UI.isFighter(u) : false;
     var isCarrierU = !!(u.carrier || (UI.gUnitDef(u) || {}).carrier);
     var carrierHangarU = Number((u.hangar != null ? u.hangar : (UI.gUnitDef(u) || {}).hangar) || 0);
+    var shipKillVPU = Number((u.shipKillVP != null ? u.shipKillVP : ((UI.gUnitDef(u) || {}).shipKillVP || 0)) || 0);
+    var owOnlyWsU = (u.weapons || []).filter(function (w) { return w && w.overwatchOnly === true; });
+    if (!owOnlyWsU.length) owOnlyWsU = ((UI.gUnitDef(u) || {}).weapons || []).filter(function (w) { return w && w.overwatchOnly === true; });
+    var hasOwOnlyU = owOnlyWsU.length > 0;
     var carrierRepairU = Number((u.carrierRepair != null ? u.carrierRepair : (UI.gUnitDef(u) || {}).carrierRepair) || 0);
     var domDescU = '';
     if (domStatsU) { ['ground', 'air', 'space'].forEach(function (dm) { var dsX = domStatsU[dm]; if (!dsX) return; domDescU += (domDescU ? ' · ' : '') + UI.domainName(dm) + ' 闪' + (dsX.evasion != null ? dsX.evasion : (u.evasion || 0)) + '/移' + (dsX.move != null ? dsX.move : (u.move || 0)); }); }
     var isStructU = UI.isStructure ? UI.isStructure(u) : false;
+    var isAutoTurretU = u.autoTurret === true;
+    var chargeMaxU = Number(u.chargeMax != null ? u.chargeMax : ((UI.gUnitDef(u) || {}).maxCharges || 0)) || 0;
+    var chargeNowU = chargeMaxU > 0 ? Math.max(0, Math.min(chargeMaxU, Number(u.charge != null ? u.charge : ((UI.gUnitDef(u) || {}).initialCharges || 0)))) : 0;
+    var moveBonusAPU = Number(u.moveBonusAP) || 0;
+    var moveBonusEvU = moveBonusAPU > 0 ? Math.max(0, Number(u.moveBonusEvasion != null ? u.moveBonusEvasion : 20) || 0) : 0;
     var isDefU = UI.isOrbitalDefense ? UI.isOrbitalDefense(u) : false;
     var isMovedU = u.moved === true;
     var moveInfoU = (UI.moveInfo ? UI.moveInfo(G, u) : { cost: 1, baseCost: 1, free: false, ap: Number(u.ap) || 0, canAfford: true, ship: !!u.ship, freeMovesLimit: 1, freeMovesUsed: 0, moveCount: u.moveCount || 0, moved: !!u.moved });
@@ -1563,6 +1856,7 @@
     /* v0.27：天使之羽 AP4 / 近战 2AP / 移动后下一次近战 −1 / 可穿敌（穿格移动力 ×2） */
     var passEnemyU = !!(u.passThroughEnemy || tpl.passThroughEnemy);
     var meleeWU = (u.weapons || []).filter(function (wM) { return wM.melee === true; })[0] || null;
+    var passThroughWU = (u.weapons || []).filter(function (wM) { return wM.passThrough === true; })[0] || null;
     var hasMeleeU = !!meleeWU;
     var nextMeleeDiscU = Number(u.nextMeleeDiscount) || 0;
     var meleeBaseU = (meleeWU && meleeWU.apCost != null) ? Number(meleeWU.apCost) : 2;
@@ -1573,14 +1867,42 @@
     var evasionBuffUntilU = (u.evasionBuffUntil != null) ? Number(u.evasionBuffUntil) : -1;
     var evasionBuffBonusU = Math.max(0, Number(u.evasionBuffBonus) || 0);
     var evasionBuffOnU = evasionBuffBonusU > 0 && evasionBuffUntilU >= (G.round || 0);
+    /* v0.30：压制每层 −8 · 交叉额外压制 +2/+3/+4 */
+    var supPenaltyU = UI.suppressionPenaltyOf ? UI.suppressionPenaltyOf(G) : 8;
+    var cfSuppTextU = UI.crossfireSuppText ? UI.crossfireSuppText(G) : '2/3/4';
+    var supNowU = Number(u.suppression) || 0;
     /* v0.14：分域属性 / 广域护盾 / 步兵分散 & 火力下降 */
     var domStatsU = u.domainStats || (UI.gUnitDef(u) || {}).domainStats || null;
+    /* v0.30：轨道反应用「实际基础闪避」（地面 55 / 空中 65 / 太空 75），不再写死 25 */
+    var evGroundU = (domStatsU && domStatsU.ground && domStatsU.ground.evasion != null) ? Number(domStatsU.ground.evasion) : 55;
+    var evAirU = (domStatsU && domStatsU.air && domStatsU.air.evasion != null) ? Number(domStatsU.air.evasion) : 65;
+    var evSpaceU = (domStatsU && domStatsU.space && domStatsU.space.evasion != null) ? Number(domStatsU.space.evasion) : 75;
     var moveNowU = UI.unitMoveOf ? UI.unitMoveOf(u) : (Number(u.move) || 0);
+    var wideSharedU = !!(u.wideShieldShared != null ? u.wideShieldShared : (UI.gUnitDef(u) || {}).wideShieldShared);
     var wideMaxU = Number(u.wideShieldMax != null ? u.wideShieldMax : (UI.gUnitDef(u) || {}).wideShieldMax) || 0;
-    var wideCurU = Number(u.wideShield != null ? u.wideShield : wideMaxU) || 0;
+    var wideCurU = wideSharedU ? (Number(u.shield) || 0) : (Number(u.wideShield != null ? u.wideShield : wideMaxU) || 0);
+    if (wideSharedU) wideMaxU = Number(u.maxShield != null ? u.maxShield : wideMaxU) || wideMaxU;
     var wideRadU = Number(u.wideShieldRadius != null ? u.wideShieldRadius : (UI.gUnitDef(u) || {}).wideShieldRadius) || 0;
     var infCapU = (UI.infantryCapOf && isInfU) ? UI.infantryCapOf(u) : 0;
     var infFactorU = (UI.infantryFireFactor && isInfU) ? UI.infantryFireFactor(u) : 1;
+    /* v0.39：纠缠（机器人「纠缠」武器 / 被纠缠状态） */
+    var entangleWsU = (u.weapons || []).filter(function (w) { return w.entangle === true; });
+    var hasEntangleU = entangleWsU.length > 0;
+    var entangledByU = (u.entangledBy || []);
+    var entangleBonusU = Number(u.entangleAccuracyBonus != null ? u.entangleAccuracyBonus : ((UI.gUnitDef(u) || {}).entangleAccuracyBonus || 0));
+    if (!entangleBonusU && entangledByU.length) {
+      var ebU = WG.getUnit(G, entangledByU[0]) || {};
+      entangleBonusU = Number(ebU.entangleAccuracyBonus != null ? ebU.entangleAccuracyBonus : ((UI.gUnitDef(ebU) || {}).entangleAccuracyBonus || 20));
+    }
+    /* v0.41：被标记（apex_mark；高萌攻击 +markedBonus 命中，至 markedUntilRound 结束；重复刷新不叠加） */
+    var markedActiveU = !!(u.markedBySide && (u.markedUntilRound == null || G.round <= u.markedUntilRound));
+    var markedBonusU = Number(u.markedBonus != null ? u.markedBonus : 10);
+    var markedUntilU = u.markedUntilRound;
+    /* v0.43：精神干扰（apex_spirit_jam；武器射程 ×factor 向下取整、最低 min；至 rangeDebuffUntilRound 结束；刷新不叠层） */
+    var jamActiveU = !!(u.rangeDebuffUntilRound != null && Number(u.rangeDebuffUntilRound) >= 0 && G.round <= Number(u.rangeDebuffUntilRound) && Number(u.rangeDebuffFactor) < 1);
+    var jamUntilU = u.rangeDebuffUntilRound;
+    var jamFactorU = Number(u.rangeDebuffFactor != null ? u.rangeDebuffFactor : 0.5);
+    var jamMinU = Number(u.rangeDebuffMinRange != null ? u.rangeDebuffMinRange : 1);
     /* v0.20：机器人 / 跳帮状态 / 舰的 Angel 近战累计 */
     var isRobotU = UI.isRobot ? UI.isRobot(u) : false;
     var boardedShipU = u.boardedBy ? WG.getUnit(G, u.boardedBy) : null;
@@ -1590,6 +1912,7 @@
     var domDescU = '';
     if (domStatsU) { ['ground', 'air', 'space'].forEach(function (dm) { var dsX = domStatsU[dm]; if (!dsX) return; domDescU += (domDescU ? ' · ' : '') + UI.domainName(dm) + ' 闪' + (dsX.evasion != null ? dsX.evasion : (u.evasion || 0)) + '/移' + (dsX.move != null ? dsX.move : (u.move || 0)); }); }
     var isDeepU = UI.isDeepStrike ? UI.isDeepStrike(u) : false;
+    var isAngelU = (u.type === 'apex_vanguard' || u.templateId === 'apex_vanguard');
     var orbPowerU = Number(u.orbitPower) || 0;
     var hasWreckAb = ownWreckAb;
     var hpCls = hpRatio > 0.5 ? '' : hpRatio > 0.25 ? ' mid' : ' low';
@@ -1620,7 +1943,8 @@
     if (ownDeflect) html += '<span class="chip gold" title="刀劈导弹：被导弹命中时直击伤害为 0，仅受范围伤害；未命中不触发">刀劈导弹</span>';
     if (isDesc) html += '<span class="chip gold" title="本轮由太空降下：防空武器可把你当空中目标打（掩体按 0、无视地面视线阻挡）；本轮结束后失效">下降中</span>';
     if (ownReaction) html += '<span class="chip gold" title="轨道反应：轨道伤害结算前按有效闪避向远离中心方向移动（压制/围猎会减少步数）；普通合成人无反应">轨道反应</span>';
-    if (crossDirs.length) html += '<span class="chip danger" title="交叉火力：已受 ' + crossDirs.length + ' 次攻击（来向 ' + UI.attr(UI.attackDirsHtml(u)) + '）；再被不同方向攻击时闪避 −8/60°（0/8/16/24）；命中后额外交叉压制 +1/2/3 层（不吃压制抗性）；结束自己激活后清空">交叉火力 ×' + crossDirs.length + '</span>';
+    if (crossDirs.length) html += '<span class="chip danger" title="交叉火力：已受 ' + crossDirs.length + ' 次攻击（来向 ' + UI.attr(UI.attackDirsHtml(u)) + '）；再被不同方向攻击时闪避 −8/60°（0/8/16/24）；命中后额外交叉压制 +' + cfSuppTextU + ' 层（不吃压制抗性；v0.30：每层压制命中 −' + supPenaltyU + '%）；结束自己激活后清空">交叉火力 ×' + crossDirs.length + '</span>';
+    if (supNowU > 0) html += '<span class="chip danger" title="压制（v0.30）：每层使被压制者命中 −' + supPenaltyU + '%；当前 ' + supNowU + ' 层 → 命中 −' + (supNowU * supPenaltyU) + '%；上限 5 层 → −' + (5 * supPenaltyU) + '%；每轮结束 −1">受压制 ' + supNowU + ' 层 · 命中 −' + (supNowU * supPenaltyU) + '%</span>';
     if (curFormation) html += '<span class="chip" title="当前队形（真实跨格 footprint）">队形 ' + UI.esc(curFormation) + ' · ' + (u.size || 1) + '格</span>';
     if (isCmdNode) html += '<span class="chip gold" title="指挥节点：本层指挥链的核心；该层失去全部节点会触发命中惩罚/轨道禁用">指挥节点</span>';
     if (isFlagship) html += '<span class="chip apex" title="联合体旗舰：被击沉后 Apex 全体命中 −8（永久）">旗舰</span>';
@@ -1632,26 +1956,36 @@
     if (turnPen) html += '<span class="chip danger" title="转向惩罚：本次激活已手动转向 → 之后攻击命中 −15（0 AP，不叠加；攻击后/结束激活清除）">转向 −' + turnPen + ' 命中</span>';
     if (nextApPen) html += '<span class="chip danger" title="透支灵能：下次行动 AP −' + nextApPen + '">透支：下次 AP −' + nextApPen + '</span>';
     if (evDebuff) html += '<span class="chip danger" title="透支灵能：闪避减半至第 ' + u.evasionDebuffUntil + ' 轮">闪避减半</span>';
-    if (wreckTok) html += '<span class="chip gold" title="舰骸标记：任意战舰（敌我、可跨层）在 4 格内被击毁时获得；陨星之手消耗 1 枚">舰骸标记 ×' + wreckTok + '</span>';
-    if (isDeepU) html += '<span class="chip gold" title="深降：转场 / 增援可落在敌警戒射程外任意合法格；禁入区=敌方 overwatch/alwaysOverwatch 武器覆盖；没有安全格则回退原入场">深降</span>';
+    if (wreckTok && !newWreckUI) html += '<span class="chip gold" title="舰骸标记（v0.8–v0.39；v0.40 起残骸留在原地、不再发标记）：任意战舰（敌我、可跨层）在 4 格内被击毁时获得；陨星之手消耗 1 枚">舰骸标记 ×' + wreckTok + '</span>';
+    if (newWreckUI && ownWreckAb && freeWreckU) html += '<span class="chip gold free-wreck" title="v0.44：跳帮的舰被毁后，天使之羽在下一回合获得一次免费「星陨之手」——本回合有效、0 AP、仅一次、只推指定舰骸（' + UI.esc(String(u.freeWreckPushWreckId)) + '；至第 ' + UI.esc(String(u.freeWreckPushUntilRound)) + ' 轮结束）；用后/过期消失">免费星陨之手（本回合，0 AP）</span>';
+    if (newWreckUI && ownWreckAb) html += '<span class="chip ' + (ownWreckAdjN > 0 ? 'gold' : 'danger') + '" title="v0.40：星陨之手需与残骸同战场相邻（占格距离 ≤1）才能推；残骸留在战舰被击毁原地；当前相邻 ' + ownWreckAdjN + ' 具">相邻残骸 ' + ownWreckAdjN + ' · 1 AP</span>';
+    if (isDeepU) html += '<span class="chip gold" title="' + (isAngelU ? '深降（v0.37 天使之羽）：转场可落入敌方警戒圈（不再过滤“必须在敌 overwatch/alwaysOverwatch 射程外”）；增援仍只落安全格；红/斜线格仅提示覆盖、不禁入' : '深降：转场 / 增援可落在敌警戒射程外任意合法格；禁入区=敌方 overwatch/alwaysOverwatch 武器覆盖；没有安全格则回退原入场') + '">深降' + (isAngelU ? ' · 可落警戒圈' : '') + '</span>';
     if (isDeepU || orbPowerU > 0) html += '<span class="chip" title="轨道收益：进入轨道时为制轨贡献 ' + orbPowerU + '（orbitPower）">轨道力 ' + orbPowerU + '</span>';
     if (duelInfU) html += '<span class="chip danger" title="同格有敌方步兵：搏杀中 → 有效闪避 ×0.4；该步兵本人攻击你 25% 自伤；其他友军远程（range>1）攻击你命中后 40% 转打该步兵（误伤/误中）；移开或步兵死亡恢复">同格搏杀 · 闪避 ×0.4</span>';
     if (duelInfilU) html += '<span class="chip danger" title="与敌方合成人同格：你（步兵）攻击它 25% 自伤；其他友军远程（range>1）攻击它命中后 40% 转打你（误伤/误中）">同格搏杀 · 敌方合成人</span>';
     if (isDefU) html += '<span class="chip gold" title="轨道防御设施：每回合开始先手自动开火；不主动行动；只打轨道敌方战舰；可被地面单位攻击">轨道防御</span>';
+    else if (isAutoTurretU) html += '<span class="chip gold" title="自动炮塔（v0.35 / v0.43）：由工程师布置 / 从舰骸修复；HP ' + u.hp + ' / 甲 ' + (u.armor || 0) + ' / 无盾 / 不动 / AP0；<b>布置后自动处于警戒模式</b>（每回合开始自动回到警戒、不花 AP；警戒射击消耗 overwatch，下一轮开始恢复）；每回合开始自动开火一次（近防炮 射程 8 · 10×5 · 65% · 360° · 可打地/空/太空 · 压制 2）；在舰骸格吃掩体（cover 2，命中 −16）；被毁不产舰骸；不主动行动">自动炮塔 · 自动警戒 · 每回合自动开火' + (u.hp != null ? ' · HP ' + u.hp : '') + '</span>';
     else if (isStructU) html += '<span class="chip" title="建筑 / 设施：不主动行动">建筑设施</span>';
     if (isShipU) html += '<span class="chip gold" title="战舰武器平台：所有武器 0 AP；每门每次激活 1 次；可依次用所有武器打不同目标；移动耗 AP（v0.26；战舰每回合首移免费、之后 1 AP；有 AP 可多次移动）、移动后仍可开火">战舰 · 0AP 武器</span>';
     if (domStatsU) html += '<span class="chip gold" title="' + UI.attr('分域属性（v0.14/v0.21）：' + domDescU + '；卡片数值随当前形态切换') + '">分域闪避/移动</span>';
-    if (isCarrierU) html += '<span class="chip gold" title="航空母舰（v0.21）：机库剩 ' + carrierHangarU + ' 台；维修 ' + carrierRepairU + '；轨道阶段开始释放机载太空战机（周围 1~2 格；放不下留到下一轮）；航母被毁则未放飞库丢失">航母 · 机库 ' + carrierHangarU + ' · 维修 ' + carrierRepairU + '</span>';
+    if (isCarrierU) html += '<span class="chip gold" title="航空母舰（v0.36）：机库剩 ' + carrierHangarU + ' 台（初始 6）；用技能「放飞空天战机」主动放飞：2 AP / 0 CP / 每回合限 1 次，消耗 1 机库，在航母周围 1~2 格空格生成 1 架空天战机；不再在轨道阶段自动放飞；维修 ' + carrierRepairU + '；航母被毁则未放飞库丢失">航母 · 机库 ' + carrierHangarU + ' · 维修 ' + carrierRepairU + '</span>';
     if (isFighterU) {
       var awayN = u.awayFrom ? Object.keys(u.awayFrom).length : 0;
-      html += '<span class="chip gold" title="太空战机（v0.17）：本次移动后比起点更近 → 自身武器命中 +15；本次移动远离的敌方在下次移动前对你 −20 命中；武器较弱，靠交叉火力支援">太空战机' + (awayN ? ' · 远离 ' + awayN + ' 敌 −20' : '') + '</span>';
+      html += '<span class="chip gold" title="空天战机（v0.17）：本次移动后比起点更近 → 自身武器命中 +15；本次移动远离的敌方在下次移动前对你 −20 命中；武器较弱，靠交叉火力支援">空天战机' + (awayN ? ' · 远离 ' + awayN + ' 敌 −20' : '') + '</span>';
     }
-    if (isRobotU) html += '<span class="chip" title="突击机器人（v0.20/v0.21）：HP ' + (u.hp != null ? u.hp : 8) + '/盾0/甲0/闪20/移5/AP2；机器人群 2×5=10；不吃步兵 cap/火力；不产舰骸；用于交叉火力/压制/堵路">机器人</span>';
+    if (hasEntangleU) html += '<span class="chip danger" title="纠缠（v0.39）：用「纠缠」命中后目标被本机器人纠缠（entangledBy 记录）；目标主动远离（每一步与机器人锚点距离变大）→ 本机器人立即用「机器人群」高精度警戒射击（命中 +' + entangleBonusU + '、不吃警戒 −10）；每台机器人每回合 1 次；若本体已在警戒，该反应顶替普通警戒、不双重射击；机器人主动移动 / 被毁 / 目标远离后解除；强制位移不触发；不耗 AP、不占激活">纠缠</span>';
+    if (jamActiveU) html += '<span class="chip danger" title="精神干扰（v0.43，apex_spirit_jam）：武器有效射程 ×' + jamFactorU + ' 向下取整、最低 ' + jamMinU + '（范围/间接/对空等仍按有效射程判定；技能、轨道、跳帮、陨星不受影响）；持续到第 ' + jamUntilU + ' 轮结束（本轮 + 下一轮）；重复施放只刷新持续回合、不叠层；无伤；不限制移动/行动">精神干扰 · 武器射程减半（至第 ' + jamUntilU + ' 轮）</span>';
+    if (markedActiveU) html += '<span class="chip danger" title="被标记（v0.41，apex_mark）：施放方（高萌联合体）所有单位攻击它时命中 +' + markedBonusU + '（已计入目标列表/预览命中率）；持续到第 ' + markedUntilU + ' 轮结束（本轮 + 下一轮）；重复施放只刷新持续回合、不叠层；无法被标记方攻击时无效果">被标记 · 高萌 +' + markedBonusU + ' 命中（至第 ' + markedUntilU + ' 轮）</span>';
+    if (entangledByU.length) html += '<span class="chip danger" title="被纠缠（v0.39）：主动远离纠缠你的机器人会触发其「机器人群」高精度警戒射击（命中 +' + entangleBonusU + '、不吃警戒 −10；每台每回合 1 次）；靠近 / 绕行 / 不移动不触发也不解除；机器人主动移动 / 被毁 / 你远离后解除；后坐力等强制位移不触发">被纠缠 ×' + entangledByU.length + '</span>';
+    if (isRobotU) html += '<span class="chip" title="突击机器人（v0.32 / v0.38：步兵单位）：infantry:true / infantryDamageCap 5；v0.38 逐发上限：多段每发单独 min(伤害,5)（总伤可超 5，最多 25 以机器人群 2×5 为例；可灭队）；单发高伤仍 ≤5；受伤后火力因子下降；范围伤害不吃 cap（仍可被范围伤害一次击杀）；robot:true 保留；不产舰骸；HP ' + (u.hp != null ? u.hp : 8) + '/盾0/甲0/闪20/移5/AP2；机器人群 2×5=10">机器人 · 步兵</span>';
     if (u.boarded || myShipU) html += '<span class="chip danger" title="跳帮中：在「' + ((myShipU && myShipU.name) || '敌舰') + '」内部；不受任何外来攻击/技能/范围伤害、不可选中/不可行动；舰下回合开始直接击毁（或提前被毁立即释放）">跳帮中' + (myShipU ? ' · ' + UI.esc(myShipU.name) : '') + '</span>';
+    if (u.boardedBy) html += '<span class="chip danger" title="被跳帮中（v0.20 / v0.40）：该舰已被 Angel 跳帮（boardedBy）；v0.40 起不可再被任何单位选为攻击目标 / 预览 / 合法武器（引擎 _weaponCanHit 已排除，避免多个天使/友军浪费火力）；下回合开始自动毁舰（或舰毁时 Angel 脱出）；可被跳帮的舰不能再次被跳帮">被跳帮 · 不可攻击</span>';
     if (boardedShipU) html += '<span class="chip danger" title="被 Angel 跳帮：Angel 在舰内不可选中；下回合开始时本舰直接击毁；提前被击毁则 Angel 立即脱出；本舰仍可被其他单位攻击">被跳帮 · ' + UI.esc(UI.unitDisplayName(boardedShipU)) + '</span>';
     if (u.ship && (meleeDmgU > 0 || boardedShipU)) html += '<span class="chip ' + (meleeDmgU >= boardThU ? 'gold' : '') + '" title="Angel 近战累计 HP 伤害（只记 Angel 近战、无视盾后）；达到阈值 ' + boardThU + ' 后可被「跳帮」">近战累计 ' + meleeDmgU + ' / ' + boardThU + '</span>';
-    if (wideMaxU > 0) html += '<span class="chip gold" title="广域护盾：范围 ' + wideRadU + ' 格；不随普通护盾混用、不自动回充；LC 被毁则失效；范围外对范围内目标的远程直接攻击由广域护盾全额吸收（不计规避/护甲/命中）">广域护盾 ' + wideCurU + ' / ' + wideMaxU + ' · 半径 ' + wideRadU + '</span>';
-    if (isInfU) html += '<span class="chip" title="步兵分散：非范围直接攻击单次原始总伤上限 ' + infCapU + '（多段合计；范围技能不受）；受伤后火力按 0.5+0.5×HP/maxHP 下降">步兵分散 · 上限 ' + infCapU + ' · 火力 ' + Math.round(infFactorU * 100) + '%</span>';
+    if (wideMaxU > 0) html += wideSharedU
+      ? '<span class="chip gold ws-shared" title="广域护盾（v0.42）：与陆行巡洋舰自身护盾共用同一池（当前 ' + wideCurU + ' / ' + wideMaxU + '；池=LC.shield）；被动 0 AP、半径 ' + wideRadU + ' 格；范围外→内的远程直接攻击整次全吞（不掷命中/不计规避/护甲；最后一击也全吞、不溢出到目标）；武器范围伤害会额外削盾；LC 被毁则失效；不自动回充">广域护盾 · 与自身护盾共用 ' + wideCurU + ' / ' + wideMaxU + ' · 被动 0 AP · 半径 ' + wideRadU + '</span>'
+      : '<span class="chip gold" title="广域护盾：范围 ' + wideRadU + ' 格；不随普通护盾混用、不自动回充；LC 被毁则失效；范围外对范围内目标的远程直接攻击由广域护盾全额吸收（不计规避/护甲/命中）">广域护盾 ' + wideCurU + ' / ' + wideMaxU + ' · 半径 ' + wideRadU + '</span>';
+    if (isInfU) html += '<span class="chip" title="步兵分散（v0.38 逐发）：非范围直接攻击每发单独 min(每发伤害, ' + infCapU + ')；多枪总伤可超过 ' + infCapU + '（可灭队）；单发高伤仍 ≤' + infCapU + '；范围技能 / 轨道 / 陨星不受；受伤后火力按 0.5+0.5×HP/maxHP 下降">步兵分散 · 每发上限 ' + infCapU + ' · 火力 ' + Math.round(infFactorU * 100) + '%</span>';
     if (moveNowU > 0 && !isStructU) {
       if (isShipU) html += '<span class="chip ' + (freeLeftU > 0 ? 'gold' : '') + '" title="战舰每回合前 ' + shipFreeLimitU + ' 次移动免费（本回合已用 ' + shipFreeUsedU + '；剩余 ' + freeLeftU + '）；之后每次 ' + baseMoveCostU + ' AP">舰 · 免费首移 ' + (freeLeftU > 0 ? '可用（剩 ' + freeLeftU + '）' : '已用') + '</span>';
       html += '<span class="chip ' + (moveCostU === 0 ? 'gold' : '') + '" title="下一次移动实付 AP：' + moveCostU + '（非舰 ' + baseMoveCostU + ' AP；战舰免费次数用完后 ' + baseMoveCostU + ' AP）">下次移动 ' + moveCostU + ' AP</span>';
@@ -1660,8 +1994,13 @@
       else html += '<span class="chip danger" title="当前不可移动：' + ((Number(u.ap) || 0) < moveCostU ? 'AP 不足（需 ' + moveCostU + ' AP）' : '无可用移动') + '">不可移动</span>';
     }
     if (passEnemyU) html += '<span class="chip gold" title="穿越敌方单位（v0.27）：可穿过与自身同层的敌方单位所在格；每进入一个含同层敌方的格子，该步移动力 ×' + passMultRuleU + '；不能停在敌方非步兵单位格（仍可钻入 1 个敌方步兵同格）；其他单位照旧不能穿敌">可穿敌 · 穿格 ×' + passMultRuleU + '</span>';
-    if (hasMeleeU) html += '<span class="chip ' + (nextMeleeDiscU > 0 ? 'gold' : '') + '" title="近战行动点（v0.27）：近战攻击基础 ' + meleeBaseU + ' AP；成功移动后下一次行动若用近战武器 → 该次 −' + meleeDiscRuleU + ' AP（只作用于下一次行动；其他行动会消耗折扣；再移动可刷新）">' + (nextMeleeDiscU > 0 ? '移动后近战 −' + nextMeleeDiscU + '（下次 ' + Math.max(0, meleeBaseU - nextMeleeDiscU) + ' AP）' : '近战 ' + meleeBaseU + ' AP') + '</span>';
+    if (hasMeleeU) html += '<span class="chip ' + (nextMeleeDiscU > 0 ? 'gold' : '') + '" title="近战行动点（v0.27）：斩舰刀斩击基础 ' + meleeBaseU + ' AP；v0.33：近战只打同层（地面近战打不到空中/太空）；成功移动后下一次行动若用近战武器 → 该次 −' + meleeDiscRuleU + ' AP（只作用于下一次行动；其他行动会消耗折扣；再移动可刷新）">' + (nextMeleeDiscU > 0 ? '移动后近战 −' + nextMeleeDiscU + '（下次 ' + Math.max(0, meleeBaseU - nextMeleeDiscU) + ' AP）' : '近战 ' + meleeBaseU + ' AP') + '</span>';
     if (evasionBuffOnU) html += '<span class="chip gold" title="过载机动（v0.28）：闪避 +' + evasionBuffBonusU + '，当前有效闪避 ' + evNow.effective + '%；持续到第 ' + evasionBuffUntilU + ' 轮结束；常规攻击命中被压到 5% 下限；必中 / 激光无掩体 100% 仍 100%">过载机动生效中：闪避 ' + evNow.effective + '（至第 ' + evasionBuffUntilU + ' 轮）</span>';
+    if (passThroughWU) html += '<span class="chip gold" title="借过一下（v0.32）：伤害 ' + (Number(passThroughWU.damage) || 6) + ' / ' + (passThroughWU.apCost != null ? passThroughWU.apCost : 1) + ' AP / 必中 / 移动后下一次近战 −1（1→0 AP）/ 攻击后穿过目标到对侧第一个合法格；无合法落点只攻击不穿过；不触发警戒">借过一下 · 穿过目标</span>';
+    if (shipKillVPU > 0) html += '<span class="chip gold" title="船击沉 VP（v0.37）：本舰被敌方击沉时，击沉方 +' + shipKillVPU + ' VP；与清层 VP 可叠加；同方 / 自爆 / 无 killer 不给；有 shipKillVP 的舰不再走 commandKill（巡洋舰总 +3，不是 +4）；指挥节点失效 / 轨道禁用 / 连锁 −5 照旧；缴获巡洋舰不设">击沉 +' + shipKillVPU + ' VP</span>';
+    if (hasOwOnlyU) html += '<span class="chip gold" title="天谴者（v0.36）：只有近防炮（overwatchOnly）——不能主动开火，只能警戒射击；alwaysOverwatch 每回合自动警戒；靠轨道轰炸 / 轨道激光支援地面">仅警戒 · 不能主动开火</span>';
+    if (chargeMaxU > 0) html += '<span class="chip gold" title="工程师充能（v0.35）：布置自动炮塔消耗 1 点；废物利用 +1（封顶上限）；初始 ' + (Number(u.chargeStart != null ? u.chargeStart : ((UI.gUnitDef(u) || {}).initialCharges)) || 0) + ' / 上限 ' + chargeMaxU + '；不继承到其它单位；没有充能不能用需要充能的技能">充能 ' + chargeNowU + ' / ' + chargeMaxU + '</span>';
+    if (moveBonusAPU > 0) html += '<span class="chip gold" title="开足马力（v0.35）：剩余 ' + moveBonusAPU + ' 点只能用于移动的额外行动点（优先于普通 AP 扣除；不能攻击 / 技能 / 转向）；期间闪避 +' + moveBonusEvU + '（当前有效闪避 ' + evNow.effective + '%）；额外移动 AP 用完 → 闪避加成结束；激活结束时剩余也清零（不跨回合）">开足马力 · 额外移动 AP ' + moveBonusAPU + ' · 闪避 +' + moveBonusEvU + '</span>';
     if (steadyValU > 0) html += '<span class="chip ' + (steadyOnU ? 'gold' : '') + '" title="稳态射击 steadyAim：本回合未移动 → 命中 +' + steadyValU + '（已计入命中率）；本回合一旦移动（任意一次）即失效">稳定射击 ' + (steadyOnU ? '+' + steadyValU : '已失效') + '</span>';
     if (angelHuntU > 0) html += '<span class="chip danger" title="圣印：被圣骑圣裁命中，下次激活开始时 AP 降低 ' + angelHuntU + '（同轮最多 −2；扣完清零）；下次 AP 预估 ' + Math.max(0, apMax - angelHuntU) + '（基础 ' + apMax + '）">圣印 −' + angelHuntU + ' 下次 AP</span>';
     if (baneApPenU > 0) html += '<span class="chip gold" title="圣印（angelBane.apPenalty=' + baneApPenU + '）：命中天使之羽 → 其下次激活 AP−' + baneApPenU + '；同轮最多累计 −2；下次激活开始时扣 AP 并清零；日志【圣印】">圣印 · 命中天使 AP−' + baneApPenU + '</span>';
@@ -1696,31 +2035,39 @@
       '<span class="stat"><span>压制抗性</span><b>' + (u.suppressionResist || 0) + '</b></span>' +
     '</div>';
     // 围猎光环 / 刀劈导弹 / 下降中 / 轨道反应 / 交叉火力 / 指挥链 / 旗舰 / 临时任务（v0.3~v0.6）
-    if (ownAura || evNow.penalty > 0 || ownDeflect || isDesc || ownReaction || crossDirs.length || cmdPen || isCmdNode || isFlagship || isMissionU || isTurret || isAlwaysOv || turnPen || nextApPen || evDebuff || wreckTok || ownWreckAb || isDeepU || ownSabotAb || duelInfU || duelInfilU || isInfU || isShipU || isFighterU || isCarrierU || isRobotU || boardedShipU || myShipU || (u.ship && meleeDmgU > 0) || steadyValU > 0 || angelHuntU > 0 || baneApPenU > 0 || hasMeleeU || passEnemyU || evasionBuffOnU || hasAlwaysOvWU || (u.weapons || []).some(function (w) { return w.angelBane; }) || isDefU || isStructU || moveNoteU || domStatsU || wideMaxU > 0) {
+    if (ownAura || evNow.penalty > 0 || ownDeflect || isDesc || ownReaction || crossDirs.length || cmdPen || isCmdNode || isFlagship || isMissionU || isTurret || isAlwaysOv || turnPen || nextApPen || evDebuff || wreckTok || ownWreckAb || isDeepU || ownSabotAb || duelInfU || duelInfilU || isInfU || isShipU || isFighterU || isCarrierU || isRobotU || hasEntangleU || entangledByU.length || markedActiveU || jamActiveU || boardedShipU || myShipU || (u.ship && meleeDmgU > 0) || steadyValU > 0 || angelHuntU > 0 || baneApPenU > 0 || hasMeleeU || passThroughWU || passEnemyU || evasionBuffOnU || chargeMaxU > 0 || moveBonusAPU > 0 || shipKillVPU > 0 || hasOwOnlyU || hasAlwaysOvWU || supNowU > 0 || (u.weapons || []).some(function (w) { return w.angelBane; }) || isDefU || isStructU || moveNoteU || domStatsU || wideMaxU > 0) {
       html += '<div class="trait-box">';
-      if (isRobotU) { var rwU = (u.weapons || [])[0] || {}; html += '<div class="trait-line"><span class="t-ic">' + UI.icon('users') + '</span><span><b>突击机器人（v0.20/v0.21）</b>：Apex 陆军（<code>robot:true</code>）；HP ' + u.hp + ' / 盾 ' + (u.shield || 0) + ' / 甲 ' + (u.armor || 0) + ' / 闪 ' + (u.evasion || 0) + ' / 移 ' + moveNowU + ' / AP 2；机器人群 ' + (rwU.damage || 2) + '×' + (UI.shotsOf ? UI.shotsOf(rwU) : (rwU.shots || 5)) + '=' + ((rwU.damage || 2) * (UI.shotsOf ? UI.shotsOf(rwU) : (rwU.shots || 5))) + '、r' + (rwU.range || 8) + '、' + (rwU.accuracy || 60) + '%、压制 ' + (rwU.suppression || 2) + '、AP1；无技能；<b>不吃步兵分散/火力因子</b>（不是 infantry）；不产舰骸；无 infiltrator/ship；可被同格/范围/近战；用于<b>交叉火力、压制、堵路/挡圣骑</b>，代替合成人清杂。</span></div>'; }
-      if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>跳帮中（v0.20）</b>：在「' + UI.esc((myShipU && myShipU.name) || '敌舰') + '」内部；不受任何外来攻击/技能/范围伤害、不可选中、不可行动；<b>下回合开始</b>时该舰直接击毁、你在该舰位置重新出现（存活）；若该舰提前被击毁，你立即脱出（不被陪葬）；跳帮消耗 2 AP 并结束本次激活。</span></div>';
-      if (boardedShipU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>被跳帮（v0.20）</b>：' + UI.esc(UI.unitDisplayName(boardedShipU)) + ' 在舰内（不可选中、不受外来攻击）；<b>下回合开始时本舰直接击毁</b>，Angel 在本舰位置出现；若本舰提前被击毁，Angel 立即脱出；本舰仍可被其他单位攻击/技能/范围伤害；每舰只可被跳一次。</span></div>';
+      if (isRobotU) { var rwU = (u.weapons || [])[0] || {}; html += '<div class="trait-line"><span class="t-ic">' + UI.icon('users') + '</span><span><b>突击机器人 · 步兵（v0.32）</b>：Apex 陆军（<code>robot:true</code> 保留）；<b>现在是步兵单位</b>（<code>infantry:true</code> / <code>infantryDamageCap:5</code>）：<b>v0.38 逐发上限</b>——非范围直击的<b>每一发单独 min(每发伤害, 5)</b>（多段每发独立；机器人群 2×5 → 每发 2、最多 10，可超旧总上限 5、可灭队；单发高伤仍 ≤5）；受伤后火力因子 <code>0.5+0.5×HP/maxHP</code> 下降；受同格 / 钻入等步兵规则；<b>范围伤害不吃步兵 cap</b>（仍可被普通攻击的范围伤害一次击杀）；HP ' + u.hp + ' / 盾 ' + (u.shield || 0) + ' / 甲 ' + (u.armor || 0) + ' / 闪 ' + (u.evasion || 0) + ' / 移 ' + moveNowU + ' / AP 2；机器人群 ' + (rwU.damage || 2) + '×' + (UI.shotsOf ? UI.shotsOf(rwU) : (rwU.shots || 5)) + '=' + ((rwU.damage || 2) * (UI.shotsOf ? UI.shotsOf(rwU) : (rwU.shots || 5))) + '、r' + (rwU.range || 8) + '、' + (rwU.accuracy || 60) + '%、压制 ' + (rwU.suppression || 2) + '、AP1；无技能；不产舰骸；无 infiltrator/ship；可被同格/范围/近战；用于<b>交叉火力、压制、堵路/挡圣骑</b>，代替合成人清杂。</span></div>'; }
+      if (hasEntangleU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>纠缠（v0.39）</b>：武器「纠缠」= 1 伤 × 5 枪 / 80% / 近战 / 压制 0 / 仅同层相邻地面；<b>命中后目标被本机器人纠缠</b>。目标<b>主动远离</b>（每步与机器人锚点距离变大）→ 本机器人立即用「机器人群」做一次<b>高精度警戒射击</b>：命中 <b>+' + entangleBonusU + '</b>（60→80）、<b>不吃警戒 −10</b>；<b>每台机器人每回合 1 次</b>；若本体已在警戒，这次反应<b>顶替普通警戒、不双重射击</b>；<b>机器人主动移动 / 被毁 / 目标远离（无论是否开出这一枪）→ 解除</b>；目标靠近 / 绕行 / 不移动不触发、不解除；强制位移（后坐力 / 陨星 / 传送）不触发；反应不耗 AP、不占激活、不置 weaponUsed；缠结不跨回合自动清（上限按回合 1 次）。</span></div>';
+if (jamActiveU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>精神干扰（v0.43，apex_spirit_jam）</b>：天使之羽的灵能干扰了本单位（<code>rangeDebuffUntilRound=' + UI.esc(String(jamUntilU)) + '</code> / <code>rangeDebuffFactor=' + jamFactorU + '</code> / <code>rangeDebuffMinRange=' + jamMinU + '</code>）。<b>武器有效射程 ×' + jamFactorU + ' 向下取整、最低 ' + jamMinU + '</b>（例如射程 10 → 5；范围 / 间接 / 防空等所有武器均按有效射程；目标列表 / 预览 / 射程显示同步）；<b>持续到第 ' + jamUntilU + ' 轮结束</b>（当前第 ' + G.round + ' 轮；本轮 + 下一轮）；<b>重复施放只刷新持续回合、不叠层</b>；<b>不影响技能 / 轨道 / 跳帮 / 陨星</b>；<b>无伤</b>、不限制移动 / 行动；过期后恢复原射程。</span></div>';
+if (markedActiveU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>被标记（v0.41，apex_mark）</b>：侦察机器人标记了本单位（<code>markedBySide=' + UI.esc(u.markedBySide) + '</code> / <code>markedUntilRound=' + UI.esc(String(markedUntilU)) + '</code> / <code>markedBonus=' + markedBonusU + '</code>）。<b>高萌联合体所有单位攻击你时命中 +' + markedBonusU + '</b>（已计入目标列表 / 预览命中率）；持续到<b>第 ' + markedUntilU + ' 轮结束</b>（当前第 ' + G.round + ' 轮；本轮 + 下一轮）；重复施放只刷新持续回合、<b>不叠层</b>；不造成伤害；被标记后不会限制移动/行动。</span></div>';
+if (entangledByU.length) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>被纠缠（v0.39）</b>：本单位正被 <b>' + entangledByU.length + '</b> 台机器人纠缠（' + UI.esc(entangledByU.map(function (uid) { var ru = WG.getUnit(G, uid); return (ru && ru.name) || ('#' + uid); }).join('、')) + '）。你<b>主动远离</b>其中任一台（每步与该机器人锚点距离变大）→ 它立即用「机器人群」做一次<b>高精度警戒射击</b>（命中 +' + entangleBonusU + '、不吃警戒 −10；每台每回合 1 次；若它在警戒则顶替普通警戒、不双重），随后该机器人对你的纠缠解除；靠近 / 绕行 / 不移动不触发；机器人主动移动 / 被毁 / 你远离后解除；后坐力等强制位移不触发。</span></div>';
+if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>跳帮中（v0.20）</b>：在「' + UI.esc((myShipU && myShipU.name) || '敌舰') + '」内部；不受任何外来攻击/技能/范围伤害、不可选中、不可行动；<b>下回合开始</b>时该舰直接击毁、你在该舰位置重新出现（存活）；若该舰提前被击毁，你立即脱出（不被陪葬）；跳帮消耗 2 AP 并结束本次激活。</span></div>';
+      if (u.boardedBy) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>被跳帮（v0.20 / v0.40）</b>：本舰已被 Angel 跳帮（<code>boardedBy</code>）；<b>不可再被任何单位选为攻击目标 / 预览 / 合法武器</b>（包括其他天使与友军；引擎 <code>_weaponCanHit</code> 排除，避免浪费火力）；其他舰不受影响；下回合开始时本舰直接击毁（Angel 脱出），若本舰提前被毁 Angel 立即脱出。</span></div>';
+    if (boardedShipU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>被跳帮（v0.20）</b>：' + UI.esc(UI.unitDisplayName(boardedShipU)) + ' 在舰内（不可选中、不受外来攻击）；<b>下回合开始时本舰直接击毁</b>，Angel 在本舰位置出现；若本舰提前被击毁，Angel 立即脱出；本舰仍可被其他单位攻击/技能/范围伤害；每舰只可被跳一次。</span></div>';
       if (u.ship) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>跳帮阈值（v0.20）</b>：Angel 近战累计 HP 伤害 <b>' + meleeDmgU + ' / ' + boardThU + '</b>' + (meleeDmgU >= boardThU ? '（<b>已达阈值</b>，邻近的 Angel 可「跳帮」）' : '（需达到 ' + boardThU + ' = 最大HP×1/4）') + '；只累计 Angel 近战造成的 HP 伤害（无视盾后）；跳帮 2 AP/0 CP/射程 1；每舰一次。</span></div>';
+      if (isAutoTurretU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>自动炮塔（v0.34 / v0.35）</b>：由工程师「布置自动炮塔」放置（或从舰骸中修复）的战舰近防炮；<b>HP ' + u.hp + '</b>（v0.35：12→20）、<b>在舰骸格吃掩体</b>（舰骸 cover 2 → 命中 −16；普通地形无掩体，其它地形按自身 cover；「布置」不改地形 / 不清除舰骸）；<b>结构/建筑，不主动行动</b>（AP 0 / 移 0 / 不在可操作单位列表；玩家不能让它移动或攻击）。<b>v0.43：布置后自动处于警戒模式</b>（<code>overwatch=true</code>，不花 AP；每回合开始自动回到警戒；警戒射击消耗 overwatch，下一轮开始恢复；自动开火保留、仍不主动行动）。<b>每回合开始自动开火一次</b>（在轨道防御设施之后，第一回合开始即开火）：在同一战场内选射程 8 内<b>最近的敌人</b>（同距取总耐久低、再 uid 小；近防炮可打地面 / 空中 / 太空，高度 ≤3，受视线 / 领域规则限制），<b>5 段 × 每段 10 伤</b>、命中 <b>65%</b>、<b>360°</b>、<b>压制 2</b>、CIWS（不耗 AP / 不耗弹药；每段独立掷命中）；日志前缀【自动炮塔】；被击毁后不再射击，且<b>不产舰骸</b>；可被攻击 / 摧毁（HP ' + u.hp + ' / 甲 ' + (u.armor || 0) + ' / 无盾 / 闪 ' + (u.evasion || 0) + '% / 占 1 格）。</span></div>';
       if (isDefU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>轨道防御设施（v0.13）</b>：<b>不主动行动</b>（AP 0 / 移 0）；<b>每回合开始时先手自动开火 1 次</b>（先于所有单位；不耗 AP；无舰不开火）；只打轨道上的敌方<b>战舰</b>（<code>ship</code>；Angel / 战机不是战舰）；目标优先旗舰（缴获巡洋舰）→ orbitPower → HP；轨道防御炮 24/70、射程 99、仅 space、跨战场、ignoreCover、压制 2；可被地面单位攻击（HP 40 / 甲 4 / 闪 0），被毁后不再射击；不占指挥节点、不产残骸。</span></div>';
       if (isShipU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>战舰武器平台（v0.13）</b>：所有武器 <b>0 AP</b>（每门每次激活可开火 1 次；可依次用所有武器打不同目标）；<b>移动耗 AP（v0.26）</b>：每回合前 ' + shipFreeLimitU + ' 次免费（本回合已用 ' + shipFreeUsedU + ' / 剩余 ' + freeLeftU + '），之后每次 ' + baseMoveCostU + ' AP；有 AP 可多次移动；移动后仍可用剩余 AP 开火；AP 仍用于技能（战舰无技能）；alwaysOverwatch 保留。</span></div>';
-      if (isCarrierU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('orbit') + '</span><span><b>航空母舰（v0.21）</b>：HP ' + u.hp + ' / 盾 ' + (u.shield || 0) + ' / 甲 ' + (u.armor || 0) + ' / 移 ' + moveNowU + ' / AP ' + (u.ap != null ? u.ap : 3) + ' / 轨道力 ' + (u.orbitPower || 0) + '；<b>机库 ' + carrierHangarU + '</b>（当前剩余；初始 3 台）——轨道阶段开始时释放机载太空战机到航母周围 1~2 格合法空格（优先相邻；放不下留到下一轮；新机当回合可行动）；<b>维修 ' + carrierRepairU + '</b>——轨道阶段开始时航母 3 格内己方太空战机各回复 ' + carrierRepairU + ' HP（不超过上限；航母本身不修；只修战机）；航母被毁：已放飞战机仍在、未放飞机库丢失；武器：近防炮 10×6 + 导弹发射器 24/65 r14（无主炮）；战机 orbitPower 0。</span></div>';
-      if (isFighterU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>太空战机（v0.17）</b>：本次移动后若比起点更接近某目标 → 对它的武器命中 <b>+15</b>（仅自身武器）；本次移动后比起点更远离的敌方单位，在你下次移动前对你 <b>−20 命中</b>（<code>awayFrom</code>；当前 ' + (u.awayFrom ? Object.keys(u.awayFrom).length : 0) + ' 个）；武器较弱，主要靠<b>交叉火力支援</b>；移动耗 AP（非舰 1 AP；有 AP 可多次移动；本回合首次移动后 steadyAim 失效）。</span></div>';
+      if (isCarrierU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('orbit') + '</span><span><b>航空母舰（v0.21 / v0.36）</b>：HP ' + u.hp + ' / 盾 ' + (u.shield || 0) + ' / 甲 ' + (u.armor || 0) + ' / 移 ' + moveNowU + ' / AP ' + (u.ap != null ? u.ap : 3) + ' / 轨道力 ' + (u.orbitPower || 0) + '；<b>机库 ' + carrierHangarU + '</b>（当前剩余；初始 6 台）——<b>v0.36：不再自动放飞</b>；改用技能「<b>放飞空天战机</b>」（2 AP / 0 CP / 每回合限 1 次 / 消耗 1 机库）：在航母周围 <b>1~2 格</b>合法空格生成 1 架空天战机（优先相邻；新机本回合可行动；AP3 放飞后余 1 AP 可移动 1 次）；机库 0 / 周围无空位 / 本轮已用 1 次 / AP 不足 → 不可用并显示原因；<b>维修 ' + carrierRepairU + '</b>——轨道阶段开始时航母 3 格内己方太空战机各回复 ' + carrierRepairU + ' HP（不超过上限；航母本身不修；只修战机；维修循环保留）；航母被毁：已放飞战机仍在、未放飞机库丢失；武器：近防炮 10×6 + 导弹发射器 24/65 r14（无主炮）；战机 orbitPower 0。</span></div>';
+      if (isFighterU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>空天战机（v0.17）</b>：本次移动后若比起点更接近某目标 → 对它的武器命中 <b>+15</b>（仅自身武器）；本次移动后比起点更远离的敌方单位，在你下次移动前对你 <b>−20 命中</b>（<code>awayFrom</code>；当前 ' + (u.awayFrom ? Object.keys(u.awayFrom).length : 0) + ' 个）；武器较弱，主要靠<b>交叉火力支援</b>；移动耗 AP（非舰 1 AP；有 AP 可多次移动；本回合首次移动后 steadyAim 失效）。</span></div>';
       if (isFighterU && u.awayFrom && Object.keys(u.awayFrom).length) {
         var awayNames = [];
         Object.keys(u.awayFrom).forEach(function (uidA) { var au = WG.getUnit(G, uidA); if (au) awayNames.push(au.name); });
         html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>被远离（−20 命中）</b>：' + UI.esc(awayNames.join('、') || '敌军') + ' 本次移动远离了你 → 在你下次移动前，它们攻击你命中 <b>−20</b>。</span></div>';
       }
       if (moveNoteU && !isStructU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('move') + '</span><span><b>移动（v0.26）</b>：非舰每次移动耗 <b>' + baseMoveCostU + ' AP</b>；战舰每回合首次移动免费（本回合已用 ' + shipFreeUsedU + ' / ' + shipFreeLimitU + '，剩余 <b>' + freeLeftU + '</b> 次），之后每次 ' + baseMoveCostU + ' AP；<b>有 AP 可多次移动</b>（本回合已移动 ' + moveCountU + ' 次）；下一次移动实付 <b>' + moveCostU + ' AP</b>；<b>移动后若还有 AP 不会自动结束激活</b>；AP 不足且无免费舰移时不可移动；AP 用尽且无免费舰移会自动结束。' + (passEnemyU ? '<b>可穿敌（v0.27）</b>：可穿过同层敌方单位所在格，进入敌占格该步移动力 ×<b>' + passMultRuleU + '</b>（不能停在敌方非步兵单位格）。' : '') + '</span></div>';
-      if (hasMeleeU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('sword') + '</span><span><b>近战与行动点（v0.27）</b>：AP 上限 <b>' + apMax + '</b>（天使之羽 v0.27 为 4）；「' + UI.esc(meleeWU.name || '近战攻击') + '」基础 <b>' + meleeBaseU + ' AP</b>（必中 / 对舰无视盾 / 无限）；<b>移动后下一次近战 −' + meleeDiscRuleU + '</b>：<b>成功移动后下一次行动</b>若用带 <code>melee:true</code> 的武器攻击 → 该次行动点 <b>−' + meleeDiscRuleU + '</b>（' + meleeBaseU + '→' + Math.max(0, meleeBaseU - meleeDiscRuleU) + '）；只作用于下一次行动：远程 / 技能 / 转向 / 警戒 / 转场会消耗折扣，再移动会刷新；当前' + (nextMeleeDiscU > 0 ? '<b>有折扣（下次近战 ' + Math.max(0, meleeBaseU - nextMeleeDiscU) + ' AP）</b>' : '无折扣') + '。机动穿插：AP ' + apMax + ' 时可「移动（1 AP）→ 近战（' + Math.max(0, meleeBaseU - meleeDiscRuleU) + ' AP）」连做两次；原地近战每次 ' + meleeBaseU + ' AP（鼓励穿插，不站桩）。</span></div>';
+      if (hasMeleeU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('sword') + '</span><span><b>近战与行动点（v0.27）</b>：AP 上限 <b>' + apMax + '</b>（天使之羽 v0.27 为 4）；「' + UI.esc(meleeWU.name || '斩舰刀斩击') + '」基础 <b>' + meleeBaseU + ' AP</b>（必中 / 对舰无视盾 / 无限）；<b>移动后下一次近战 −' + meleeDiscRuleU + '</b>：<b>成功移动后下一次行动</b>若用带 <code>melee:true</code> 的武器攻击 → 该次行动点 <b>−' + meleeDiscRuleU + '</b>（' + meleeBaseU + '→' + Math.max(0, meleeBaseU - meleeDiscRuleU) + '）；只作用于下一次行动：远程 / 技能 / 转向 / 警戒 / 转场会消耗折扣，再移动会刷新；当前' + (nextMeleeDiscU > 0 ? '<b>有折扣（下次近战 ' + Math.max(0, meleeBaseU - nextMeleeDiscU) + ' AP）</b>' : '无折扣') + '。机动穿插：AP ' + apMax + ' 时可「移动（1 AP）→ 近战（' + Math.max(0, meleeBaseU - meleeDiscRuleU) + ' AP）」连做两次；原地近战每次 ' + meleeBaseU + ' AP（鼓励穿插，不站桩）；<b>v0.33：近战只打同层</b>——地面近战打不到空中 / 太空；空中 / 太空近战也打不到地面 / 另一层；同层照旧；远程跨层不变。</span></div>';
       if (passEnemyU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('move') + '</span><span><b>穿越敌方单位（v0.27）</b>：寻路 / 可达格允许穿过<b>与自身同层</b>的敌方单位所在格；<b>每进入一个含同层敌方的格子，该步移动力 ×' + passMultRuleU + '</b>（地面按地形成本 ×' + passMultRuleU + '，空 / 太每格 1→' + passMultRuleU + '）；<b>不能停在</b>敌方非步兵单位格（仍可钻入恰好 1 个敌方步兵同格）；每次移动仍 1 AP；警戒按路径逐格触发照旧；其他单位不受影响（照旧不能穿敌）。</span></div>';
       if (evasionBuffOnU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('zap') + '</span><span><b>过载机动生效中（v0.28）</b>：闪避 <b>+' + evasionBuffBonusU + '</b>（基础 ' + evNow.rawBase + '% → 有效 <b>' + evNow.effective + '%</b>）；<b>至第 ' + evasionBuffUntilU + ' 轮结束</b>（施放当轮余下 + 下一轮整轮）；生效中不能重复施放；常规攻击命中被压到 <b>5% 下限</b>，必中 / 激光打无掩体 <b>100%</b> 不变。</span></div>';
       if (angelHuntU > 0) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>圣印（v0.26）</b>：被圣骑「圣裁」命中 → 下次激活开始时 AP 降低 <b>' + angelHuntU + '</b>（同轮最多累计 −2；扣完清零）；<b>下次 AP 预估：基础 ' + apMax + ' − ' + angelHuntU + ' = ' + Math.max(0, apMax - angelHuntU) + '</b>；命中你的圣骑武器带 <code>angelBane.apPenalty</code>。</span></div>';
       if (steadyValU > 0) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>稳态射击（steadyAim，v0.26）</b>：本回合<b>未移动</b> → 命中 <b>+' + steadyValU + '</b>（当前' + (steadyOnU ? '生效' : '已失效') + '；已计入目标命中率/预览）；本回合一旦移动（任意一次，含免费舰移）即失效。</span></div>';
       if ((u.weapons || []).some(function (w) { return w.angelBane; })) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>圣裁（angelBane，v0.26）</b>：对<b>天使之羽</b>命中 <b>+20</b> 且<b>全额伤害</b>；对<b>非天使</b>目标伤害 <b>×0.25</b>（命中 +20 仅对天使；两种加成都已计入目标命中/伤害预览）；<b>圣印</b>：命中天使 → 其下次激活 AP−' + (baneApPenU || 1) + '（同轮最多累计 −2；下次激活开始时扣 AP 并清零；日志【圣印】）。</span></div>';
       if (domStatsU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('layers') + '</span><span><b>分域属性（v0.14/v0.21）</b>：' + UI.esc(domDescU) + '；当前形态：闪 <b>' + evNow.base + '%</b> / 移 <b>' + moveNowU + '</b>（切换形态即切换；HP ' + u.hp + ' / 盾 ' + (u.shield || 0) + ' / 甲 ' + (u.armor || 0) + ' / AP ' + apMax + ' 不变）；命中率与可达格都按当前形态。</span></div>';
-      if (wideMaxU > 0) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>广域护盾（v0.14）</b>：<b>' + wideCurU + ' / ' + wideMaxU + '</b>，半径 <b>' + wideRadU + '</b> 格；与普通护盾（' + (u.shield || 0) + ' / ' + (u.maxShield || 0) + '）分开、<b>不自动回充</b>；LC 被毁则失效。敌方从半径外对范围内（含 LC）目标发动 range&gt;1 的直接攻击（含多段 / 导弹；不含近战 / 范围技能 / 轨道 / 陨星）→ <b>不掷命中、不计规避 / 护甲</b>，直接按全额伤害（damage × shots）扣广域护盾；护盾 0 后正常结算；攻击者在半径内或目标在半径外 → 正常闪避 / 护甲。</span></div>';
-      if (isInfU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('users') + '</span><span><b>步兵分散 / 火力下降（v0.14）</b>：非范围直接攻击（多段 / 导弹 / 近战 / 单发）单次<b>原始总伤上限 ' + infCapU + '</b>（多段合计；范围技能 / 轨道 / 陨星不受）；受伤后火力 ×(0.5 + 0.5 × HP / maxHP)（当前 HP ' + u.hp + ' / ' + u.maxHp + ' → <b>火力 ' + Math.round(infFactorU * 100) + '%</b>；每段 floor(伤害 × 系数) 至少 1；满血 100%、半血 75%、残血 50%；命中 / 精度不变）。</span></div>';
+      if (wideMaxU > 0) html += wideSharedU
+      ? '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>广域护盾（v0.42，共享池）</b>：与陆行巡洋舰<b>自身护盾共用同一个池</b>——<b>' + wideCurU + ' / ' + wideMaxU + '</b>（<code>wideShieldShared</code>；池 = <code>LC.shield</code>；<b>被动 0 AP</b>；半径 <b>' + wideRadU + '</b> 格；不自动回充；LC 被毁则失效；自身盾与广域显示同步）。敌方从半径外对半径内（含 LC）目标发动 range&gt;1 的<b>直接攻击</b>（含多段 / 导弹；不含近战）→ <b>整次全吞</b>：不掷命中、不计规避 / 护甲，扣本池；<b>最后一击也全吞</b>（池不足时整次由护盾承担，护盾归零、<b>不溢出到目标</b>）；池 0 后正常结算。<b>武器范围伤害</b>（目标锚点半径 <code>splashRadius</code>）与保护范围（LC 占格半径 ' + wideRadU + '）重叠 <b>N</b> 格 → 护盾<b>额外吃 基础 splash × (1 + 25% × N)</b>（首格起算；N=0 不触发；最后一击 floor 0、不溢出；范围内单位仍照常吃范围伤害）；<b>仅实际发生范围结算时</b>才削盾（若直攻被整次全吞 → 无范围、不削盾）；<b>空中溅射 / 轨道 / 陨星不算</b>。</span></div>'
+      : '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>广域护盾（v0.14）</b>：<b>' + wideCurU + ' / ' + wideMaxU + '</b>，半径 <b>' + wideRadU + '</b> 格；与普通护盾（' + (u.shield || 0) + ' / ' + (u.maxShield || 0) + '）分开、<b>不自动回充</b>；LC 被毁则失效。敌方从半径外对范围内（含 LC）目标发动 range&gt;1 的直接攻击（含多段 / 导弹；不含近战 / 范围技能 / 轨道 / 陨星）→ <b>不掷命中、不计规避 / 护甲</b>，直接按全额伤害（damage × shots）扣广域护盾；护盾 0 后正常结算；攻击者在半径内或目标在半径外 → 正常闪避 / 护甲。</span></div>';
+      if (isInfU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('users') + '</span><span><b>步兵分散 / 火力下降（v0.14 / v0.38）</b>：非范围直接攻击（多段 / 导弹 / 近战 / 单发）<b>v0.38 起逐发单独封顶</b>——每一发 <b>min(每发伤害, ' + infCapU + ')</b>，多枪总伤<b>可超过 ' + infCapU + '</b>（可灭队；例：5 枪 × 6 伤打 cap 12 步兵，每发 6、总最高 30）；<b>单发高伤仍 ≤' + infCapU + '</b>（主炮 35 → 12）；范围技能 / 轨道 / 陨星不吃 cap；受伤后火力 ×(0.5 + 0.5 × HP / maxHP)（当前 HP ' + u.hp + ' / ' + u.maxHp + ' → <b>火力 ' + Math.round(infFactorU * 100) + '%</b>；每段 floor(伤害 × 系数) 至少 1；满血 100%、半血 75%、残血 50%；命中 / 精度不变）。</span></div>';
       if (ownSabotAb) {
         var sabAbU = (G && G.content && G.content.abilities && G.content.abilities.apex_sabotage) || UI.content.abilities.apex_sabotage || {};
         var sabRpU = (sabAbU.range != null ? sabAbU.range : 1), sabApU = (sabAbU.apCost != null ? sabAbU.apCost : 3);
@@ -1729,14 +2076,21 @@
       if (duelInfU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>同格搏杀（闪避 ×0.4）</b>：与敌方步兵「' + UI.esc(duelInfU.name || '步兵') + '」同格；有效闪避 ' + evNow.baseBeforeDuel + '% → <b>' + evNow.base + '%</b>（×0.4 向下取整；移开 / 步兵死亡恢复）。该步兵<b>本人</b>攻击你：<b>25% 自伤</b>（自身承受本次总伤×0.5、攻击不命中你）；其他友军<b>远程（range&gt;1）</b>攻击你：命中后 <b>40%</b> 转打该步兵（同侧=误伤友军，异侧=误中）。</span></div>';
       if (duelInfilU) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>同格搏杀（步兵）</b>：与敌方合成人「' + UI.esc(duelInfilU.name || '合成人') + '」同格；你（步兵）攻击它：<b>25% 自伤</b>（自身承受本次总伤×0.5、攻击不命中它）；其他友军<b>远程（range&gt;1）</b>攻击它：命中后 <b>40%</b> 转打你（同侧=误伤友军，异侧=误中）；合成人攻击你正常。</span></div>';
       else if (isInfU && !duelInfilU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('info') + '</span><span><b>步兵 · 同格搏杀规则</b>：若与你同格的是敌方合成人（Angel / 普通合成人），你攻击它时 <b>25% 自伤</b>（自身承受本次总伤×0.5）；其他友军远程（range&gt;1）攻击它命中后 <b>40%</b> 转打你（同侧=误伤友军，异侧=误中）；合成人同格时闪避 ×0.4。当前未与敌方合成人同格。</span></div>';
-      if (isDeepU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('orbit') + '</span><span><b>深降</b>：跨战场转场 / 增援入场时可选<b>任意合法空格</b>，只要不在敌方警戒范围内（敌方 <code>overwatch</code> / <code>alwaysOverwatch</code> 单位的任一武器按 range / arc / targets 覆盖该格；红/斜线格 = 禁入区）。没有安全格时回退原入场规则并警告。进入轨道为制轨贡献 <b>' + orbPowerU + '</b>（轨道力）。</span></div>';
+      if (isDeepU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('orbit') + '</span><span>' + (isAngelU ? '<b>深降（v0.37 天使之羽）</b>：<b>跨战场转场可落入敌方警戒圈</b>——取消了“落点必须在敌方 <code>overwatch</code> / <code>alwaysOverwatch</code> 武器射程外”的过滤（红/斜线格只提示覆盖，不再禁入；可深入险地斩首巡洋舰 / 航母 / 天谴者）；<b>增援入场仍只落安全格</b>（沿用旧限制）；进入轨道为制轨贡献 <b>' + orbPowerU + '</b>（轨道力）。</span></div>' : '<b>深降</b>：跨战场转场 / 增援入场时可选<b>任意合法空格</b>，只要不在敌方警戒范围内（敌方 <code>overwatch</code> / <code>alwaysOverwatch</code> 单位的任一武器按 range / arc / targets 覆盖该格；红/斜线格 = 禁入区）。没有安全格时回退原入场规则并警告。进入轨道为制轨贡献 <b>' + orbPowerU + '</b>（轨道力）。</span></div>');
       if (hasAlwaysOvWU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>防空导弹 · 永远警戒（v0.29）</b>：防空导弹自带 <code>alwaysOverwatch</code>——<b>无需开警戒、不占 AP</b>，敌方进入射程即自动警戒射击；<b>每阶段 1 发</b>，<b>自己行动结束后 / 下一轮重新装填</b>（与战舰永警戒同口径）；开火不改变 / 不消耗 <code>unit.overwatch</code>；<b>任何形态 / 层间转场</b>（ground↔air / air↔space / ground↔space 等，视为经过空中）都会触发防空导弹警戒射击（−10 命中；开火后该武器本阶段已用）；命中被刀劈 → 仅范围伤害，空中溅射不伤地面单位（含相邻地面合成人）；<b>速射高炮仍需 1 AP 开警戒</b>（普通警戒），不享受永警戒。</span></div>';
+      if (shipKillVPU > 0) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('flag') + '</span><span><b>击沉奖励（v0.37）</b>：本舰被敌方击沉时，击沉方获得 <b>+' + shipKillVPU + ' VP</b>（按 <code>killerSide</code> 给；与清层 VP 可叠加；同方 / 自爆 / 无 killer 不给）；<b>有 shipKillVP 的舰不再额外走 commandKill</b>（巡洋舰总 <b>+3</b>，不是 +4；指挥节点失效 / 轨道禁用 / 连锁 −5 等效果照旧）；缴获巡洋舰不设 shipKillVP（旗舰 −8 命中照旧）；坠落 / 陨星 / 跳帮 / 自动坠舰导致击沉且 killerSide 为敌方时照常给。</span></div>';
+      if (hasOwOnlyU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>仅警戒武器（v0.36）</b>：本单位的近防炮为 <code>overwatchOnly:true</code>——<b>不能主动攻击</b>（攻击列表为空、合法武器排除、预览 / 攻击报「该武器只能警戒射击，不能主动开火」）；<b>只能警戒射击</b>：普通警戒 / 永警戒（<code>alwaysOverwatch</code>：每回合自动处于警戒）/ 转场导弹自动拦截照常；天谴者面板=护卫舰（HP70 / 盾40 / 甲3 / 闪10 / 移6 / AP2 / 轨道力3 / 压制抗性2 / 4格），带轨道轰炸（0 CP / 1 AP / 每回合 2 次）+ 轨道激光（2 AP / 1 CP / 每回合 1 次）；没有主炮 / 导弹 / 副炮；需要保护。</span></div>';
+      if (chargeMaxU > 0) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('zap') + '</span><span><b>工程师充能（v0.35）</b>：当前 <b>' + chargeNowU + ' / ' + chargeMaxU + '</b>（初始 ' + (Number(UI.gUnitDef(u) && UI.gUnitDef(u).initialCharges) || 0) + '、上限 ' + chargeMaxU + '）。<b>布置自动炮塔</b>：消耗 1 充能 → 1 格内一个空格（<b>可含舰骸格</b>）布置自动炮塔（1 AP / 0 CP；不改地形）；<b>废物利用</b>：选 1 格内舰骸格 → <b>充能 +1</b>（封顶 ' + chargeMaxU + '；<b>不清除舰骸</b>；满 ' + chargeMaxU + ' 不可用；1 AP / 0 CP）；<b>开足马力</b>：1 CP / 0 AP / 冷却 1 → +2 移动专用 AP、用完前闪避 +' + (Number((UI.gAbilityDef && (UI.gAbilityDef('apex_full_throttle') || {}).evasionBonus) || 20)) + '；充能不继承到其它单位；没有充能不能用需要充能的技能。</span></div>';
+      if (moveBonusAPU > 0) html += '<div class="trait-line is-buff"><span class="t-ic">' + UI.icon('move') + '</span><span><b>开足马力生效中（v0.35）</b>：剩余 <b>' + moveBonusAPU + '</b> 点只能用于移动的额外 AP（优先于普通 AP 扣除；不能用于攻击 / 技能 / 转向）；期间闪避 <b>+' + moveBonusEvU + '</b>（当前有效闪避 ' + evNow.effective + '%）。额外移动 AP 用完 → 闪避加成结束；<b>激活结束时剩余也清零（不跨回合）</b>；普通 AP=0 时仍可继续移动（额外 AP 只给移动）。</span></div>';
+      if (passThroughWU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('move') + '</span><span><b>借过一下（v0.32）</b>：伤害 <b>' + (Number(passThroughWU.damage) || 6) + '</b> / <b>' + (passThroughWU.apCost != null ? passThroughWU.apCost : 1) + ' AP</b> / 必中 / 无压制 / 无限；<b>移动后下一次近战 −' + meleeDiscRuleU + ' → 本次 ' + Math.max(0, (passThroughWU.apCost != null ? passThroughWU.apCost : 1) - meleeDiscRuleU) + ' AP</b>（与斩舰刀斩击共用同一个移动后近战折扣）；<b>攻击后穿过目标</b>：沿天使→目标方向跳过目标，落到<b>对侧第一个合法落点</b>（不消耗 AP、不触发警戒、不额外算移动、不改 moved / 朝向）；<b>无合法落点 → 只攻击、不穿过</b>（仍可使用）；目标被击毁仍照常穿过；同格自伤不穿；<b>穿过后位置 = 目标对侧第一个合法格</b>；<b>v0.33：近战只打同层</b>——地面近战打不到空中 / 太空，同层照旧，远程跨层不变。</span></div>';
       if (isTurret) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>炮塔自动朝向</b>：移动结束后，引擎自动把朝向转向射界/射程内可攻击的「一发可击毁」目标，否则威胁最高者；只影响 facing / 射界（炮塔与移动朝向解耦），不消耗额外 AP。攻击前仍可手动转向。</span></div>';
       if (isAlwaysOv) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>永远警戒</b>：帝国战舰（巡洋舰 / 护卫舰 / 天使歼击舰）每轮开始自动进入警戒，结束自己激活后自动重新警戒；无需花 AP；<b>一轮一次</b>警戒射击（用掉后到下次装填 / 下一轮），不是无限连射。警戒射击用 <b>近防炮（CIWS）优先</b>，且近防炮不吃警戒射击的 −10 命中减益；普通武器警戒仍 −10。</span></div>';
       if (turnPen) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>转向惩罚 ' + turnPen + '</b>：本次激活已手动转向 → 之后攻击命中 <b>−' + turnPen + '</b>（转向 0 AP；多次转向不叠加）；攻击后 / 结束激活清除；坦克炮塔自动朝向不触发。</span></div>';
       if (nextApPen) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>透支灵能</b>：为保命自动透支 → <b>下次行动 AP −' + nextApPen + '</b>（下次激活生效后清零）；闪避减半至第 ' + (u.evasionDebuffUntil != null ? u.evasionDebuffUntil : '—') + ' 轮（轨道规避也按减半后的闪避）。</span></div>';
       if (evDebuff && !nextApPen) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>闪避减半</b>：透支灵能后 1 回合内闪避减半（基础 ' + evNow.rawBase + '% → ' + evNow.base + '%；轨道规避同样用减半后的闪避），至第 ' + u.evasionDebuffUntil + ' 轮。</span></div>';
-      if (wreckTok || ownWreckAb) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('zap') + '</span><span><b>舰骸标记 ×' + wreckTok + '</b>：任意<b>战舰</b>（敌我皆可、可跨层）在天使之羽 <b>4 格内</b>被击毁时获得 1 枚（同一舰只给最近的一只天使；炮船也算）；可累计。<b>陨星之手</b>（2 AP / 0 CP）：消耗 1 枚，在任一地面战场指定格砸下——目标格 + 周围 6 格（距离 ≤1）<b>直击 40</b>，距离 2 = <b>24</b>，距离 3 = <b>12</b>（半径 3，无差别，含友军；无天使特攻），并生成半径 2 舰骸地形；无标记不可用；其他合成人没有该技能。</span></div>';
+      if (!newWreckUI && (wreckTok || ownWreckAb)) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('zap') + '</span><span><b>舰骸标记 ×' + wreckTok + '</b>：任意<b>战舰</b>（敌我皆可、可跨层）在天使之羽 <b>4 格内</b>被击毁时获得 1 枚（同一舰只给最近的一只天使；炮船也算）；可累计。<b>陨星之手</b>（2 AP / 0 CP）：消耗 1 枚，在任一地面战场指定格砸下——目标格 + 周围 6 格（距离 ≤1）<b>直击 40</b>，距离 2 = <b>24</b>，距离 3 = <b>12</b>（半径 3，无差别，含友军；无天使特攻），并生成半径 2 舰骸地形；无标记不可用；其他合成人没有该技能。</span></div>';
+    if (newWreckUI && ownWreckAb && freeWreckU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('zap') + '</span><span><b>免费星陨之手（v0.44，跳帮）</b>：被跳帮的舰被击毁后，天使之羽获得<b>一次免费「星陨之手」</b>——<b>本回合有效、0 AP、仅一次、只推指定舰骸</b>（<code>freeWreckPushWreckId</code> = ' + UI.esc(String(u.freeWreckPushWreckId)) + '；<code>freeWreckPushUntilRound</code> = ' + UI.esc(String(u.freeWreckPushUntilRound)) + '）；仍须与舰骸同战场相邻（占格距离 ≤1）；使用后或过期字段清空、恢复 1 AP 正常星陨；免费仅一次、不叠加。</span></div>';
+    if (newWreckUI && ownWreckAb) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('zap') + '</span><span><b>星陨之手（v0.40）</b>：<b>1 AP / 0 CP / 无冷却</b>；<b>残骸留在战舰被击毁时的原地/原战场</b>（不再给附近天使发舰骸标记，也不在回合末自动坠落；<code>wreckOnDeath</code> 舰才有残骸）；<b>必须与残骸同战场且相邻（占格距离 ≤1 格）才能推</b>（当前相邻 <b>' + ownWreckAdjN + '</b> 具）；在任一地面战场指定格砸下——目标格 + 周围 6 格（距离 ≤1）<b>直击 40</b>，距离 2 = <b>24</b>，距离 3 = <b>12</b>（半径 3，无差别，含友军；无天使特攻），并生成半径 2 舰骸地形；<b>推后原地残骸消失</b>并砸向目标；没有相邻残骸不可用（按钮禁用并显示引擎原因）；其他合成人没有该技能。</span></div>';
       if (isMissionU) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('flag') + '</span><span><b>临时任务</b>：遭遇战临时单位；<b>不占据点、不计 VP</b>；到达 / 失败后清除，不保留（临时指挥车到达后转为正式指挥节点）。</span></div>';
       if (isCmdNode) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('layers') + '</span><span><b>指挥节点</b>：本层指挥链的核心。本层失去全部指挥节点 → 该层帝国单位命中惩罚（轨道 −5 连带 / 战区 −10 连带 −5 / 战术 −10）且轨道技能禁用；可在下一轮由此单位「增派指挥节点」到失去的低层。</span></div>';
       if (isFlagship) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('flag') + '</span><span><b>联合体旗舰</b>：被击沉后 Apex 全体单位命中 <b>−8</b>（整场永久）；想定没有旗舰则无此减益。联合体没有指挥链惩罚。</span></div>';
@@ -1744,9 +2098,10 @@
         var penReason = u.side === 'apex' ? '联合体旗舰被击沉' : ('帝国指挥链损失：' + ['orbit', 'theater', 'tactical'].filter(function (l) { return cmdSt && cmdSt.layers[l] && cmdSt.layers[l].lost; }).map(UI.layerName).join(' / '));
         html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>命中惩罚 ' + cmdPen + '</b>：' + UI.esc(penReason) + '；本层命中率已自动 ' + cmdPen + '（最低 5% 不变；与围猎 / 交叉火力叠加）。</span></div>';
       }
-      if (ownReaction) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('orbit') + '</span><span><b>轨道反应</b>：轨道伤害（齐射/激光每轮）结算前，按有效闪避（基础 25 − 压制×5 − 围猎光环）÷10 步（上限 3）朝远离中心方向移动；被压制/围猎会减少步数；普通合成人无反应。锁定激光仍会追踪她的锚点。</span></div>';
+      if (ownReaction) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('orbit') + '</span><span><b>轨道反应（v0.30：压制×' + supPenaltyU + '）</b>：轨道伤害（齐射/激光每轮）结算前，按有效闪避（基础闪避 地面' + evGroundU + ' / 空中' + evAirU + ' / 太空' + evSpaceU + '，经透支/同格/过载修正后当前 ' + evNow.base + '%）− 压制×' + supPenaltyU + ' − 围猎光环，÷10 步（上限 3）朝远离中心方向移动；被压制/围猎会减少步数；普通合成人无反应。锁定激光仍会追踪她的锚点。</span></div>';
       if (ownReaction) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('target') + '</span><span><b>天使歼击炮</b>：命中时若伤害 &gt; 剩余护盾/2 → <b>护盾过载</b>（盾→0；身体伤害 = 伤害 − 剩余护盾/2，<b>不扣护甲</b>）；否则按普通护盾结算。身体伤害会致死时自动<b>透支灵能</b>保命：身体伤害减半、<b>下次行动 AP −2</b>、<b>闪避减半 1 回合</b>（至本轮+1，轨道规避同用）；不致死不透支。</span></div>';
-      if (crossDirs.length) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>交叉火力</b>：已受 ' + crossDirs.length + ' 次攻击（来向：' + UI.esc(UI.attackDirsHtml(u)) + '）；下次从不同方向再攻击时，方向每差 60° 闪避再降 <b>8</b>（0/8/16/24）；命中后按最大夹角档位额外施加<b>交叉压制 1/2/3 层</b>（不受压制抗性抵减，与武器压制叠加到上限 5）；结束自己激活后清空。</span></div>';
+      if (crossDirs.length) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>交叉火力</b>：已受 ' + crossDirs.length + ' 次攻击（来向：' + UI.esc(UI.attackDirsHtml(u)) + '）；下次从不同方向再攻击时，方向每差 60° 闪避再降 <b>8</b>（0/8/16/24）；命中后按最大夹角档位额外施加<b>交叉压制 ' + cfSuppTextU + ' 层</b>（不受压制抗性抵减，与武器压制叠加到上限 5；v0.30：每层压制命中 −' + supPenaltyU + '%）；结束自己激活后清空。</span></div>';
+      if (supNowU > 0) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>受压制（v0.30）</b>：每 1 层使你的攻击命中 <b>−' + supPenaltyU + '</b>（当前 <b>' + supNowU + '</b> 层 → 命中 <b>−' + (supNowU * supPenaltyU) + '</b>；上限 5 层 → −' + (5 * supPenaltyU) + '%）；每轮结束 −1；武器压制先扣目标压制抗性，交叉额外压制不受抗性抵减；必中 / 激光打无掩体仍 100%。</span></div>';
       if (isDesc) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('orbit') + '</span><span><b>下降中</b>：本轮从太空降下；防空武器可把你当作空中目标打（掩体按 0、无视地面视线阻挡）；本轮结束后失效。</span></div>';
       if (ownDeflect) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>刀劈导弹</b>：被导弹命中时直击伤害为 0、不造成直击压制，仅受范围伤害（<code>splash</code>）；未命中不触发。</span></div>';
       if (ownAura) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>围猎光环</b>：同战场、半径 ' + ownAura.radius + ' 格内的敌方单位闪避 −' + ownAura.penalty + '%（多台可叠加；不影响移动与占点）。</span></div>';
@@ -1790,9 +2145,9 @@
         html += '<div class="dispatch-panel">' +
           '<div class="dispatch-row"><span class="dispatch-lb">目标层</span>' + tgtLayersD.map(function (layer) { return '<button class="dispatch-opt' + (layer === chosenD ? ' is-on' : '') + '" data-action="dispatch-target" data-layer="' + UI.attr(layer) + '">' + UI.esc(UI.layerName(layer)) + '层</button>'; }).join('') + '</div>' +
           '<div class="dispatch-row"><span class="dispatch-lb">护送</span>' + [0, 1, 2].filter(function (n) { return n <= maxEscD; }).map(function (n) { return '<button class="dispatch-opt' + (n === escD ? ' is-on' : '') + '" data-action="dispatch-escort" data-n="' + n + '">' + n + ' 架' + (n ? '（+' + n + ' CP）' : '') + '</button>'; }).join('') + '</div>' +
-          '<div class="dispatch-cost">消耗：<b>' + costAPD + ' AP</b> + <b>' + costCPD + ' CP</b>（当前 AP ' + u.ap + ' / CP ' + cpNowD + '）· 目标：' + UI.esc(UI.layerName(chosenD)) + '层 · 护送 ' + escD + ' 架太空战机' + (noAffordD ? ' · <b class="dispatch-warn">资源不足：' + (cpNowD < costCPD ? 'CP 不足' : 'AP 不足') + '</b>' : '') + '</div>' +
+          '<div class="dispatch-cost">消耗：<b>' + costAPD + ' AP</b> + <b>' + costCPD + ' CP</b>（当前 AP ' + u.ap + ' / CP ' + cpNowD + '）· 目标：' + UI.esc(UI.layerName(chosenD)) + '层 · 护送 ' + escD + ' 架空天战机' + (noAffordD ? ' · <b class="dispatch-warn">资源不足：' + (cpNowD < costCPD ? 'CP 不足' : 'AP 不足') + '</b>' : '') + '</div>' +
           '<div class="dispatch-actions"><button class="btn btn-sm btn-primary" data-action="dispatch-confirm"' + (noAffordD ? ' disabled' : '') + '>确认增派</button><button class="btn btn-sm btn-ghost" data-action="dispatch-cancel">取消</button></div>' +
-          '<div class="w-note">出发后成为临时任务：预计第 ' + (G.round + 2) + ' 轮到达目标层；若联合体在高层占优可能被察觉（60%）→ 战术层遭遇战（护送临时指挥车 + 太空战机 vs 2 个拦截者）；同一目标层同时只能有 1 个任务。到达后新指挥节点恢复该层指挥链，遭遇战失败则仍中断。</div>' +
+          '<div class="w-note">出发后成为临时任务：预计第 ' + (G.round + 2) + ' 轮到达目标层；若联合体在高层占优可能被察觉（60%）→ 战术层遭遇战（护送临时指挥车 + 空天战机 vs 2 个拦截者）；同一目标层同时只能有 1 个任务。到达后新指挥节点恢复该层指挥链，遭遇战失败则仍中断。</div>' +
         '</div>';
       }
       html += '</div>';
@@ -1826,20 +2181,31 @@
           if (!fAwayN && UI.fighterAwayPenalty && UI.fighterAwayPenalty(G, d.sel, tuY) < 0) fAwayN = true;
         });
         if (isInfU) infFireNoteN = true;
-        if (wsNoteN) wNote += ' 广域护盾（v0.14）：' + (wsNoteN.lc.name || '陆行巡洋舰') + ' 半径 ' + wsNoteN.radius + ' 会吸收本次全额 ' + wsNoteN.full + '（不掷命中/不计规避/护甲；护盾剩 ' + wsNoteN.left + '/' + wsNoteN.lc.wideShieldMax + '；不溢出；护盾 0 后正常结算）。';
+        if (u && u.rangeDebuffUntilRound != null && Number(u.rangeDebuffUntilRound) >= 0 && G.round <= Number(u.rangeDebuffUntilRound) && Number(u.rangeDebuffFactor) < 1) {
+      var jammedNoteW = WG.getEffectiveWeaponRange ? WG.getEffectiveWeaponRange(G, u, wd) : wd.range;
+      var jfNoteW = Number(u.rangeDebuffFactor != null ? u.rangeDebuffFactor : 0.5);
+      var jmNoteW = Number(u.rangeDebuffMinRange != null ? u.rangeDebuffMinRange : 1);
+      wNote += ' 精神干扰（v0.43）：武器有效射程 ' + jammedNoteW + '（基础 ' + wd.range + ' ×' + jfNoteW + ' 向下取整、最低 ' + jmNoteW + '；目标列表 / 预览 / 射程显示均按有效射程；范围 / 间接 / 防空等同样生效；不影响技能 / 轨道 / 跳帮 / 陨星）。';
+    }
+    if (wsNoteN) wNote += wsNoteN.shared
+      ? ' 广域护盾（v0.42，与自身护盾共用）：' + (wsNoteN.lc.name || '陆行巡洋舰') + ' 半径 ' + wsNoteN.radius + ' 会整次全吞本次 ' + wsNoteN.full + '（与自身护盾共用池；不掷命中/不计规避/护甲；' + (wsNoteN.full >= wsNoteN.pool ? '最后一击也全吞、不溢出到目标；池归零 ' : '') + '护盾剩 ' + wsNoteN.left + '/' + wsNoteN.max + '；池 0 后正常结算）。'
+      : ' 广域护盾（v0.14）：' + (wsNoteN.lc.name || '陆行巡洋舰') + ' 半径 ' + wsNoteN.radius + ' 会吸收本次全额 ' + wsNoteN.full + '（不掷命中/不计规避/护甲；护盾剩 ' + wsNoteN.left + '/' + wsNoteN.lc.wideShieldMax + '；不溢出；护盾 0 后正常结算）。';
         if (wd.weapon.autoHit) wNote += ' 必中（v0.14）：命中=100，不掷骰、不计算闪避/掩体/压制/警戒/转向。';
         var anyShipT = false; wd.targets.forEach(function (t) { var tuS = WG.getUnit(G, t.targetUid); if (tuS && tuS.ship) anyShipT = true; });
         if (wd.weapon.ignoreShieldVsShip && anyShipT) wNote += ' 对舰无视盾（v0.14）：目标为战舰时伤害直接扣 HP（护盾保留；装甲仍生效）。';
-        if (capNoteN) wNote += ' 步兵分散（v0.17）：目标为步兵 → 本次非范围直接攻击总伤上限 ' + (capValN || 5) + '（多段合计；范围技能不受）。';
+        if (capNoteN) wNote += ' 步兵分散（v0.38 逐发）：目标为步兵 → 本次非范围直接攻击每发单独封顶 ' + (capValN || 5) + '（每发 min(伤害, cap)；多枪总伤可超 ' + (capValN || 5) + '、可灭队；单发高伤仍 ≤' + (capValN || 5) + '；范围技能不受）。';
         if (infFireNoteN) wNote += ' 步兵火力下降（v0.14）：当前 ' + Math.round((UI.infantryFireFactor ? UI.infantryFireFactor(d.sel) : 1) * 100) + '%，每段伤害按系数缩放（round，至少 1）；命中/精度不变。';
-        if (fAppN) wNote += ' 太空战机接近（v0.17）：本次移动后比起点更接近目标（' + fAppN.d0 + '→' + fAppN.d1 + ' 格）→ 自身武器命中 +15。';
-        if (fAwayN) wNote += ' 被远离（v0.17）：目标为太空战机，且你本次移动远离了它 → 直到它下次移动前对你 −20 命中。';
+        if (fAppN) wNote += ' 空天战机接近（v0.17）：本次移动后比起点更接近目标（' + fAppN.d0 + '→' + fAppN.d1 + ' 格）→ 自身武器命中 +15。';
+        if (fAwayN) wNote += ' 被远离（v0.17）：目标为空天战机，且你本次移动远离了它 → 直到它下次移动前对你 −20 命中。';
       }
       if (d.sel.turnPenalty) wNote += ' 转向惩罚：本次激活命中 −' + d.sel.turnPenalty + '（转向 0 AP，不叠加；引擎已计入命中率）。';
-      if (wd && wd.weapon && wd.weapon.missile) wNote += ' 导弹：命中后溅射半径 ' + (wd.weapon.splashRadius != null ? wd.weapon.splashRadius : 1) + ' 内所有单位（' + (wd.weapon.splash || 0) + ' 点）；若目标会「刀劈导弹」，直击伤害为 0、仅按范围伤害结算；未命中不触发。';
+      if (wd && wd.weapon && (Number(wd.weapon.splash) || 0) > 0) wNote += ' 普通攻击范围伤害（v0.32）：命中后在目标锚点格产生半径 ' + (wd.weapon.splashRadius != null ? wd.weapon.splashRadius : 1) + '、基础 ' + (wd.weapon.splash || 0) + ' 的范围伤害；范围内所有单位（含主目标、友军、射手自己）都吃；与范围重叠每多 1 格 +' + Math.round((UI.splashOverlapBonusOf ? UI.splashOverlapBonusOf(G) : 0.25) * 100) + '%（不设上限；直击不放大）；主目标先吃直击再吃一份范围伤害；范围伤害不吃步兵 cap、不加压制；空中命中时目标以外的地面单位不吃。';
+      if (wd && wd.weapon && wd.weapon.passThrough) wNote += ' 借过一下：攻击后穿过目标到对侧第一个合法落点（无合法落点则只攻击不穿过）；不消耗 AP、不触发警戒、不改 moved / 朝向。';
+      if (wd && wd.weapon && (wd.weapon.melee === true || (wd.weapon.range != null && Number(wd.weapon.range) <= 1))) wNote += ' 近战只打同层（v0.33）：地面近战打不到空中 / 太空；空中 / 太空近战也打不到地面 / 另一层；同层照旧；远程跨层不变。';
+      if (wd && wd.weapon && wd.weapon.missile) wNote += ' 导弹：若目标会「刀劈导弹」，直击伤害为 0、仅按范围伤害结算；未命中不触发。';
       if (wd && wd.weapon && wd.weapon.recoil) wNote += ' 后坐力：开火后沿反方向后退 ' + wd.weapon.recoil + ' 格（命中与否都退）；无合法格则原地不动。';
       var anyCrossDirs = Object.keys(d.attackTargets).some(function (tuid) { var tuCr = WG.getUnit(G, tuid); return tuCr && tuCr.attackDirs && tuCr.attackDirs.length; });
-      if (anyCrossDirs) wNote += ' 交叉火力：目标已受其它方向攻击，命中率已按夹角降低其闪避（方向每差 60° −8，最大 −24）；命中后额外交叉压制 +1/2/3 层（不吃压制抗性）。';
+      if (anyCrossDirs) wNote += ' 交叉火力：目标已受其它方向攻击，命中率已按夹角降低其闪避（方向每差 60° −8，最大 −24）；命中后额外交叉压制 +' + cfSuppTextU + ' 层（不吃压制抗性；v0.30：每层压制命中 −' + supPenaltyU + '%）。';
       var atkPen = UI.commandPenaltyFor ? UI.commandPenaltyFor(G, d.sel) : 0;
       if (atkPen) wNote += ' 指挥链 / 旗舰命中惩罚：本次命中率已 ' + atkPen + '（' + (d.sel.side === 'apex' ? '旗舰损失' : '指挥链损失') + '；引擎自动计入）。';
       if (wd) {
@@ -1854,7 +2220,7 @@
       var abx = d.currentAbility || {};
       var tip = d.anyGround && G.arenas[UI.state.tab] && G.arenas[UI.state.tab].type === 'orbit'
         ? '请切换到地面战场（战区 / 战术），再点击高亮目标。'
-        : ((abx.effect === 'sabotage' || abx.target === 'objective') ? ('点击地图上高亮的<b>未破坏据点</b>' + (abx.range != null ? '（当前战场距离 ≤' + abx.range + ' 格）' : '') + '发动「断点破坏」。') : abx.effect === 'orbitalLaser' ? '点击地图上黄色高亮的敌方地面单位（高亮为其全部占格）作为锁定目标' + (abx.radius ? '（半径 ' + abx.radius + ' 格）' : '') + '。' : abx.effect === 'strike' ? '点击地图上黄色高亮的落点' + (abx.radius ? '（半径 ' + abx.radius + ' 格）' : '') + '。' : abx.effect === 'wreckPush' ? ('点击' + (abx.targetArena === 'anyGround' ? '任一地面战场（战区 / 战术）' : '当前战场') + '的黄色高亮格作为砸落点（半径 ' + (abx.impactRadius != null ? abx.impactRadius : 2) + '；消耗 1 枚舰骸标记）。') : '点击地图上黄色高亮的空格。');
+        : ((abx.effect === 'sabotage' || abx.target === 'objective') ? ('点击地图上高亮的<b>未破坏据点</b>' + (abx.range != null ? '（当前战场距离 ≤' + abx.range + ' 格）' : '') + '发动「断点破坏」。') : abx.effect === 'orbitalLaser' ? '点击地图上黄色高亮的敌方地面单位（高亮为其全部占格）作为锁定目标' + (abx.radius ? '（半径 ' + abx.radius + ' 格）' : '') + '。' : abx.effect === 'strike' ? '点击地图上黄色高亮的落点' + (abx.radius ? '（半径 ' + abx.radius + ' 格）' : '') + '。' : abx.effect === 'wreckPush' ? ('点击' + (abx.targetArena === 'anyGround' ? '任一地面战场（战区 / 战术）' : '当前战场') + '的黄色高亮格作为砸落点（半径 ' + (abx.impactRadius != null ? abx.impactRadius : 2) + '；消耗 1 枚舰骸标记）。') : abx.effect === 'deployTurret' ? ('点击当前战场上黄色高亮的<b>空格</b>（距离工程师 ≤' + (abx.range != null ? abx.range : 1) + '；未被同层单位占用、地形可入；<b>可含舰骸格</b>；不能放自己脚下）布置自动炮塔：消耗 ' + (abx.chargeCost != null ? abx.chargeCost : 1) + ' 充能；不改地形（舰骸保留，炮塔在舰骸格吃 cover 2 掩体）。') : abx.effect === 'salvageCharge' ? ('点击当前战场上黄色高亮的<b>舰骸格</b>（距离工程师 ≤' + (abx.range != null ? abx.range : 1) + '；有单位/炮塔也可回收）发动「废物利用」：充能 +' + (abx.chargeGain != null ? abx.chargeGain : 1) + '（封顶 ' + chargeMaxU + '）；不清除舰骸。') : abx.effect === 'salvageTurret' ? ('旧 v0.34 效果：点击舰骸格 → 消耗舰骸 → 原地自动炮塔；v0.35 起「废物利用」改为 +1 充能、炮塔由「布置自动炮塔」放置。') : '点击地图上黄色高亮的空格。');
       var abNoteX = '';
       var dmgTxtX = (abx.damageByDistance && abx.damageByDistance.length) ? abx.damageByDistance.join('/') : '';
       if (abx.effect === 'sabotage' || abx.target === 'objective') {
@@ -1862,11 +2228,23 @@
         var sabApX = abx.apCost != null ? abx.apCost : 3, sabRgX = abx.range != null ? abx.range : 1;
         abNoteX += ' 断点破坏：<b>' + sabApX + ' AP / ' + (abx.cpCost || 0) + ' CP</b>；目标须为当前战场内距离 ≤' + sabRgX + ' 的<b>未破坏据点</b>' + (sabRgX <= 1 ? '（站到据点格或相邻格）' : '') + '；成功后据点 <b>destroyed=true（受损）</b>：<b>收益减半</b>（effectiveVp = max(1, ceil(vp/2))），<b>仍可占领、仍按有效 VP 结算</b>（不是失效）；地图/面板显示「受损」；Apex 立即 <b>+' + sabVpX + ' VP</b>（rules.vp.sabotage）；每据点只能破坏一次；不能选已受损 / 超距 / 其他战场据点；仅天使之羽拥有。';
       } else if (abx.effect === 'orbitalLaser') {
-        abNoteX += ' 轨道激光：锁定后立即结算，并在之后每轮轨道阶段开始追踪（持续 ' + (abx.duration != null ? abx.duration : 3) + ' 回合）；中心 ' + (dmgTxtX || '12/4') + ' 伤；无差别（含友军）；目标死亡/离开地面/升空则结束。';
+        abNoteX += ' 轨道激光（v0.37：<b>' + (abx.apCost != null ? abx.apCost : 2) + ' AP / ' + (abx.cpCost != null ? abx.cpCost : 1) + ' CP / ' + (abx.usesPerRound != null ? '每回合 ' + abx.usesPerRound + ' 次（天谴者专享）' : '冷却 ' + (abx.cooldown != null ? abx.cooldown : 1) + ' 轮') + '</b>）：锁定后立即结算，并在之后每轮轨道阶段开始追踪（持续 ' + (abx.duration != null ? abx.duration : 3) + ' 回合）；中心 ' + (dmgTxtX || '12/4') + ' 伤；无差别（含友军）；目标死亡/离开地面/升空则结束。';
+      } else if (abx.effect === 'deployTurret') {
+        abNoteX += ' 布置自动炮塔（v0.35）：<b>' + (abx.apCost != null ? abx.apCost : 1) + ' AP / ' + (abx.cpCost || 0) + ' CP / 无冷却 / 射程 ' + (abx.range != null ? abx.range : 1) + ' / 消耗 ' + (abx.chargeCost != null ? abx.chargeCost : 1) + ' 充能</b>（当前充能 ' + chargeNowU + ' / ' + chargeMaxU + '）；目标为当前地面战场内距离 ≤' + (abx.range != null ? abx.range : 1) + ' 的<b>空格</b>（未被同层单位占用、地形可入；<b>可含舰骸格</b>）；不改地形（舰骸保留；炮塔在舰骸格吃 cover 2 掩体）；生成自动炮塔（HP 20 / 甲2 / 无盾 / 不动 / AP0 / <b>布置后自动处于警戒模式</b>（不花 AP；每回合开始自动回到警戒；警戒射击消耗后下轮恢复；自动开火保留）/ 每回合开始自动开火一次）；无充能 / 无空格 / 非地面战场 → 不可用并显示原因。';
+      } else if (abx.effect === 'salvageCharge') {
+        abNoteX += ' 废物利用（v0.35）：<b>' + (abx.apCost != null ? abx.apCost : 1) + ' AP / ' + (abx.cpCost || 0) + ' CP / 无冷却 / 射程 ' + (abx.range != null ? abx.range : 1) + '</b>；目标为当前地面战场内距离 ≤' + (abx.range != null ? abx.range : 1) + ' 的<b>舰骸格</b>（有单位/炮塔也可回收）；充能 +' + (abx.chargeGain != null ? abx.chargeGain : 1) + '（当前 ' + chargeNowU + ' / ' + chargeMaxU + '；满 ' + chargeMaxU + ' 不可用）；<b>不清除舰骸</b>；不再直接生成炮塔。';
+      } else if (abx.effect === 'salvageTurret') {
+        abNoteX += ' 废物利用（旧 v0.34）：<b>' + (abx.apCost != null ? abx.apCost : 2) + ' AP / ' + (abx.cpCost || 0) + ' CP / 无冷却 / 射程 ' + (abx.range != null ? abx.range : 1) + '</b>；目标为当前地面战场内距离 ≤' + (abx.range != null ? abx.range : 1) + ' 的<b>舰骸格</b>（未被占用、可放炮塔）；消耗该格舰骸 → 原地生成<b>自动炮塔</b>（HP12 / 甲2 / 无盾 / 不动 / AP0；每回合开始自动开火一次，近防炮 8 / 5×10 / 65% / 360° / 地空太 / 压制 2）；被毁不产舰骸；每个舰骸格只能用一次；无合法舰骸 / AP 不足 / 非地面战场不可用。';
+      } else if (abx.effect === 'rangeDebuff') {
+        abNoteX += ' 精神干扰（v0.43，apex_spirit_jam）：<b>' + (abx.apCost != null ? abx.apCost : 1) + ' AP / ' + (abx.cpCost || 0) + ' CP / 冷却 ' + (abx.cooldown != null ? abx.cooldown : 1) + ' 轮</b>；以<b>自身为中心</b>半径 ' + (abx.radius != null ? abx.radius : 4) + ' 格、同战场内<b>所有敌方单位</b>；<b>武器有效射程 ×' + (abx.rangeMultiplier != null ? abx.rangeMultiplier : 0.5) + ' 向下取整、最低 ' + (abx.minWeaponRange != null ? abx.minWeaponRange : 1) + '</b>（如 10→5）；持续到<b>第 ' + (G.round + (abx.durationRounds != null ? abx.durationRounds : 1)) + ' 轮结束</b>；<b>重复施放只刷新、不叠层</b>；<b>无伤</b>；<b>不影响技能 / 轨道 / 跳帮 / 陨星</b>；半径内没有敌方单位时不可用（引擎原因）。';
+      } else if (abx.effect === 'markTarget') {
+        abNoteX += ' 目标标记（v0.41，apex_mark）：<b>' + (abx.apCost != null ? abx.apCost : 1) + ' AP / ' + (abx.cpCost || 0) + ' CP / 无冷却 / 每回合 ' + (abx.usesPerRound != null ? abx.usesPerRound : 1) + ' 次 / 射程 ' + (abx.range != null ? abx.range : 10) + '</b>；对同战场射程内敌方单位打上标记（不造成伤害）；<b>高萌联合体所有单位攻击它命中 +' + (abx.markBonus != null ? abx.markBonus : 10) + '</b>；持续到<b>第 ' + (G.round + (abx.durationRounds != null ? abx.durationRounds : 1)) + ' 轮结束</b>（本轮 + 下一轮；<code>durationRounds=' + (abx.durationRounds != null ? abx.durationRounds : 1) + '</code>）；<b>重复施放只刷新持续回合、不叠层</b>；无法被高萌攻击时无效果。';
       } else if (abx.effect === 'wreckPush') {
         var wdX = (abx.damageByDistance && abx.damageByDistance.length) ? abx.damageByDistance.map(Number) : null;
         var dmgW = wdX ? ('目标格+周围6格 直击 ' + wdX[0] + '；距离2 ' + (wdX[2] != null ? wdX[2] : '—') + '；距离3 ' + (wdX[3] != null ? wdX[3] : '—') + '（半径 ' + (abx.impactRadius != null ? abx.impactRadius : 3) + '）') : ('半径 ' + (abx.impactRadius != null ? abx.impactRadius : 2) + ' 内 ' + (abx.damage != null ? abx.damage : 11) + ' 伤害');
-        abNoteX += ' 陨星之手：消耗 1 枚舰骸标记；' + dmgW + '（' + (abx.affects === 'all' ? '无差别，含友军' : '仅敌方') + '；无天使特攻）并生成舰骸地形（R' + (abx.terrainRadius != null ? abx.terrainRadius : 2) + '）；2 AP / 0 CP；' + (abx.targetArena === 'anyGround' ? '可打任一地面战场' : '当前战场') + '。';
+        abNoteX += abx.requiresWreckAdjacent
+        ? ' 陨星之手（v0.40）：<b>' + (abx.apCost != null ? abx.apCost : 1) + ' AP / ' + (abx.cpCost || 0) + ' CP / 无冷却</b>；<b>残骸留在战舰被击毁原地</b>（不再给舰骸标记、不再回合末自动坠落）；<b>天使之羽须与残骸同战场且相邻（≤1 格）才能推</b>；' + dmgW + '（' + (abx.affects === 'all' ? '无差别，含友军' : '仅敌方') + '；无天使特攻）并生成舰骸地形（R' + (abx.terrainRadius != null ? abx.terrainRadius : 2) + '）；推后原地残骸消失并砸向目标；' + (abx.targetArena === 'anyGround' ? '可打任一地面战场' : '当前战场') + '。'
+        : ' 陨星之手：消耗 1 枚舰骸标记；' + dmgW + '（' + (abx.affects === 'all' ? '无差别，含友军' : '仅敌方') + '；无天使特攻）并生成舰骸地形（R' + (abx.terrainRadius != null ? abx.terrainRadius : 2) + '）；2 AP / 0 CP；' + (abx.targetArena === 'anyGround' ? '可打任一地面战场' : '当前战场') + '。';
       } else if (dmgTxtX) {
         abNoteX += ' 无差别：半径 ' + (abx.radius || 0) + ' 内所有地面单位（含友军）都会受伤；按距离 ' + dmgTxtX + '（中心/环1/环2…，按 footprint 最近格距）。';
       } else if (abx.friendlyFireWhen) {
@@ -1874,7 +2252,7 @@
         var ffBonusX = (abx.bonusVs && abx.bonusVs[abx.friendlyFireWhen] != null) ? abx.bonusVs[abx.friendlyFireWhen] : 0;
         abNoteX += ' 特批无差别：落点半径 ' + (abx.radius || 0) + ' 内有敌方地面「' + UI.esc(ffNameX) + '」时，友军也会受到伤害（对「' + UI.esc(ffNameX) + '」+ ' + ffBonusX + '）。';
       } else if (abx.affects === 'all') abNoteX += ' 无差别：范围内所有单位（含友军）都会受伤。';
-      if (abx.effect === 'strike' && abx.requiresOrbitalControl && abx.name === '轨道齐射') abNoteX += ' 轨道齐射嘉奖（v0.13）：命中<b>天使之羽</b>（任意一个受害者，无论护盾是否吸收 / 是否击杀）→ 黑棱帝国 <b>CP+1</b>（每发齐射最多 1；封顶 cpCap；仅帝国轨道齐射；缴获齐射 / 其它 strike 不触发；不改变伤害 / VP）。';
+      if (abx.effect === 'strike' && abx.requiresOrbitalControl && (abx.name === '轨道齐射' || abx.name === '轨道轰炸')) abNoteX += ' 轨道轰炸嘉奖（v0.13，原轨道齐射）：命中<b>天使之羽</b>（任意一个受害者，无论护盾是否吸收 / 是否击杀）→ 黑棱帝国 <b>CP+1</b>（每发轰炸最多 1；封顶 cpCap；仅帝国轨道轰炸；缴获齐射 / 其它 strike 不触发；不改变伤害 / VP）；v0.37：<b>' + (abx.apCost != null ? abx.apCost : 1) + ' AP / ' + (abx.cpCost != null ? abx.cpCost : 0) + ' CP / ' + (abx.usesPerRound != null ? '每回合 ' + abx.usesPerRound + ' 次（天谴者专享）' : '冷却 ' + (abx.cooldown != null ? abx.cooldown : 1) + ' 轮') + '</b>（每艘船各自；回合开始重置）。';
       if (abx.targetDomains && abx.targetDomains.length) abNoteX += ' 仅结算 ' + UI.esc(abx.targetDomains.map(function (dm) { return UI.domainName(dm); }).join(' / ')) + ' 领域的单位。';
       html += '<div class="targeting-banner">' + UI.icon('crosshair') +
         '<span>正在施放「<b>' + UI.esc(abx.name || '技能') + '</b>」—— ' + UI.esc(tip) + abNoteX + '</span>' +
@@ -1893,11 +2271,16 @@
       var isMissile = !!wd.missile;
       var splashV = wd.splash != null ? Number(wd.splash) : 0;
       var splashR = wd.splashRadius != null ? wd.splashRadius : 1;
+      var isPassThroughW = wd.passThrough === true;
+      var isMeleeLayerW = wd.melee === true || (wd.range != null && Number(wd.range) <= 1);
+      var splashBonusPct = Math.round((UI.splashOverlapBonusOf ? UI.splashOverlapBonusOf(G) : 0.25) * 100);
+      var splashOvTxt = UI.splashOverlapText ? UI.splashOverlapText(G) : '×1 / ×1.25 / ×1.5 / ×2.5';
       var recoilV = wd.recoil != null ? Number(wd.recoil) : 0;
       var ammo = w.ammo;
       var ammoZero = !!w.ammoZero;
       var isAngelKiller = !!wd.angelKiller;
       var isCiws = !!wd.ciws;
+    var isOverwatchOnlyW = wd.overwatchOnly === true || w.overwatchOnly === true;
       var hasCooldown = wd.cooldown != null && Number(wd.cooldown) > 0;
       var cdActive = !!w.cooling;
       var isTargeting = mode && mode.kind === 'attack' && mode.weaponIndex === w.index;
@@ -1910,7 +2293,14 @@
       var passMultRuleW = (G.rules && G.rules.enemyPassCostMult != null) ? Number(G.rules.enemyPassCostMult) : 2;
       var infFirePctU = isInfU ? Math.round((UI.infantryFireFactor ? UI.infantryFireFactor(u) : 1) * 100) : 100;
       var effShotD = (isInfU && UI.infantryShotDamage) ? UI.infantryShotDamage(u, wd.damage) : (Number(wd.damage) || 0);
-      var meta = '射程 ' + (wd.minRange ? wd.minRange + '–' : '') + (wd.range != null ? wd.range : '?') + ' · 伤害 ' + UI.damageText(wd) + (isMulti ? '（每段 ' + (Number(wd.damage) || 0) + ' × ' + shotsN + ' 发）' : '') + ' · 命中 ' + (isAutoHitW ? '100%（必中）' : (wd.accuracy || 0) + '%') + ' · 压制 ' + (wd.suppression || 0) + ' · 对 ' + UI.esc(UI.targetsLabel(wd.targets));
+      /* v0.43：精神干扰下武器有效射程（引擎 WG.getEffectiveWeaponRange；射程 ×0.5 向下取整、最低1） */
+    var baseRangeW = (wd.range != null ? Number(wd.range) : NaN);
+    var domRangeW = (wd.rangeByDomain && u && u.domain != null && wd.rangeByDomain[u.domain] != null) ? Number(wd.rangeByDomain[u.domain]) : baseRangeW;
+    if (isFinite(domRangeW)) baseRangeW = domRangeW;
+    var effRangeW = (WG.getEffectiveWeaponRange && isFinite(baseRangeW)) ? WG.getEffectiveWeaponRange(G, u, wd) : baseRangeW;
+    var rangeDebuffedW = isFinite(baseRangeW) && isFinite(effRangeW) && Number(effRangeW) !== Number(baseRangeW);
+    var domRangeTagW = (isFinite(domRangeW) && Number(wd.range) !== domRangeW && isFinite(wd.range)) ? '（' + UI.domainName(u.domain) + '形态；基础 ' + wd.range + ' → ' + domRangeW + '）' : '';
+    var meta = '射程 ' + (wd.minRange ? wd.minRange + '–' : '') + (isFinite(effRangeW) ? effRangeW : '?') + domRangeTagW + (rangeDebuffedW ? '（基础 ' + baseRangeW + '；精神干扰 ×' + jamFactorU + ' 向下取整、最低 ' + jamMinU + ' → ' + effRangeW + '）' : '') + ' · 伤害 ' + UI.damageText(wd) + (isMulti ? '（每段 ' + (Number(wd.damage) || 0) + ' × ' + shotsN + ' 发）' : '') + ' · 命中 ' + (isAutoHitW ? '100%（必中）' : (wd.accuracy || 0) + '%') + ' · 压制 ' + (wd.suppression || 0) + ' · 对 ' + UI.esc(UI.targetsLabel(wd.targets));
       if (isInfU && infFirePctU < 100) meta += ' · 步兵火力 ' + infFirePctU + '% → 每段 ' + effShotD + (isMulti ? ' × ' + shotsN + ' 发' : '');
       if (wd.maxAltitude) meta += ' · 对空≤' + wd.maxAltitude;
       if (wd.indirect) meta += ' · 曲射';
@@ -1928,15 +2318,16 @@
           var dkT = (UI.duelAttackInfo && d.sel && tuT) ? UI.duelAttackInfo(G, d.sel, tuT, wd) : null;
           var dkTxt = dkT ? (dkT.kind === 'self' ? '<span class="duel-mini is-self">⚠ 自伤 25%</span>' : (dkT.friendly ? '<span class="duel-mini is-ff">⚠ 误伤 40%</span>' : '<span class="duel-mini is-col">⚠ 误中 40%</span>')) : '';
           var wsT = (UI.wideShieldInfo && d.sel && tuT) ? UI.wideShieldInfo(G, d.sel, tuT, wd) : null;
-          var wsTagT = wsT ? '<span class="ws-mini" title="广域护盾：' + UI.esc(wsT.lc.name || '陆行巡洋舰') + ' 半径 ' + wsT.radius + '；本次伤害全额 ' + wsT.full + ' 由广域护盾吸收（不计规避/护甲/命中；护盾剩 ' + wsT.left + '/' + wsT.lc.wideShieldMax + '）">广域护盾吸收</span>' : '';
-          var capTagT = (tuT && UI.isInfantry && UI.isInfantry(tuT)) ? '<span class="cap-mini" title="步兵分散：非范围直接攻击单次原始总伤上限 ' + (UI.infantryCapOf ? UI.infantryCapOf(tuT) : 12) + '（多段合计；范围技能不受）">上限 ' + (UI.infantryCapOf ? UI.infantryCapOf(tuT) : 12) + '</span>' : '';
+          var wsTagT = wsT ? '<span class="ws-mini" title="广域护盾：' + UI.esc(wsT.lc.name || '陆行巡洋舰') + ' 半径 ' + wsT.radius + '；本次伤害全额 ' + wsT.full + ' 由广域护盾' + (wsT.shared ? '整次全吞（与自身护盾共用）' : '吸收') + '（不计规避/护甲/命中；护盾剩 ' + wsT.left + '/' + (wsT.max || (wsT.lc && wsT.lc.wideShieldMax)) + '）">' + (wsT.shared ? '广域护盾全吞' : '广域护盾吸收') + '</span>' : '';
+          var capTagT = (tuT && UI.isInfantry && UI.isInfantry(tuT)) ? '<span class="cap-mini" title="步兵分散（v0.38 逐发）：每发单独上限 ' + (UI.infantryCapOf ? UI.infantryCapOf(tuT) : 12) + '（每发 min(伤害, cap)；多枪总伤可超 ' + (UI.infantryCapOf ? UI.infantryCapOf(tuT) : 12) + '、可灭队；单发高伤仍 ≤' + (UI.infantryCapOf ? UI.infantryCapOf(tuT) : 12) + '；范围技能不吃）">每发上限 ' + (UI.infantryCapOf ? UI.infantryCapOf(tuT) : 12) + '</span>' : '';
+          var markTagT = (tuT && tuT.markedBySide && tuT.markedBySide === G.activeSide && (tuT.markedUntilRound == null || G.round <= tuT.markedUntilRound)) ? '<span class="cap-mini mark-mini" title="被标记（v0.41 apex_mark）：高萌联合体所有单位攻击它命中 +' + (tuT.markedBonus != null ? tuT.markedBonus : 10) + '（已计入当前命中率）；持续到第 ' + tuT.markedUntilRound + ' 轮结束；重复施放只刷新不叠层">被标记 +' + (tuT.markedBonus != null ? tuT.markedBonus : 10) + '</span>' : '';
           var ahTagT = isAutoHitW ? '<span class="hit-mini">必中</span>' : '';
           var ignTagT = (isIgnShieldW && tuT && tuT.ship) ? '<span class="ign-mini">无视护盾</span>' : '';
           var aaTagT = (isShipU && tuT && (tuT.domain === 'air' || tuT.domain === 'space')) ? '<span class="aa-plus-mini" title="舰船对空中 / 太空目标命中 +10（v0.19）；已计入命中率">对空/太空 +10</span>' : '';
           var fAppT = (UI.fighterApproach && tuT) ? UI.fighterApproach(G, d.sel, tuT) : null;
-          var fAppTag = (fAppT && fAppT.plus > 0) ? '<span class="hit-mini" title="太空战机接近：本次移动后比起点更接近目标 → 自身武器命中 +15（已计入命中率）">接近 +15</span>' : '';
+          var fAppTag = (fAppT && fAppT.plus > 0) ? '<span class="hit-mini" title="空天战机接近：本次移动后比起点更接近目标 → 自身武器命中 +15（已计入命中率）">接近 +15</span>' : '';
           var fAwayP = (UI.fighterAwayPenalty && tuT) ? UI.fighterAwayPenalty(G, d.sel, tuT) : 0;
-          var fAwayTag = fAwayP < 0 ? '<span class="ign-mini" title="目标为太空战机，且你本次移动远离了它 → 直到它下次移动前对你 −20 命中（已计入命中率）">被远离 −20</span>' : '';
+          var fAwayTag = fAwayP < 0 ? '<span class="ign-mini" title="目标为空天战机，且你本次移动远离了它 → 直到它下次移动前对你 −20 命中（已计入命中率）">被远离 −20</span>' : '';
           var steadyTagT = (steadyValU > 0 && tuT) ? (steadyOnU ? '<span class="hit-mini" title="稳态射击 steadyAim：本回合未移动 → 命中 +' + steadyValU + '（已计入命中率）">未移动 +' + steadyValU + '</span>' : '<span class="ign-mini" title="稳态射击 steadyAim 已失效：本回合已移动">steadyAim 失效</span>') : '';
           var tuIsAngelT = !!(tuT && tuT.templateId === 'apex_vanguard');
           var baneTagT = (wd.angelBane && tuT) ? (tuIsAngelT ? '<span class="hit-mini" title="圣裁 angelBane：对天使之羽命中 +' + (wd.angelBane.accuracyBonus || 0) + '、全额伤害（已计入命中率）">对天使 +' + (wd.angelBane.accuracyBonus || 0) + ' · 全额</span>' : '<span class="cap-mini" title="圣裁 angelBane：对非天使目标伤害 ×' + (wd.angelBane.nonAngelMult != null ? wd.angelBane.nonAngelMult : 0.25) + '（已计入伤害预览）">非天使 ×' + (wd.angelBane.nonAngelMult != null ? wd.angelBane.nonAngelMult : 0.25) + '</span>') : '';
@@ -1953,7 +2344,7 @@
           var adjTagT = adjPenT > 0 ? '<span class="cap-mini adj-ranged" title="相邻敌方远程惩罚（v0.27）：攻击者为远程武器、与任一敌方单位相邻（含同格），且目标不是贴身敌人 → 命中 −' + adjPenT + '（已计入命中率）">相邻远程 −' + adjPenT + '</span>' : '';
           var discTagT = discT > 0 ? '<span class="hit-mini melee-disc" title="移动后下一次近战：本次行动点 −' + discT + '（已计入 AP）">移动后近战 −' + discT + '</span>' : '';
           var apTagT = (apT != null && isFinite(apT) && apT !== w.apCost) ? '<span class="cap-mini">实付 AP ' + apT + '</span>' : '';
-          return '<span class="hi">' + UI.esc(t.targetName || '目标') + '</span> ' + (isAutoHitW ? '100%' : Math.round(t.hitChance) + '%') + steadyTagT + baneTagT + huntTagT + adjTagT + discTagT + apTagT + (isMulti ? '<span class="shots-mini">' + shotsN + ' 发 · 期望 ' + UI.expectedHits(wd, t.hitChance).toFixed(1) + ' 中</span>' : '') + ahTagT + ignTagT + aaTagT + fAppTag + fAwayTag + wsTagT + capTagT + dkTxt + (deflT ? '<span class="deflect-mini">仅范围伤害</span>' : (isLaser && t.hitChance >= 100 ? '<span class="laser-mini">必中</span>' : '')) + (descT ? '<span class="desc-mini">下降中</span>' : '') + (cfT ? '<span class="cross-mini">交叉火力 −' + cfT + '</span>' : '');
+          return '<span class="hi">' + UI.esc(t.targetName || '目标') + '</span> ' + (isAutoHitW ? '100%' : Math.round(t.hitChance) + '%') + steadyTagT + baneTagT + huntTagT + adjTagT + discTagT + apTagT + (isMulti ? '<span class="shots-mini">' + shotsN + ' 发 · 期望 ' + UI.expectedHits(wd, t.hitChance).toFixed(1) + ' 中</span>' : '') + ahTagT + ignTagT + aaTagT + fAppTag + fAwayTag + wsTagT + markTagT + capTagT + dkTxt + (deflT ? '<span class="deflect-mini">仅范围伤害</span>' : (isLaser && t.hitChance >= 100 ? '<span class="laser-mini">必中</span>' : '')) + (descT ? '<span class="desc-mini">下降中</span>' : '') + (cfT ? '<span class="cross-mini" title="' + UI.attr('交叉火力：−' + cfT + ' 闪避；命中后额外交叉压制 +' + UI.crossfireSuppLayers(G, cfT) + ' 层（不吃压制抗性，与武器压制叠到上限 5）') + '">交叉火力 −' + cfT + '</span>' : '');
         }).join(' · ') + (w.targets.length > 3 ? ' 等 ' + w.targets.length + ' 个' : '') + '</div>';
       }
       /* v0.12：同格搏杀风险预览（自伤 25% / 远程误伤·误中 40%） */
@@ -1977,9 +2368,27 @@
           var tuW = WG.getUnit(G, t.targetUid); if (!tuW) return;
           var wsW = UI.wideShieldInfo(G, d.sel, tuW, wd); if (!wsW) return;
           var keyW = wsW.lc.uid; if (wsSeen[keyW]) return; wsSeen[keyW] = 1;
-          wsParts.push('<span class="hi">' + UI.esc(t.targetName || '目标') + '</span>：' + UI.esc(wsW.lc.name || '陆行巡洋舰') + ' 的广域护盾（半径 ' + wsW.radius + '）会<b>全额吸收 ' + wsW.full + '</b>（不掷命中 / 不计规避 / 护甲；护盾剩 ' + wsW.left + '/' + wsW.lc.wideShieldMax + '；目标不受伤、不溢出）；护盾 0 后恢复正常结算');
+          wsParts.push('<span class="hi">' + UI.esc(t.targetName || '目标') + '</span>：' + UI.esc(wsW.lc.name || '陆行巡洋舰') + ' 的广域护盾（半径 ' + wsW.radius + (wsW.shared ? '；<b>与自身护盾共用 ' + wsW.pool + ' / ' + wsW.max + '</b>' : '') + '）会<b>' + (wsW.shared ? '整次全吞 ' + wsW.full : '全额吸收 ' + wsW.full) + '</b>（不掷命中 / 不计规避 / 护甲；' + (wsW.shared && wsW.full >= wsW.pool ? '<b>最后一击也全吞、不溢出到目标</b>；' : '') + '护盾剩 ' + wsW.left + '/' + (wsW.max || wsW.lc.wideShieldMax) + '；目标不受伤、不溢出）；护盾 0 后恢复正常结算');
         });
-        if (wsParts.length) wsPreviewLine = '<div class="w-meta ws-preview">' + UI.icon('shield') + ' 广域护盾（v0.14）：' + wsParts.join(' · ') + '</div>';
+        if (wsParts.length) wsPreviewLine = '<div class="w-meta ws-preview">' + UI.icon('shield') + ' 广域护盾（' + (wsParts.some(function (p) { return /与自身护盾共用/.test(p); }) ? 'v0.42，与自身护盾共用' : 'v0.14') + '）：' + wsParts.join(' · ') + '</div>';
+      }
+      /* v0.42：武器范围伤害额外削共享广域护盾预览（仅实际发生范围结算时；直攻被整次全吞 → 无范围、不削盾；轨道/陨星不走此处） */
+      var wsAreaPreviewLine = '';
+      if (actionable && w.targets.length && wd && Number(wd.splash) > 0 && UI.wideAreaPreview) {
+        var wsAreaParts = [], wsAreaSeen = {};
+        w.targets.forEach(function (t) {
+          var tuA = WG.getUnit(G, t.targetUid); if (!tuA) return;
+          if (tuA.domain === 'air' || tuA.domain === 'space') return;
+          if (UI.wideShieldInfo && UI.wideShieldInfo(G, d.sel, tuA, wd)) return; /* 直攻会被整次全吞 → 不发生范围结算 */
+          var arrA = [];
+          try { arrA = UI.wideAreaPreview(G, d.sel.uid, t.targetUid, w.index, d.sel, tuA, wd) || []; } catch (e) { arrA = []; }
+          arrA.forEach(function (a) {
+            var lcA = a.lc || WG.getUnit(G, a.lcUid) || {};
+            var keyA = a.lcUid || lcA.uid || a.lcName || 'lc'; if (wsAreaSeen[keyA]) return; wsAreaSeen[keyA] = 1;
+            wsAreaParts.push(UI.esc(a.lcName || lcA.name || '陆行巡洋舰') + '：基础 splash <b>' + (a.base != null ? a.base : wd.splash) + '</b> × 重叠 <b>' + a.overlap + '</b> 格 → 倍率 <b>×' + Number(a.factor).toFixed(2) + '</b> = 护盾额外吃 <b>' + a.damage + '</b>（当前盾 ' + (a.absorbed + a.left) + ' → 剩 <b>' + a.left + '/' + (a.max != null ? a.max : (lcA.maxShield || '?')) + '</b>；' + (a.damage >= (a.absorbed + a.left) ? '最后一击 floor 0、不溢出' : '不溢出') + '）；<b>范围内单位仍照常吃范围伤害</b>；与自身护盾共用');
+          });
+        });
+        if (wsAreaParts.length) wsAreaPreviewLine = '<div class="w-meta ws-area-preview">' + UI.icon('shield') + ' 范围伤害额外削护盾（v0.42，与自身护盾共用）：' + wsAreaParts.join(' · ') + '；仅实际范围结算时削盾；轨道 / 陨星不算。</div>';
       }
       /* v0.10：速射多段预览——X 发 × 每段伤害；期望命中 / 期望总伤；每段单独扣盾/甲 */
       var multiPreviewLine = '';
@@ -1989,11 +2398,13 @@
           var tuM = WG.getUnit(G, t.targetUid) || {};
           var armorM = Number(tuM.armor) || 0;
           var dmgM = Number(wd.damage) || 0;
-          var bodyM = Math.max(0, dmgM - armorM);
+          var infCapM = (UI.isInfantry && UI.isInfantry(tuM)) ? (UI.infantryCapOf ? UI.infantryCapOf(tuM) : 12) : 0;
+          var shotCappedM = infCapM ? Math.min(dmgM, infCapM) : dmgM;
+          var bodyM = Math.max(0, shotCappedM - armorM);
           var expH = UI.expectedHits(wd, t.hitChance);
-          mpParts.push('<span class="hi">' + UI.esc(t.targetName || '目标') + '</span> 每段 ' + dmgM + ' × ' + shotsN + ' 发 = ' + (shotsN * dmgM) + ' · 命中 ' + Math.round(t.hitChance) + '% → 期望 <b>' + expH.toFixed(1) + '</b> 发中 / 约 ' + (expH * dmgM).toFixed(1) + ' 总伤' + (armorM ? '（对甲 ' + armorM + ' 后每段 ' + bodyM + '）' : ''));
+          mpParts.push('<span class="hi">' + UI.esc(t.targetName || '目标') + '</span> 每段 ' + shotCappedM + (infCapM ? '（逐发上限 ' + infCapM + '）' : '') + ' × ' + shotsN + ' 发 = ' + (infCapM ? '最高 ' + (shotsN * shotCappedM) : (shotsN * dmgM)) + ' · 命中 ' + Math.round(t.hitChance) + '% → 期望 <b>' + expH.toFixed(1) + '</b> 发中 / 约 ' + (expH * shotCappedM).toFixed(1) + ' 总伤' + (armorM ? '（对甲 ' + armorM + ' 后每段 ' + bodyM + '）' : ''));
         });
-        multiPreviewLine = '<div class="w-meta multi-preview">' + UI.icon('target') + ' 速射预览：' + mpParts.join(' · ') + ' —— 每段单独掷命中、单独扣护盾/护甲；一段击毁后余段不结算；一次攻击只耗 ' + w.apCost + ' AP / 1 发弹药，只触发一次警戒/后坐力/交叉。</div>';
+        multiPreviewLine = '<div class="w-meta multi-preview">' + UI.icon('target') + ' 速射预览：' + mpParts.join(' · ') + ' —— 每段单独掷命中、单独扣护盾/护甲；一段击毁后余段不结算；一次攻击只耗 ' + w.apCost + ' AP / 1 发弹药，只触发一次警戒/后坐力/交叉。' + (w.targets.some(function (t) { var tu0 = WG.getUnit(G, t.targetUid); return tu0 && UI.isInfantry && UI.isInfantry(tu0); }) ? ' <b>v0.38 逐发步兵上限</b>：多段对步兵每发单独 min(每发伤害, cap)，总伤可超 cap（可灭队）；范围伤害不吃 cap。' : '') + '</div>';
       }
       /* v0.8：天使歼击炮预览（对天使：护盾过载 / 身体伤害 / 是否自动透支保命） */
       var akPreviewLine = '';
@@ -2018,6 +2429,7 @@
       if (own) {
         var disabled = false, label = '', title = '';
         if (isTargeting) { label = '取消'; title = '取消选择目标'; }
+        else if (isOverwatchOnlyW) { disabled = true; label = '只能警戒'; title = '该武器只能警戒射击，不能主动开火（overwatchOnly；v0.36 天谴者近防炮）：攻击目标列表为空；alwaysOverwatch 让它每回合自动处于警戒，敌方移动 / 转场 / 导弹自动拦截照常。'; }
         else if (ammoZero) { disabled = true; label = '弹药耗尽'; title = '该武器弹药已耗尽（整场不恢复，不会随阶段补充）'; }
         else if (used) { disabled = true; label = '已射击'; title = '该武器本次激活已使用'; }
         else if (cdActive) { disabled = true; label = '冷却中'; title = '武器冷却：发射后下一轮不能再次射击（' + (w.cdUntil === G.round ? '本轮禁射' : '下一轮禁射') + '）'; }
@@ -2030,14 +2442,19 @@
       var tags = '';
       if (w.apCost !== 1 || (w.baseApCost != null && w.baseApCost !== w.apCost)) tags += ' <span class="cost-chip ap" title="本次行动实付 ' + w.apCost + ' AP' + (w.baseApCost != null && w.baseApCost !== w.apCost ? '（基础 ' + w.baseApCost + ' AP）' : '') + '">' + w.apCost + ' AP' + (w.baseApCost != null && w.baseApCost !== w.apCost ? '（基础 ' + w.baseApCost + '）' : '') + '</span>';
       if (w.meleeDiscount > 0) tags += ' <span class="cost-chip gold" title="移动后下一次近战：本次行动点 −' + w.meleeDiscount + '（只作用于下一次行动；再移动可刷新）">移动后近战 −' + w.meleeDiscount + '</span>';
-      if (isMeleeDefW) tags += ' <span class="cost-chip sword" title="近战武器（melee:true）：基础 ' + (wd.apCost != null ? wd.apCost : 2) + ' AP；移动后下一次近战 −' + meleeDiscRuleW + '；必中 / 对舰无视盾 / 无限">近战</span>';
+      if (isMeleeDefW) tags += ' <span class="cost-chip sword" title="近战武器（melee:true）：基础 ' + (wd.apCost != null ? wd.apCost : 2) + ' AP；移动后下一次近战 −' + meleeDiscRuleW + '；必中 / 对舰无视盾 / 无限；v0.33：近战只打同层（地面近战打不到空中/太空；远程跨层不变）">近战 · 只打同层</span>';
+      else if (isMeleeLayerW) tags += ' <span class="cost-chip sword" title="近战武器（v0.33：melee:true 或 range≤1）：只能攻击与攻击者同一层的目标（地面近战打不到空中/太空；空中/太空近战也打不到地面/另一层；同层照旧）；远程跨层不变">近战 · 只打同层</span>';
+      if (wd.entangle) tags += ' <span class="cost-chip danger" title="纠缠（v0.39）：命中后目标被本机器人纠缠；目标主动远离 → 机器人立即用机器人群高精度警戒射击（命中 +20、不吃警戒 −10；每台每回合 1 次；顶替普通警戒不双重）；机器人移动 / 被毁 / 目标远离解除；强制位移不触发">纠缠</span>';
       if (isLaser) tags += ' <span class="cost-chip laser" title="激光：目标无掩体时必中；有掩体按普通公式；烟幕不再挡激光，但激光伤害 −75%">激光</span>';
       if (isAntiAir) tags += ' <span class="cost-chip aa" title="专业防空武器：对空中目标伤害高（数值已直接写在伤害上，不额外乘伤）；仍受对空高度限制">防空</span>';
       if (isMissile) tags += ' <span class="cost-chip missile" title="导弹：命中后溅射半径内所有单位；可被刀劈导弹——直击 0、仅受范围伤害">导弹</span>';
+      if (splashV > 0) tags += ' <span class="cost-chip fire" title="普通攻击范围伤害（v0.32）：命中后半径内所有单位（含主目标/友军/射手自己）吃范围伤害；与范围重叠每多 1 格 +' + splashBonusPct + '%（不设上限，直击不放大）；范围伤害不吃步兵 cap、不加压制">范围 ' + splashV + ' · 重叠 +' + splashBonusPct + '%/格</span>';
+      if (isPassThroughW) tags += ' <span class="cost-chip gold" title="穿过目标（v0.32，passThrough:true）：攻击后落到目标对侧第一个合法落点；无合法落点则只攻击不穿过；不消耗 AP、不触发警戒、不改 moved/朝向">穿过目标</span>';
       if (wd.alwaysOverwatch === true) tags += ' <span class="cost-chip gold" title="永远警戒（v0.29，武器级 alwaysOverwatch）：无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填；开火不改变 unit.overwatch">永警戒</span>';
       if (recoilV > 0) tags += ' <span class="cost-chip recoil" title="后坐力：开火后沿反方向后退 ' + recoilV + ' 格（命中与否）；无合法格则原地">后坐力 ' + recoilV + '</span>';
       if (isAngelKiller) tags += ' <span class="cost-chip ak" title="天使歼击炮：命中天使时若伤害 > 剩余护盾/2 → 护盾过载（盾→0；身体 = 伤害 − 盾/2，不扣甲）；身体伤害会致死时天使自动透支（身体减半、下次 AP −2、闪避减半 1 回合）">天使歼击</span>';
       if (isCiws) tags += ' <span class="cost-chip ciws" title="近防炮（CIWS）：警戒射击优先使用；不吃警戒射击 −10 命中减益；弧 360° / 短射程">近防炮</span>';
+    if (isOverwatchOnlyW) tags += ' <span class="cost-chip gold" title="仅警戒（overwatchOnly，v0.36）：只能警戒射击，不能主动开火；攻击目标列表为空；alwaysOverwatch 使其每回合自动警戒；转场导弹自动拦截照常">仅警戒 · 不能主动开火</span>';
       if (isMulti) tags += ' <span class="cost-chip shots" title="速射多段：每次攻击 ' + shotsN + ' 发 × 每段 ' + (Number(wd.damage) || 0) + ' 伤害（总 ' + (shotsN * (Number(wd.damage) || 0)) + '）；每发单独掷命中、单独扣护盾/护甲；一段击毁后余段不结算；只耗 1 AP / 1 发弹药，只触发一次警戒/后坐力/交叉">速射 ' + (Number(wd.damage) || 0) + '×' + shotsN + '=' + (shotsN * (Number(wd.damage) || 0)) + '</span>';
       if (hasCooldown) tags += ' <span class="cost-chip cd' + (cdActive ? ' on' : '') + '" title="冷却 ' + wd.cooldown + '：发射后下一轮不能再次射击">冷却 ' + wd.cooldown + (cdActive ? '（' + (w.cdUntil === G.round ? '本轮禁射' : '下一轮禁射') + '）' : '') + '</span>';
       if (isAutoHitW) tags += ' <span class="cost-chip gold" title="必中（v0.14）：命中=100，不掷骰、不计算闪避 / 掩体 / 压制 / 警戒 / 转向">必中</span>';
@@ -2050,30 +2467,35 @@
       var notes = '';
       if (wd.crossArena) notes += '<div class="w-note cross">' + UI.icon('shield') + '跨战场（v0.13）：只打轨道上的敌方<b>战舰</b>（<code>ship</code>；Angel / 战机不是战舰）；轨道防御设施每回合开始时<b>先手自动开火 1 次</b>（不耗 AP；目标优先旗舰 → orbitPower → HP；无舰不开火）；命中按该武器公式、伤害走正常护盾/甲/击沉结算；ignoreCover；被毁后不再射击。</div>';
       else if (w.apCost === 0 || wd.apCost === 0) notes += '<div class="w-note ap0">' + UI.icon('zap') + '<b>0 AP 武器（v0.13）</b>：开火不耗 AP；每门武器每次激活可开火 1 次；战舰可在同一次激活里<b>依次打出所有武器、打不同目标</b>；配合「移动耗 AP（v0.26；战舰每回合首次移动免费，之后每次 1 AP）」，可移动后全武器开火；AP 仍用于技能（战舰无技能）。</div>';
-      if (isMulti) notes += '<div class="w-note shots">' + UI.icon('target') + '速射多段（v0.10）：每次攻击 <b>每段 ' + (Number(wd.damage) || 0) + ' 伤害 × ' + shotsN + ' 发 = ' + (shotsN * (Number(wd.damage) || 0)) + '</b>；<b>每发单独掷命中、单独扣护盾/护甲</b>（一段击毁后余段不结算）；结果/日志会写「' + shotsN + ' 发中 Y 发」与逐段/总伤；一次攻击只耗 ' + w.apCost + ' AP / 1 发弹药，只触发一次警戒 / 后坐力 / 交叉方向；压制按一次攻击计（不按命中数翻倍）。</div>';
+      if (isMulti) notes += '<div class="w-note shots">' + UI.icon('target') + '速射多段（v0.10）：每次攻击 <b>每段 ' + (Number(wd.damage) || 0) + ' 伤害 × ' + shotsN + ' 发 = ' + (shotsN * (Number(wd.damage) || 0)) + '</b>；<b>每发单独掷命中、单独扣护盾/护甲</b>（一段击毁后余段不结算）；结果/日志会写「' + shotsN + ' 发中 Y 发」与逐段/总伤；一次攻击只耗 ' + w.apCost + ' AP / 1 发弹药，只触发一次警戒 / 后坐力 / 交叉方向；压制按一次攻击计（不按命中数翻倍）。<b>v0.38 对步兵逐发上限</b>：每发单独 min(每发伤害, cap)，总伤可超过 cap（多枪可灭队）；单发高伤仍只 cap；范围伤害不吃 cap。</div>';
       if (isLaser) notes += '<div class="w-note laser">' + UI.icon('zap') + '激光：目标无掩体时必中（100%）；有掩体按普通公式。烟幕不再硬挡激光——烟幕内目标仍可被命中，但激光伤害 −75%（按掩体 2 计命中）。</div>';
       if (isShipU && wd) notes += '<div class="w-note aa">' + UI.icon('target') + '<b>舰船火力（v0.19）</b>：对<b>空中 / 太空</b>目标命中 <b>+10</b>（原 +20；v0.15 为 +30；已计入目标命中率）；Angel 太空闪避 75 仍按命中公式计算（不因 +10 直接归零/必中）；对地面目标不加。</div>';
       if (steadyValU > 0) notes += '<div class="w-note steady">' + UI.icon('target') + '<b>稳态射击（steadyAim，v0.26）</b>：本回合<b>未移动</b> → 命中 <b>+' + steadyValU + '</b>（当前' + (steadyOnU ? '生效' : '已失效') + '；已计入目标命中率/预览）；本回合一旦移动（任意一次，含免费舰移）即失效；目标列表标「未移动 +' + steadyValU + '」/「steadyAim 失效」。</div>';
       if (wd && wd.angelBane) { var baneAccN = wd.angelBane.accuracyBonus != null ? wd.angelBane.accuracyBonus : 20; var baneMultN = wd.angelBane.nonAngelMult != null ? wd.angelBane.nonAngelMult : 0.25; var baneApN = wd.angelBane.apPenalty != null ? wd.angelBane.apPenalty : 0; notes += '<div class="w-note bane">' + UI.icon('target') + '<b>圣裁（angelBane，v0.26）</b>：对<b>天使之羽</b>命中 <b>+' + baneAccN + '</b> 且<b>全额伤害</b>；对<b>非天使</b>目标伤害 <b>×' + baneMultN + '</b>（命中 +' + baneAccN + ' 仅对天使；两种加成都已计入目标命中/伤害预览）；<b>圣印</b>：命中天使 → 其下次激活 AP−' + baneApN + '（同轮最多累计 −2；下次激活开始时扣 AP 并清零；日志【圣印】）；本武器 ' + (wd.apCost != null ? wd.apCost : 1) + ' AP。</div>'; }
-      if (isFighterU) notes += '<div class="w-note fighter">' + UI.icon('target') + '<b>太空战机（v0.17）</b>：本次移动后比起点更接近目标 → 对该目标命中 <b>+15</b>；本次移动后比起点更远离的敌方单位，在你下次移动前对你 <b>−20 命中</b>（目标列表标「接近 +15」/「被远离 −20」；命中率已计入）；武器较弱，主要靠<b>交叉火力支援</b>。</div>';
+      if (isFighterU) notes += '<div class="w-note fighter">' + UI.icon('target') + '<b>空天战机（v0.17）</b>：本次移动后比起点更接近目标 → 对该目标命中 <b>+15</b>；本次移动后比起点更远离的敌方单位，在你下次移动前对你 <b>−20 命中</b>（目标列表标「接近 +15」/「被远离 −20」；命中率已计入）；武器较弱，主要靠<b>交叉火力支援</b>。</div>';
       if (isAutoHitW) notes += '<div class="w-note auto">' + UI.icon('target') + '<b>必中（v0.14）</b>：命中 = 100；不掷骰、不计算闪避 / 掩体 / 压制 / 警戒 / 转向（必中仍可被「刀劈导弹」等特例处理）。</div>';
       if (isIgnShieldW) notes += '<div class="w-note ign">' + UI.icon('shield') + '<b>对战舰无视护盾（v0.14）</b>：若目标是战舰（<code>ship</code>），伤害<b>直接扣 HP</b>（护盾保留；装甲仍生效）；对非舰船目标正常结算。</div>';
-      if (isUnlimW) notes += '<div class="w-note unlim">' + UI.icon('zap') + '<b>无限使用（v0.14）</b>：只要还有 AP 就能不限次数使用（<b>不占 weaponUsed</b>；每次消耗按武器卡 AP' + (isMeleeDefW ? '：近战攻击基础 ' + (wd.apCost != null ? wd.apCost : 2) + ' AP，移动后下一次近战 −' + meleeDiscRuleW : '') + '）；AP ' + apMax + ' 时可连用多次（v0.27 起天使之羽 AP 4；移动 + 近战可穿插两次）；不触发「本次已用」。</div>';
+      if (isUnlimW) notes += '<div class="w-note unlim">' + UI.icon('zap') + '<b>无限使用（v0.14）</b>：只要还有 AP 就能不限次数使用（<b>不占 weaponUsed</b>；每次消耗按武器卡 AP' + (isMeleeDefW ? '：斩舰刀斩击基础 ' + (wd.apCost != null ? wd.apCost : 2) + ' AP，移动后下一次近战 −' + meleeDiscRuleW : '') + '）；AP ' + apMax + ' 时可连用多次（v0.27 起天使之羽 AP 4；移动 + 近战可穿插两次）；不触发「本次已用」。</div>';
       if (isMeleeDefW) notes += '<div class="w-note melee-cost">' + UI.icon('sword') + '<b>近战与行动点（v0.27）</b>：本武器基础 <b>' + (w.baseApCost != null ? w.baseApCost : (wd.apCost != null ? wd.apCost : 2)) + ' AP</b>' + (w.meleeDiscount > 0 ? '；<b>移动后下一次近战 −' + w.meleeDiscount + ' → 本次 ' + w.apCost + ' AP</b>（只作用于下一次行动，再移动可刷新）' : '；<b>移动后下一次近战 −' + meleeDiscRuleW + '</b>：移动后下一次行动若用近战武器 → 本次 −' + meleeDiscRuleW + ' AP（只作用于下一次行动；远程 / 技能 / 转向 / 警戒 / 转场会消耗折扣；再移动刷新；AP ' + apMax + ' 时「移动 1 AP + 近战 ' + Math.max(0, (w.baseApCost != null ? w.baseApCost : 2) - meleeDiscRuleW) + ' AP」可连做两次；原地近战每次 ' + (w.baseApCost != null ? w.baseApCost : 2) + ' AP）') + '；必中 / 对舰无视盾 / 无限使用照旧。</div>';
       if (!isMeleeDefW && !(Number(wd.range != null ? wd.range : 1) <= 1)) notes += '<div class="w-note adj-ranged">' + UI.icon('alert') + '<b>相邻远程 −' + adjRuleW + '（v0.27）</b>：若你与任一<b>敌方单位相邻</b>（含同格）而目标<b>不是贴身敌人</b> → 命中 <b>−' + adjRuleW + '</b>（已计入目标命中率 / 预览）；目标就是贴身敌方单位时不扣；必中 / 激光打无掩体 100% 不受影响；同战场按最近格距判定。</div>';
       if (isInfU) notes += '<div class="w-note inf">' + UI.icon('users') + '<b>步兵火力下降（v0.14）</b>：当前 HP ' + u.hp + ' / ' + u.maxHp + ' → 火力 <b>' + infFirePctU + '%</b>（0.5 + 0.5 × HP / maxHP）；每段基础 ' + (Number(wd.damage) || 0) + ' → <b>' + effShotD + '</b>（round，至少 1）；命中 / 精度不变；多段每段同缩放。</div>';
       if (isAngelKiller) notes += '<div class="w-note ak">' + UI.icon('target') + '天使歼击炮：对天使之羽命中时——若伤害 &gt; 剩余护盾/2：<b>护盾过载</b>（盾→0；身体伤害 = 伤害 − 剩余护盾/2，不再减护甲）；否则普通护盾结算。天使身体伤害会致死时自动<b>透支灵能</b>保命：身体伤害减半、下次 AP −2、闪避减半 1 回合；不致死时不透支。对非天使正常结算；高萌会优先压制载炮单位。</div>';
-      if (isCiws) notes += '<div class="w-note ciws">' + UI.icon('shield') + '<b>近防炮（CIWS，v0.14）</b>：每发 <b>' + (Number(wd.damage) || 0) + ' 伤 × ' + shotsN + ' 发 = ' + ((Number(wd.damage) || 0) * shotsN) + '</b>（主战坦克主炮威力 × ' + shotsN + '）；' + (wd.accuracy || 0) + '%；r' + (wd.range != null ? wd.range : '?') + '；arc ' + (wd.arc != null ? wd.arc : 360) + '°；对空 / 对地；0 AP；近程点防御——<b>警戒射击优先使用</b>，不吃警戒射击 −10 命中惩罚（普通武器仍 −10）；一轮一次警戒。</div>';
+      if (isOverwatchOnlyW) notes += '<div class="w-note warn">' + UI.icon('alert') + '<b>仅警戒 · 不能主动开火（v0.36，overwatchOnly）</b>：本武器<b>不能主动攻击</b>——攻击目标列表为空、合法武器排除、预览 / 攻击会报「只能警戒射击，不能主动开火」；<b>只能警戒射击</b>：普通警戒 / 永远警戒（alwaysOverwatch）/ 转场导弹自动拦截照常；天谴者只有这一门近防炮，靠轨道轰炸 / 轨道激光支援地面，需要保护。</div>';
+    if (isCiws) notes += '<div class="w-note ciws">' + UI.icon('shield') + '<b>近防炮（CIWS，v0.14）</b>：每发 <b>' + (Number(wd.damage) || 0) + ' 伤 × ' + shotsN + ' 发 = ' + ((Number(wd.damage) || 0) * shotsN) + '</b>（主战坦克主炮威力 × ' + shotsN + '）；' + (wd.accuracy || 0) + '%；r' + (wd.range != null ? wd.range : '?') + '；arc ' + (wd.arc != null ? wd.arc : 360) + '°；对空 / 对地；0 AP；近程点防御——<b>警戒射击优先使用</b>，不吃警戒射击 −10 命中惩罚（普通武器仍 −10）；一轮一次警戒。</div>';
       if (cdActive) notes += '<div class="w-note warn">' + UI.icon('alert') + '武器冷却中：发射后下一轮禁射（' + (w.cdUntil === G.round ? '本轮' : '下一轮') + '不能开火；至第 ' + (w.cdUntil + 1) + ' 轮恢复）。</div>';
       if (isAntiAir) notes += '<div class="w-note aa">' + UI.icon('target') + '专业防空：可攻击空中目标，以及本轮从太空降下、处于「下降中」的地面单位（掩体按 0、无视地面视线阻挡）；不额外乘伤。</div>';
-      if (isMissile) notes += '<div class="w-note missile">' + UI.icon('target') + '导弹：命中后对半径 ' + splashR + ' 内所有单位造成 ' + splashV + ' 点范围伤害；若目标会「刀劈导弹」，直击伤害为 0、仅受范围伤害（未命中不触发）。<b>空中溅射（v0.29）</b>：命中空中 / 太空目标，或转场警戒命中（视为在空中）时，范围伤害<b>只结算同位置的空中 / 太空单位，地面单位（含相邻地面合成人）不吃溅射</b>；打地面目标仍按地面溅射（范围内所有单位）。</div>';
+      if (splashV > 0) notes += '<div class="w-note splash-overlap">' + UI.icon('target') + '<b>普通攻击范围伤害（v0.32）</b>：命中后在目标锚点格产生半径 <b>' + splashR + '</b> 的范围伤害（基础 <b>' + splashV + '</b>）：范围内<b>所有单位</b>（含主目标本人、友军、敌军、<b>射手自己</b>若在范围内）都吃；<b>与范围重叠每多 1 格伤害 +' + splashBonusPct + '%</b>（不设上限；' + splashOvTxt + '；基础 ' + splashV + ' → ' + [1, 2, 3, 7].map(function (n) { return (UI.splashOverlapDamage ? UI.splashOverlapDamage(G, splashV, n) : Math.max(1, Math.round(splashV * (1 + (splashBonusPct / 100) * (n - 1))))); }).join(' / ') + ' 伤）；<b>只放大范围伤害，直击不放大</b>；主目标先吃直击、再吃一份范围伤害；<b>范围伤害不吃步兵 cap、不加压制</b>；空中命中（目标 air/space 或转场）时<b>目标以外的地面单位不吃</b>；打地面目标则范围内全吃；未命中不触发。</div>';
+      if (isMissile) notes += '<div class="w-note missile">' + UI.icon('target') + '导弹：可被「刀劈导弹」→ 直击 0、仅受范围伤害（命中但直击被劈开，范围照旧结算；未命中不触发）。</div>';
+      if (isMeleeLayerW) notes += '<div class="w-note melee-layer">' + UI.icon('sword') + '<b>近战只打同层（v0.33）</b>：本武器是近战（<code>melee:true</code> 或 <code>range ≤ 1</code>）——只能攻击与攻击者<b>同一层</b>的目标：地面近战打不到空中 / 太空；空中 / 太空近战也打不到地面 / 另一层；同层照旧（地面→地面、空中→空中、太空→太空）；<b>远程（range&gt;1 且非 melee）跨层不变</b>；<code>targets</code> 保留，不靠改 targets 实现。</div>';
+      if (wd.entangle) notes += '<div class="w-note entangle">' + UI.icon('target') + '<b>纠缠（v0.39）</b>：1 伤 × 5 枪 / 80% / 近战 / 压制 0；<b>命中（至少 1 发）且目标存活</b> → 目标被本机器人纠缠（<code>entangledBy</code> 记录）。目标<b>主动移动</b>时，每一步比较与机器人锚点距离：<b>距离变大</b>才算远离 → 本机器人立即用「机器人群」做一次<b>高精度警戒射击</b>（命中 <b>+' + (Number(w.entangleAccuracyBonus != null ? w.entangleAccuracyBonus : 20) || 20) + '</b>；不吃警戒 −10）；<b>每台机器人每回合 1 次</b>；若已在警戒，这次反应<b>顶替普通警戒、不双重射击</b>；无论是否开出这一枪，该机器人对目标的纠缠解除；<b>机器人主动移动 / 被毁</b>解除其全部纠缠；目标靠近 / 绕行 / 不移动不触发、不解除；强制位移（后坐力 / 陨星 / 传送）不触发；反应不耗 AP / 不占激活 / 不置 weaponUsed；缠结不跨回合自动清（每回合仍最多 1 次）。</div>';
+      if (isPassThroughW) notes += '<div class="w-note pass-through">' + UI.icon('move') + '<b>借过一下（v0.32）</b>：伤害 ' + (Number(wd.damage) || 6) + ' / <b>' + (wd.apCost != null ? wd.apCost : 1) + ' AP</b> / 必中 / 无压制 / 无限；<b>移动后下一次近战 −' + meleeDiscRuleW + ' → 本次 ' + Math.max(0, (wd.apCost != null ? wd.apCost : 1) - meleeDiscRuleW) + ' AP</b>（只作用于下一次行动，与斩舰刀斩击共用同一个折扣；再移动刷新；其他行动会消耗）；<b>攻击后穿过目标</b>：沿天使→目标方向跳过目标，落到<b>对侧第一个合法落点</b>（不消耗 AP、不触发警戒、不额外算移动、不改 moved 与朝向）；<b>无合法落点（边角 / 被占 / 地形不可入）→ 只攻击、不穿过</b>，仍可正常使用；目标被击毁仍按原位置照常穿过；同格自伤时不穿；<b>穿过后位置 = 目标对侧第一个合法格</b>（地图上你会出现在目标另一侧）。</div>';
       if (wd.alwaysOverwatch === true) notes += '<div class="w-note aa-transit">' + UI.icon('target') + '<b>防空导弹 · 永远警戒（v0.29）</b>：本武器自带 <code>alwaysOverwatch</code>——<b>无需开警戒、不占 AP</b>，敌方进入射程即自动警戒射击（−10 命中）；<b>每阶段 1 发</b>，<b>自己行动结束后 / 下一轮重新装填</b>；开火不改变 / 不消耗 <code>unit.overwatch</code>；<b>任何形态 / 层间转场</b>（ground↔air / air↔space / ground↔space 等，视为经过空中）都会触发（目标视为经过空中、忽略 LOS 与领域限制；命中被刀劈 → 仅范围伤害 ' + splashV + '；空中溅射不伤地面单位）；普通移动警戒照旧。</div>';
       else if (hasAlwaysOvWU) notes += '<div class="w-note aa-transit">' + UI.icon('target') + '<b>本武器不享受永远警戒（v0.29）</b>：仍需花 <b>1 AP</b> 进入普通警戒（<code>unit.overwatch</code>）后才能在敌方移动 / 转场时警戒射击；与同单位自带永警戒的防空导弹分开：导弹无需开警戒、每阶段 1 发，本武器要开警戒、普通警戒规则（一轮一次）。</div>';
       if (recoilV > 0) notes += '<div class="w-note recoil">' + UI.icon('move') + '后坐力：开火后（无论命中）向反方向后退 ' + recoilV + ' 格；被挡住则原地不动。</div>';
       if (ammoZero) notes += '<div class="w-note warn">' + UI.icon('alert') + '弹药已耗尽：整场不再恢复，后续阶段也不能使用。</div>';
       html += '<div class="weapon-row' + (used ? ' is-used' : '') + (ammoZero ? ' is-empty-ammo' : '') + (isTargeting ? ' is-targeting' : '') + '">' +
         '<div class="w-main"><div class="w-name">' + UI.esc(wd.name || '武器') + tags + '</div>' +
-        '<div class="w-meta">' + meta + '</div>' + targetsLine + duelPreviewLine + wsPreviewLine + multiPreviewLine + akPreviewLine + notes + '</div>' + btn + '</div>';
+        '<div class="w-meta">' + meta + '</div>' + targetsLine + duelPreviewLine + wsPreviewLine + wsAreaPreviewLine + multiPreviewLine + akPreviewLine + notes + '</div>' + btn + '</div>';
     });
     html += '</div>';
 
@@ -2087,6 +2509,19 @@
       if (ab.apCost) cost += '<span class="cost-chip ap">' + ab.apCost + ' AP</span>';
       if (ab.cpCost) cost += '<span class="cost-chip cp">' + ab.cpCost + ' CP</span>';
       if (ab.cooldown) cost += '<span class="cost-chip' + (a.cooldown > 0 ? ' cd' : '') + '">CD ' + ab.cooldown + '</span>';
+      /* v0.36：每回合次数（usesPerRound）——读 unit.roundUses 显示本轮剩余；回合开始重置 */
+      if (ab.usesPerRound != null) {
+        var usedRUC = Number((u.roundUses && u.roundUses[a.id]) || 0);
+        var perRUC = Math.max(0, Number(ab.usesPerRound) || 0);
+        var leftRUC = Math.max(0, perRUC - usedRUC);
+        cost += '<span class="cost-chip ' + (leftRUC > 0 ? 'gold' : 'fire') + '" title="每回合（不是每阶段）最多 ' + perRUC + ' 次；本轮已用 ' + usedRUC + ' / ' + perRUC + ' 次；回合开始重置；不同船各自计数">本轮剩余 ' + leftRUC + ' / ' + perRUC + ' 次</span>';
+        if (!ab.cpCost) cost += '<span class="cost-chip cp" title="0 CP（v0.36）">0 CP</span>';
+      }
+      if (ab.effect === 'launchFighter') {
+        cost += '<span class="cost-chip fire" title="消耗 1 点机库（航母当前机库 ' + carrierHangarU + '；初始 6）">消耗 1 机库</span>';
+        cost += '<span class="cost-chip" title="落点：航母周围 1–2 格合法空格（优先相邻；放不下 / 机库 0 / 本轮已用 / AP 不足 → 不可用并显示原因）">周围 1–2 格空格</span>';
+        cost += '<span class="cost-chip" title="当前机库剩余">机库 ' + carrierHangarU + '</span>';
+      }
       if (ab.effect === 'boardShip') {
         cost += '<span class="cost-chip fire" title="跳帮（v0.20）：2 AP / 0 CP / 射程 1；目标为邻近且 Angel 近战累计 ≥ 最大HP 1/4 的敌方战舰">跳帮</span>';
         cost += '<span class="cost-chip" title="射程 1：目标战舰须在 1 格内">射程 1</span>';
@@ -2110,11 +2545,45 @@
       if (ab.requiresOrbitalControl) cost += '<span class="cost-chip cp">需制轨权</span>';
       if (cmdSt && cmdSt.orbitalDisabled && ab.requiresOrbitalControl && u.side === 'concord') cost += '<span class="cost-chip fire" title="轨道指挥节点损失：帝国轨道技能不可用（指挥链中断）">轨道禁用</span>';
       if (ab.groundOnly) cost += '<span class="cost-chip grd" title="仅地面战场可用（轨道 / 太空战场不可用）">仅地面</span>';
+      if (ab.effect === 'salvageTurret') {
+        cost += '<span class="cost-chip fire" title="旧 v0.34 废物利用：目标为舰骸格；消耗该格舰骸 → 原地自动炮塔（v0.35 起改为布置自动炮塔 + 废物利用充能）">舰骸格 · 距离 ≤' + (ab.range != null ? ab.range : 1) + '</span>';
+        cost += '<span class="cost-chip gold" title="旧 v0.34 效果：消耗该格舰骸（地形恢复平原）→ 原地生成自动炮塔（Apex）；旧存档兼容">消耗舰骸 → 自动炮塔（旧）</span>';
+      }
+      if (ab.effect === 'deployTurret') {
+        var chCostC = ab.chargeCost != null ? ab.chargeCost : 1;
+        cost += '<span class="cost-chip gold" title="消耗 ' + chCostC + ' 点工程师充能（v0.35）；当前充能 ' + chargeNowU + ' / ' + chargeMaxU + '；没有充能不能用">消耗 ' + chCostC + ' 充能</span>';
+        cost += '<span class="cost-chip fire" title="目标：当前地面战场内距离 ≤' + (ab.range != null ? ab.range : 1) + ' 的空格（未被同层单位占用、地形可入；可以是舰骸格）；不改地形">相邻空格 · 可含舰骸</span>';
+        cost += '<span class="cost-chip" title="不改地形：舰骸保留；炮塔在舰骸格自动获得舰骸掩体（cover 2，命中 −16）">不改地形</span>';
+      }
+      if (ab.effect === 'salvageCharge') {
+        var chGainC = ab.chargeGain != null ? ab.chargeGain : 1;
+        cost += '<span class="cost-chip fire" title="目标：当前地面战场内距离 ≤' + (ab.range != null ? ab.range : 1) + ' 的舰骸地形（wreck）格；即使该格有单位（含炮塔）也可回收；不清除舰骸">舰骸格 · 距离 ≤' + (ab.range != null ? ab.range : 1) + '</span>';
+        cost += '<span class="cost-chip gold" title="回收零件：充能 +' + chGainC + '（封顶 ' + chargeMaxU + '）；不清除舰骸；满 ' + chargeMaxU + ' 不可用">充能 +' + chGainC + '（上限 ' + chargeMaxU + '）</span>';
+        cost += '<span class="cost-chip" title="v0.35：废物利用不再生成炮塔、不再清除舰骸；炮塔由「布置自动炮塔」放置">不清除舰骸</span>';
+      }
+      if (ab.effect === 'moveBoost') {
+        var mvApC = ab.moveAP != null ? ab.moveAP : 2, mvEvC = ab.evasionBonus != null ? ab.evasionBonus : 20;
+        cost += '<span class="cost-chip gold" title="获得 ' + mvApC + ' 点只能用于移动的额外行动点（不能攻击 / 技能 / 转向；优先于普通 AP 扣除）">额外移动 AP +' + mvApC + '</span>';
+        cost += '<span class="cost-chip gold" title="额外移动 AP 用完之前闪避 +' + mvEvC + '（在过载 / 同格减益之后相加）；用完后加成结束">闪避 +' + mvEvC + '</span>';
+        cost += '<span class="cost-chip" title="0 AP / ' + (ab.cpCost != null ? ab.cpCost : 1) + ' CP / 冷却 ' + (ab.cooldown != null ? ab.cooldown : 1) + '；激活结束时剩余额外移动 AP 清零（不跨回合）">仅移动</span>';
+        if (moveBonusAPU > 0) cost += '<span class="cost-chip gold" title="生效中：剩余额外移动 AP ' + moveBonusAPU + '；闪避 +' + moveBonusEvU + '">生效中 · 剩 ' + moveBonusAPU + ' 移动 AP</span>';
+      }
       if (ab.sourceArenaType) cost += '<span class="cost-chip cp" title="来源限制：只能在' + UI.attr(UI.layerName(ab.sourceArenaType) + '层使用') + '">仅' + UI.esc(UI.layerName(ab.sourceArenaType)) + '使用</span>';
       if (ab.targetArena === 'anyGround') cost += '<span class="cost-chip cp" title="目标：任一地面战场（战区 / 战术），可从当前战区打向别的战术层">任意地面战场</span>';
       if (ab.requiresWreckToken) {
         var wTokN = UI.wreckTokenCount(u);
         cost += '<span class="cost-chip ' + (wTokN > 0 ? 'gold' : 'fire') + '" title="陨星之手需要至少 1 枚舰骸标记（附近 4 格内敌舰被击毁时获得）；消耗 1 枚">需舰骸标记 ×1（现有 ' + wTokN + '）</span>';
+      }
+      if (ab.requiresWreckAdjacent) {
+        var adjWnC = UI.adjacentWrecksOf ? UI.adjacentWrecksOf(G, u, ab.wreckRange != null ? ab.wreckRange : 1).length : 0;
+        if (freeWreckU) cost += '<span class="cost-chip gold free-wreck" title="v0.44：跳帮免费星陨之手——本回合 0 AP、仅一次、只推指定舰骸 ' + UI.esc(String(u.freeWreckPushWreckId)) + '；用后/过期恢复 1 AP 正常星陨">免费星陨之手（本回合，0 AP）</span>';
+        cost += '<span class="cost-chip ' + (adjWnC > 0 ? 'gold' : 'fire') + '" title="v0.40：残骸留在战舰被击毁原地（不再发标记）；天使之羽须与残骸同战场相邻（占格距离 ≤1 格）才能推；推后原地残骸消失">需相邻舰骸（同战场 ≤1 格；现有 ' + adjWnC + '）</span>';
+      }
+      if (ab.effect === 'rangeDebuff') {
+        cost += '<span class="cost-chip gold" title="v0.43 精神干扰：以自身为中心半径 ' + (ab.radius != null ? ab.radius : 4) + '；同战场内所有敌方单位武器射程 ×' + (ab.rangeMultiplier != null ? ab.rangeMultiplier : 0.5) + ' 向下取整、最低 ' + (ab.minWeaponRange != null ? ab.minWeaponRange : 1) + '；持续到第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 1)) + ' 轮结束；刷新不叠加；无伤；不影响技能/轨道/跳帮/陨星；范围内无敌人不可用">半径 ' + (ab.radius != null ? ab.radius : 4) + ' · 敌方武器射程 ×' + (ab.rangeMultiplier != null ? ab.rangeMultiplier : 0.5) + ' · 至第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 1)) + ' 轮</span>';
+      }
+      if (ab.effect === 'markTarget') {
+        cost += '<span class="cost-chip gold" title="v0.41 目标标记：所有高萌单位攻击被标记者命中 +' + (ab.markBonus != null ? ab.markBonus : 10) + '；持续到第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 1)) + ' 轮结束；重复施放刷新不叠加；不造成伤害">高萌攻击 +' + (ab.markBonus != null ? ab.markBonus : 10) + ' 命中 · 至第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 1)) + ' 轮</span>';
       }
       if (ab.effect === 'wreckPush') {
         if (ab.damageByDistance && ab.damageByDistance.length) {
@@ -2131,7 +2600,7 @@
         cost += '<span class="cost-chip gold" title="断点成功：Apex 立即 +' + sabVpC + ' VP；该据点受损（收益减半、仍可占领）">+' + sabVpC + ' VP</span>';
         cost += '<span class="cost-chip" title="仅当前战场（不跨层）；轨道 relay 也可断">仅当前战场</span>';
       }
-      if (ab.effect === 'strike' && ab.requiresOrbitalControl && a.id === 'concord_orbital_strike') cost += '<span class="cost-chip gold" title="轨道齐射嘉奖（v0.13）：命中天使之羽（任意受害者）→ 黑棱 +1 CP（每发最多 1；封顶 cpCap；仅帝国轨道齐射；缴获齐射 / 其它 strike 不触发）">命中 Angel +1 CP</span>';
+      if (ab.effect === 'strike' && ab.requiresOrbitalControl && (a.id === 'concord_orbital_strike' || a.id === 'concord_harbinger_bombard')) cost += '<span class="cost-chip gold" title="轨道轰炸嘉奖（v0.13，原轨道齐射）：命中天使之羽（任意受害者）→ 黑棱 +1 CP（每发最多 1；封顶 cpCap；仅帝国轨道轰炸；缴获齐射 / 其它 strike 不触发）">命中 Angel +1 CP</span>';
       if (ab.addTerrain) cost += '<span class="cost-chip" title="' + UI.attr('施放后在目标区域生成「' + UI.terrainName(ab.addTerrain) + '」地形') + '">生成 ' + UI.esc(UI.terrainName(ab.addTerrain)) + '</span>';
       if (ab.targetDomains && ab.targetDomains.length) cost += '<span class="cost-chip tgt" title="只结算这些领域的受击单位（其他领域不受影响）">仅 ' + UI.esc(ab.targetDomains.map(function (dm) { return UI.domainName(dm); }).join('/')) + '</span>';
       if (ab.damageByDistance && ab.damageByDistance.length) cost += '<span class="cost-chip fire" title="按距离衰减（中心 / 环1 / 环2…；按 footprint 最近格距）">伤害 ' + UI.esc(ab.damageByDistance.join('/')) + '</span>';
@@ -2151,10 +2620,11 @@
       var btn = '';
       if (own) {
         var disabled = false, label, title;
+        var pickLbl = ab.effect === 'launchFighter' ? '放飞' : (ab.effect === 'deployTurret' ? '选择空格' : ((ab.effect === 'salvageTurret' || ab.effect === 'salvageCharge') ? '选择舰骸格' : ((ab.effect === 'heal' || ab.target === 'self') ? '使用' : '选择落点')));
         if (isTargeting) { label = '取消'; title = '取消施放'; disabled = false; }
-        else if (!actionable) { disabled = true; label = ab.effect === 'heal' || ab.target === 'self' ? '使用' : '选择落点'; title = blockReason || '当前无法行动'; }
-        else if (!a.ok) { disabled = true; label = ab.effect === 'heal' || ab.target === 'self' ? '使用' : '选择落点'; title = a.reason || '当前无法使用'; }
-        else { label = (ab.effect === 'heal' || ab.target === 'self') ? '使用' : '选择落点'; title = '使用「' + (ab.name || id) + '」'; }
+        else if (!actionable) { disabled = true; label = pickLbl; title = blockReason || '当前无法行动'; }
+        else if (!a.ok) { disabled = true; label = pickLbl; title = a.reason || '当前无法使用'; }
+        else { label = pickLbl; title = '使用「' + (ab.name || id) + '」'; }
         btn = '<button class="btn btn-xs ' + (isTargeting ? 'btn-ghost' : 'btn-sm') + ' ab-row-btn" data-action="ability" data-id="' + UI.attr(a.id) + '"' + (disabled ? ' disabled' : '') + ' title="' + UI.attr(title) + '">' + (isTargeting ? UI.icon('x') : UI.icon('zap')) + label + '</button>';
       }
       html += '<div class="ability-row' + (isTargeting ? ' is-targeting' : '') + '">' +
@@ -2182,17 +2652,46 @@
           if (ab.effect === 'orbitalLaser' && ab.damageByDistance) {
             return '<div class="ab-note warn">' + UI.icon('alert') + '无差别：锁定敌方地面单位，立即结算，并在之后每轮轨道阶段开始追踪（持续 ' + (ab.duration != null ? ab.duration : 3) + ' 回合）；中心 ' + (ab.damageByDistance[0] != null ? ab.damageByDistance[0] : 12) + ' / 周围一圈 ' + (ab.damageByDistance[1] != null ? ab.damageByDistance[1] : 4) + '；友军也伤；目标死亡 / 离开地面 / 升空则结束。</div>';
           }
+          if (ab.effect === 'launchFighter') {
+            var lfHangar = carrierHangarU, lfPer = ab.usesPerRound != null ? ab.usesPerRound : 1;
+            var lfUsed = Number((u.roundUses && u.roundUses['concord_launch_fighter']) || 0);
+            return '<div class="ab-note launch-fighter">' + UI.icon('orbit') + '<b>放飞空天战机（v0.36）</b>：<b>2 AP / 0 CP / 无冷却 / 每回合限 ' + lfPer + ' 次 / 仅自身</b>（本轮已用 ' + lfUsed + ' / ' + lfPer + '）；消耗 <b>1 机库</b>（当前机库 <b>' + lfHangar + '</b>，初始 6）；在航母周围 <b>1–2 格</b>的合法空格生成 1 架空天战机（优先 1 格后 2 格；新机本回合可行动，除非航母激活结束 / RNG 等）；航母 AP3 放飞后余 1 AP 可移动 1 次；<b>不再在轨道阶段自动放飞</b>（维修循环保留）；机库 0 / 周围无空位 / 本轮已用 ' + lfPer + ' 次 / AP 不足 → 不可用并显示原因；日志前缀【航母释放】。</div>';
+          }
+          if (ab.effect === 'deployTurret') {
+            var dpRg = ab.range != null ? ab.range : 1, dpCh = ab.chargeCost != null ? ab.chargeCost : 1, dpHp = (UI.gUnitDef && (UI.gUnitDef({ type: 'apex_salvage_turret' }) || {}).hp) || 20;
+            return '<div class="ab-note deploy-turret">' + UI.icon('target') + '<b>布置自动炮塔（v0.35）</b>：<b>' + (ab.apCost != null ? ab.apCost : 1) + ' AP / ' + (ab.cpCost != null ? ab.cpCost : 0) + ' CP / 无冷却 / 射程 ' + dpRg + ' / 消耗 ' + dpCh + ' 充能</b>（当前充能 ' + chargeNowU + ' / ' + chargeMaxU + '）；目标：当前地面战场内距离 ≤' + dpRg + ' 的<b>空格</b>（未被同层单位占用、地形可入；<b>可以是舰骸格</b>；不能放自己脚下）；点击高亮空格 → 消耗 ' + dpCh + ' 充能 → 在该格生成<b>自动炮塔</b>（Apex）；<b>不改地形</b>（舰骸保留；炮塔在舰骸格自动获得舰骸掩体 cover 2，命中 −16；普通地形无掩体；其它地形按自身掩护）；炮塔 HP ' + dpHp + ' / 甲2 / 无盾 / 不动 / AP0 / <b>布置后自动处于警戒模式</b>（不花 AP；每回合开始自动回到警戒；警戒射击消耗后下轮恢复；自动开火保留）/ 每回合开始自动开火一次；无充能 / 无空格 / 非地面战场 → 不可用并显示原因。</div>';
+          }
+          if (ab.effect === 'salvageCharge') {
+            var scRg = ab.range != null ? ab.range : 1, scGain = ab.chargeGain != null ? ab.chargeGain : 1;
+            return '<div class="ab-note salvage-charge">' + UI.icon('zap') + '<b>废物利用（v0.35）</b>：<b>' + (ab.apCost != null ? ab.apCost : 1) + ' AP / ' + (ab.cpCost != null ? ab.cpCost : 0) + ' CP / 无冷却 / 射程 ' + scRg + '</b>；目标：当前地面战场内距离 ≤' + scRg + ' 的一格<b>舰骸地形（wreck）</b>（即使该格上有单位 / 炮塔也可回收）；点击高亮舰骸格 → <b>充能 +' + scGain + '</b>（当前 ' + chargeNowU + ' / ' + chargeMaxU + '，封顶 ' + chargeMaxU + '）；<b>不清除舰骸</b>（地形不变；可反复回收，受 AP / 充能上限限制）；<b>不再直接生成炮塔</b>（炮塔由「布置自动炮塔」放置）；已满 ' + chargeMaxU + ' / 1 格内没有舰骸 / AP 不足 / 非地面战场 → 不可用并显示原因。</div>';
+          }
+          if (ab.effect === 'moveBoost') {
+            var mbAp = ab.moveAP != null ? ab.moveAP : 2, mbEv = ab.evasionBonus != null ? ab.evasionBonus : 20;
+            return '<div class="ab-note move-boost">' + UI.icon('move') + '<b>开足马力（v0.35）</b>：<b>' + (ab.cpCost != null ? ab.cpCost : 1) + ' CP / ' + (ab.apCost != null ? ab.apCost : 0) + ' AP / 冷却 ' + (ab.cooldown != null ? ab.cooldown : 1) + ' 轮</b>；仅自身；获得 <b>' + mbAp + ' 点只能用于移动的额外 AP</b>（不能攻击 / 技能 / 转向；移动时优先扣额外 AP，用完才扣普通 AP；普通 AP=0 时仍可继续移动）；<b>额外 AP 用完之前闪避 +' + mbEv + '</b>（在过载 / 同格减益之后相加；当前有效闪避含加成）；额外 AP 用完 → 闪避加成结束；<b>激活结束时剩余额外 AP 与加成清零（不跨回合）</b>；生效期间不能重复使用；每轮冷却 −1（每轮一次）。</div>';
+          }
+          if (ab.effect === 'salvageTurret') {
+            var svRg = ab.range != null ? ab.range : 1;
+            return '<div class="ab-note salvage">' + UI.icon('target') + '<b>废物利用（v0.34）</b>：<b>' + (ab.apCost != null ? ab.apCost : 2) + ' AP / ' + (ab.cpCost != null ? ab.cpCost : 0) + ' CP / 无冷却 / 射程 ' + svRg + '</b>；目标：当前<b>地面</b>战场内距离 ≤' + svRg + ' 的<b>舰骸格</b>（<code>wreck</code> 地形；未被同层单位占用、能放下自动炮塔）；点击高亮舰骸格施放 → <b>消耗该格舰骸</b>（地形恢复平原）→ 原地生成 <b>自动炮塔</b>（Apex 方）；炮塔 HP12 / 甲2 / 无盾 / 不动 / AP0 / 每回合开始自动开火一次（近防炮 射程 8 · 5×10 · 65% · 360° · 可打地/空/太空 · 压制 2）；被毁不产舰骸；每个舰骸格只能用一次；可重复施放（受 AP 限制）；无合法舰骸 / AP 不足 / 非地面战场 → 不可用并显示原因。</div>';
+          }
+          if (ab.effect === 'rangeDebuff') {
+            return '<div class="ab-note jam">' + UI.icon('alert') + '<b>精神干扰（v0.43，apex_spirit_jam）</b>：<b>' + (ab.apCost != null ? ab.apCost : 1) + ' AP / ' + (ab.cpCost || 0) + ' CP / 冷却 ' + (ab.cooldown != null ? ab.cooldown : 1) + ' 轮</b>；<b>以自身为中心、半径 ' + (ab.radius != null ? ab.radius : 4) + ' 格</b>，同战场内<b>所有敌方单位</b>（含地面 / 空中 / 太空按其形态）→ <b>武器有效射程 ×' + (ab.rangeMultiplier != null ? ab.rangeMultiplier : 0.5) + ' 向下取整、最低 ' + (ab.minWeaponRange != null ? ab.minWeaponRange : 1) + '</b>（如 10→5；范围 / 间接 / 防空武器同样按有效射程；目标列表 / 预览 / 射程显示同步）；持续到<b>第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 1)) + ' 轮结束</b>（当前第 ' + G.round + ' 轮；本轮 + 下一轮）；<b>重复施放只刷新、不叠层</b>；<b>无伤</b>、不限制移动 / 行动；<b>不影响技能 / 轨道 / 跳帮 / 陨星</b>；半径 ' + (ab.radius != null ? ab.radius : 4) + ' 内没有敌方单位 → 不可用（显示引擎原因）；无需选择目标，点击技能按钮直接施放。</div>';
+          }
+          if (ab.effect === 'markTarget') {
+            return '<div class="ab-note mark">' + UI.icon('target') + '<b>目标标记（v0.41，apex_mark）</b>：<b>' + (ab.apCost != null ? ab.apCost : 1) + ' AP / ' + (ab.cpCost || 0) + ' CP / 无冷却 / 每回合 ' + (ab.usesPerRound != null ? ab.usesPerRound : 1) + ' 次 / 射程 ' + (ab.range != null ? ab.range : 10) + '</b>；点击高亮的<b>同战场射程内敌方单位</b>（ground/air/space 按其 targets）→ 打上标记，<b>不造成伤害</b>；<b>高萌联合体所有单位</b>攻击被标记者时命中 <b>+' + (ab.markBonus != null ? ab.markBonus : 10) + '</b>（已计入目标列表/预览）；持续到<b>第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 1)) + ' 轮结束</b>（当前第 ' + G.round + ' 轮；本轮 + 下一轮）；<b>重复施放只刷新时长、不叠层</b>；被标记者卡显示「被标记」chip + trait；无法被高萌攻击时无效果。</div>';
+          }
           if (ab.effect === 'wreckPush') {
             var reqTok = !!ab.requiresWreckToken;
+            var reqAdj = !!ab.requiresWreckAdjacent;
+            var wAdjN = reqAdj && UI.adjacentWrecksOf ? UI.adjacentWrecksOf(G, u, ab.wreckRange != null ? ab.wreckRange : 1).length : 0;
             var wRad = ab.impactRadius != null ? ab.impactRadius : 2, wTD = ab.terrainRadius != null ? ab.terrainRadius : 2;
             var wDist = (ab.damageByDistance && ab.damageByDistance.length) ? ab.damageByDistance.map(Number) : null;
             var wDmgTxt = wDist
               ? ('目标格 + 周围 6 格（距离 ≤' + (ab.directRadius != null ? ab.directRadius : 1) + '）<b>直击 ' + wDist[0] + '</b>；距离 2 = <b>' + (wDist[2] != null ? wDist[2] : '—') + '</b>；距离 3 = <b>' + (wDist[3] != null ? wDist[3] : '—') + '</b>（半径 ' + wRad + '）')
               : ('半径 ' + wRad + ' 内单位受 <b>' + (ab.damage != null ? ab.damage : 11) + '</b> 伤害');
-            return '<div class="ab-note ' + (reqTok ? 'warn' : '') + '">' + UI.icon('zap') + (reqTok ? '陨星之手：消耗 <b>1 枚舰骸标记</b>（任意战舰在 4 格内被击毁时获得，可跨层）；' : '推动坠舰：') + '在' + (ab.targetArena === 'anyGround' ? '任一地面战场' : '当前战场') + '指定格砸下——' + wDmgTxt + '（' + (ab.affects === 'all' ? '无差别，含友军' : '仅敌方') + '；无天使特攻），并生成半径 ' + wTD + ' 的舰骸地形；<b>2 AP / 0 CP / 无冷却</b>' + (reqTok ? '；没有舰骸标记时不可用（需先用天使之羽在 4 格内击毁敌舰）' : '') + '。</div>';
+            return '<div class="ab-note ' + ((reqTok || reqAdj) ? 'warn' : '') + '">' + UI.icon('zap') + (freeWreckU ? '<b>免费星陨之手（v0.44，本回合 0 AP）</b>：跳帮毁舰的补偿——本回合有效、仅一次、<b>只推指定舰骸</b>（<code>' + UI.esc(String(u.freeWreckPushWreckId)) + '</code>）；仍须与舰骸同战场相邻；用后恢复 1 AP 正常星陨；' : '') + (reqAdj ? '陨星之手（v0.40）：<b>残骸留在原地</b>（不再发舰骸标记、不再自动坠落）；<b>须与残骸同战场相邻（≤1 格）才能推</b>（当前相邻 ' + wAdjN + ' 具；不邻 → 不可用并显示引擎原因）；<b>1 AP / 0 CP</b>；' : (reqTok ? '陨星之手：消耗 <b>1 枚舰骸标记</b>（任意战舰在 4 格内被击毁时获得，可跨层）；' : '推动坠舰：')) + '在' + (ab.targetArena === 'anyGround' ? '任一地面战场' : '当前战场') + '指定格砸下——' + wDmgTxt + '（' + (ab.affects === 'all' ? '无差别，含友军' : '仅敌方') + '；无天使特攻），并生成半径 ' + wTD + ' 的舰骸地形；<b>' + (reqAdj ? '1' : '2') + ' AP / 0 CP / 无冷却</b>' + (reqAdj ? '；推后原地残骸消失并砸向目标；没有相邻残骸时不可用' : (reqTok ? '；没有舰骸标记时不可用（需先用天使之羽在 4 格内击毁敌舰）' : '')) + '。</div>';
           }
           if (ab.damageByDistance && ab.damageByDistance.length) {
-            return '<div class="ab-note warn">' + UI.icon('alert') + '无差别：半径 ' + (ab.radius != null ? ab.radius : 0) + ' 内所有地面单位（含友军）都会受伤；按距离 ' + UI.esc(ab.damageByDistance.join(' / ')) + '（中心 / 环1 / 环2…；按 footprint 最近格距）。' + ((ab.effect === 'strike' && ab.requiresOrbitalControl && a.id === 'concord_orbital_strike') ? ' <b>轨道齐射嘉奖（v0.13）</b>：命中天使之羽 → 黑棱 <b>CP+1</b>（每发齐射最多 1；封顶 cpCap；仅帝国轨道齐射；缴获齐射 / 其它 strike 不触发；不改变伤害 / VP）。' : '') + '</div>';
+            return '<div class="ab-note warn">' + UI.icon('alert') + '无差别：半径 ' + (ab.radius != null ? ab.radius : 0) + ' 内所有地面单位（含友军）都会受伤；按距离 ' + UI.esc(ab.damageByDistance.join(' / ')) + '（中心 / 环1 / 环2…；按 footprint 最近格距）。' + ((ab.effect === 'strike' && ab.requiresOrbitalControl && (a.id === 'concord_orbital_strike' || a.id === 'concord_harbinger_bombard')) ? ' <b>轨道轰炸嘉奖（v0.13，原轨道齐射）</b>：命中天使之羽 → 黑棱 <b>CP+1</b>（每发轰炸最多 1；封顶 cpCap；仅帝国轨道轰炸；缴获齐射 / 其它 strike 不触发；不改变伤害 / VP）。' : '') + '</div>';
           }
           if (ab.affects === 'all') return '<div class="ab-note warn">' + UI.icon('alert') + '无差别：范围内所有单位（含友军）都会受伤。</div>';
           if (ab.friendlyFireWhen) {
@@ -2264,12 +2763,12 @@
     if (d.pendingWrecks.length) {
       html += '<div class="wreck-list">';
       d.pendingWrecks.forEach(function (w) {
-        html += '<div class="wreck-row">' + UI.icon('zap') + '<span class="wk-name">' + UI.esc(w.name || '坠舰') + '</span><span class="wk-meta">伤害 ' + (w.damage || 0) + ' · 半径 ' + (w.impactRadius || 1) + '</span></div>';
+        html += '<div class="wreck-row">' + UI.icon('zap') + '<span class="wk-name">' + UI.esc(w.name || '舰骸') + '</span><span class="wk-meta">' + (w.arenaId ? UI.esc(UI.layerName((G.arenas[w.arenaId] || {}).type || w.arenaId)) + ' (' + w.x + ',' + w.y + ') · ' : '') + '伤害 ' + (w.damage || 0) + ' · 半径 ' + (w.impactRadius || 1) + '</span></div>';
       });
-      html += '</div><div class="wreck-note">未被抓取的坠舰将在回合末随机坠落（所有战舰被击毁都会产残骸；炮船也算）；天使之羽可用「陨星之手」（2 AP / 0 CP）把<b>舰骸标记</b>砸向任一地面战场指定格——目标格 + 周围 6 格直击 40、距离 2 为 24、距离 3 为 12（半径 3，无差别），并生成舰骸地形；普通合成人没有灵能技能。</div>';
+      html += '</div><div class="wreck-note">' + (!!(UI.content && UI.content.abilities && UI.content.abilities.apex_wreck_push && UI.content.abilities.apex_wreck_push.requiresWreckAdjacent) ? 'v0.40：残骸留在战舰被击毁的原地/原战场（不再给舰骸标记，也不在回合末自动坠落）；只有与残骸<b>同战场且相邻（≤1 格）</b>的天使之羽可用「陨星之手」（<b>1 AP / 0 CP</b>）把原地残骸砸向任一地面战场指定格的——目标格 + 周围 6 格直击 40、距离 2 为 24、距离 3 为 12（半径 3，无差别），并生成舰骸地形；推后原地残骸消失；普通合成人没有灵能技能。' : '未被抓取的坠舰将在回合末随机坠落（所有战舰被击毁都会产残骸；炮船也算）；天使之羽可用「陨星之手」（2 AP / 0 CP）把<b>舰骸标记</b>砸向任一地面战场指定格——目标格 + 周围 6 格直击 40、距离 2 为 24、距离 3 为 12（半径 3，无差别），并生成舰骸地形；普通合成人没有灵能技能。') + '</div>';
     }
     var tokRows = [];
-    (G.arenaOrder || Object.keys(G.arenas || {})).forEach(function (aid) { ((G.arenas[aid] || {}).units || []).forEach(function (u) { var n = UI.wreckTokenCount(u); if (n > 0) tokRows.push({ name: UI.unitDisplayName(u), n: n, arena: UI.layerName((G.arenas[aid] || {}).type || aid) }); }); });
+    if (!(UI.content && UI.content.abilities && UI.content.abilities.apex_wreck_push && UI.content.abilities.apex_wreck_push.requiresWreckAdjacent)) (G.arenaOrder || Object.keys(G.arenas || {})).forEach(function (aid) { ((G.arenas[aid] || {}).units || []).forEach(function (u) { var n = UI.wreckTokenCount(u); if (n > 0) tokRows.push({ name: UI.unitDisplayName(u), n: n, arena: UI.layerName((G.arenas[aid] || {}).type || aid) }); }); });
     if (tokRows.length) html += '<div class="wreck-note tok-note">' + UI.icon('zap') + '舰骸标记：' + tokRows.map(function (t) { return '<b>' + UI.esc(t.name) + ' ×' + t.n + '</b>（' + UI.esc(t.arena) + '）'; }).join('、') + ' — 附近 4 格内敌舰被击毁时获得；同一舰只给最近天使 1 枚。</div>';
     html += '</div>';
     return html;
@@ -2342,6 +2841,8 @@
     var el = UI.$('#hint-bar'); if (!el) return;
     var G = UI.state.game; var d = UI.state.derived || UI.computeDerived();
     var mode = UI.state.mode;
+    var hintChargeNowU = (d && d.sel && d.sel.charge != null) ? Number(d.sel.charge) : 0;
+    var hintChargeMaxU = (d && d.sel && d.sel.chargeMax != null) ? Number(d.sel.chargeMax) : 0;
     var main = '', warn = false, keys = '';
     if (!G) { el.innerHTML = ''; return; }
     if (G.winner) {
@@ -2361,8 +2862,9 @@
       var abExtraH = '';
       var dmgH = (ab.damageByDistance && ab.damageByDistance.length) ? ab.damageByDistance.join('/') : '';
       var abIsSab = (ab.effect === 'sabotage' || ab.target === 'objective');
-      if (abIsSab) abExtraH += ' 断点破坏：' + (ab.apCost != null ? ab.apCost : 3) + ' AP / ' + (ab.cpCost || 0) + ' CP；当前战场内距离 ≤' + (ab.range != null ? ab.range : 1) + ' 格的未破坏据点' + ((ab.range != null ? ab.range : 1) <= 1 ? '（站到据点格或相邻格）' : '') + '；成功后据点受损、收益减半（仍可占领、仍按有效 VP 结算），Apex 立即 +' + (UI.vpRules ? UI.vpRules(G).sabotage : 2) + ' VP；每据点只能破坏一次；仅天使之羽拥有。';
-      else if (ab.effect === 'orbitalLaser') abExtraH += ' 轨道激光：锁定后立即结算，并在之后每轮轨道阶段开始追踪（持续 ' + (ab.duration != null ? ab.duration : 3) + ' 回合）；中心/周围 ' + (dmgH || '12/4') + ' 伤；无差别（含友军）；目标死亡/离开地面/升空则结束。';
+      if (ab.effect === 'salvageTurret') abExtraH += ' 废物利用：' + (ab.apCost != null ? ab.apCost : 2) + ' AP / ' + (ab.cpCost || 0) + ' CP / 射程 ' + (ab.range != null ? ab.range : 1) + '；点击高亮舰骸格 → 消耗舰骸 → 原地生成自动炮塔（HP12 / 甲2 / 无盾 / 不动 / AP0；每回合开始自动开火一次，近防炮 8 / 5×10 / 65% / 360° / 地空太 / 压制 2；被毁不产舰骸）。';
+      else if (abIsSab) abExtraH += ' 断点破坏：' + (ab.apCost != null ? ab.apCost : 3) + ' AP / ' + (ab.cpCost || 0) + ' CP；当前战场内距离 ≤' + (ab.range != null ? ab.range : 1) + ' 格的未破坏据点' + ((ab.range != null ? ab.range : 1) <= 1 ? '（站到据点格或相邻格）' : '') + '；成功后据点受损、收益减半（仍可占领、仍按有效 VP 结算），Apex 立即 +' + (UI.vpRules ? UI.vpRules(G).sabotage : 2) + ' VP；每据点只能破坏一次；仅天使之羽拥有。';
+      else if (ab.effect === 'orbitalLaser') abExtraH += ' 轨道激光（v0.37：' + (ab.apCost != null ? ab.apCost : 2) + ' AP / ' + (ab.cpCost != null ? ab.cpCost : 1) + ' CP / ' + (ab.usesPerRound != null ? '每回合 ' + ab.usesPerRound + ' 次（天谴者专享）' : '冷却 ' + (ab.cooldown != null ? ab.cooldown : 1) + ' 轮') + '；2 AP 后通常用尽 AP）：锁定后立即结算，并在之后每轮轨道阶段开始追踪（持续 ' + (ab.duration != null ? ab.duration : 3) + ' 回合）；中心/周围 ' + (dmgH || '12/4') + ' 伤；无差别（含友军）；目标死亡/离开地面/升空则结束。';
       else if (dmgH) abExtraH += ' 无差别：半径 ' + (ab.radius || 0) + ' 内所有地面单位（含友军）都会受伤；按距离 ' + dmgH + '（中心/环1/环2…；按 footprint 最近格距）。';
       else if (ab.affects === 'all') abExtraH += ' 无差别：范围内所有单位（含友军）都会受伤。';
       else if (ab.friendlyFireWhen) {
@@ -2373,7 +2875,11 @@
       if (ab.targetDomains && ab.targetDomains.length) abExtraH += ' 仅结算 ' + UI.esc(ab.targetDomains.map(function (dm) { return UI.domainName(dm); }).join(' / ')) + ' 领域。';
       if (d.anyGround && curArena && curArena.type === 'orbit') {
         main = UI.icon('orbit') + '<span>「' + UI.esc(ab.name) + '」可打击任一地面战场 —— 请点击上方的<b>战区 / 战术</b>标签切换，再选择黄色高亮落点。' + abExtraH + '</span>';
-      } else if (ab.effect === 'boardShip') {
+      } else if (ab.effect === 'deployTurret') {
+      main = UI.icon('crosshair') + '<span>点击地图上黄色高亮的<b>空格</b>（当前战场、距离 ≤' + (ab.range != null ? ab.range : 1) + '；未占用、地形可入；<b>可含舰骸格</b>）布置「自动炮塔」——消耗 ' + (ab.chargeCost != null ? ab.chargeCost : 1) + ' 充能；不改地形（舰骸保留；炮塔在舰骸格吃 cover 2 掩体）；点击其他位置取消。' + abExtraH + '</span>';
+    } else if (ab.effect === 'salvageCharge') {
+      main = UI.icon('crosshair') + '<span>点击地图上黄色高亮的<b>舰骸格</b>（当前战场、距离 ≤' + (ab.range != null ? ab.range : 1) + '；有单位/炮塔也可回收）发动「废物利用」——充能 +' + (ab.chargeGain != null ? ab.chargeGain : 1) + '（当前 ' + hintChargeNowU + ' / ' + hintChargeMaxU + '，封顶 ' + hintChargeMaxU + '）；<b>不清除舰骸</b>；点击其他位置取消。' + abExtraH + '</span>';
+    } else if (ab.effect === 'boardShip') {
         main = UI.icon('crosshair') + '<span>点击高亮的<b>敌方战舰</b>发动「' + UI.esc(ab.name || '跳帮') + '」——需在 <b>1 格内</b> 且该舰 <b>Angel 近战累计 ≥ 最大HP 的 1/4</b>（阈值 ' + (ab.threshold != null ? ab.threshold : 0.25) + '）；成功后 Angel 进入舰内不可选中、下回合开始该舰直接击毁；若提前被毁立即脱出；结束本次激活。' + abExtraH + '</span>';
       } else if (abIsSab) {
         var sabRgH = ab.range != null ? ab.range : 1;
@@ -2394,7 +2900,7 @@
       var here = (d.domainTargetsByArena && d.domainTargetsByArena[UI.state.tab] && d.domainTargetsByArena[UI.state.tab].length) || 0;
       if (here) {
         var curA = G.arenas[UI.state.tab];
-        main = UI.icon('layers') + '<span>点击地图上' + (d.deepActive ? '<b>绿色</b>' : '紫色') + '高亮的落点，转入「' + UI.esc(dn) + '」形态' + (curA ? '（' + UI.esc(curA.name) + '）' : '') + (d.deepActive ? '；<b>深降</b>：红/斜线格为敌方警戒禁入区，不可落点' + ((d.deepFallback && d.deepFallback.length) ? '（无安全格→回退原入场）' : '') : '') + '；点击其他位置取消。</span>';
+        main = UI.icon('layers') + '<span>点击地图上' + (d.deepActive ? '<b>绿色</b>' : '紫色') + '高亮的落点，转入「' + UI.esc(dn) + '」形态' + (curA ? '（' + UI.esc(curA.name) + '）' : '') + (d.deepActive ? (d.deepAngel ? '；<b>深降（v0.37 天使）</b>：可落入红/斜线警戒覆盖格（敌方 overwatch / alwaysOverwatch；仅提示，不再禁入）' : '；<b>深降</b>：红/斜线格为敌方警戒禁入区，不可落点') + ((d.deepFallback && d.deepFallback.length) ? '（无安全格→回退原入场）' : '') : '') + '；点击其他位置取消。</span>';
       } else {
         var names = (d.domainEligibleArenas || []).map(function (e) { return e.arenaName || e.arenaId; }).join(' / ');
         main = UI.icon('layers') + '<span>当前查看的战场不能落点 —— 请点击上方 ' + UI.esc(names || '可落点的战场') + ' 标签，再点击' + (d.deepActive ? '绿色' : '紫色') + '高亮格；或按 Esc 取消。</span>';

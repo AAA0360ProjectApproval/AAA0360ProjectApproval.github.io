@@ -20,7 +20,12 @@
     { value: 'orbitalLaser', label: 'orbitalLaser · 轨道激光' },
     { value: 'blink', label: 'blink · 跃迁' },
     { value: 'heal', label: 'heal · 治疗自身' },
-    { value: 'wreckPush', label: 'wreckPush · 推坠舰' }
+    { value: 'wreckPush', label: 'wreckPush · 推坠舰' },
+    { value: 'launchFighter', label: 'launchFighter · 放飞空天战机（v0.36）' },
+    { value: 'deployTurret', label: 'deployTurret · 布置自动炮塔（v0.35）' },
+    { value: 'salvageCharge', label: 'salvageCharge · 废物利用充能（v0.35）' },
+    { value: 'salvageTurret', label: 'salvageTurret · 旧废物利用（v0.34）' },
+    { value: 'moveBoost', label: 'moveBoost · 开足马力（v0.35）' }
   ];
   var TARGETS = [
     { value: 'hex', label: 'hex · 格 / 落点' },
@@ -68,6 +73,13 @@
         { key: 'reinforceCP', label: '增援消耗 CP', hint: '在战区 / 战术层部署一名预备队员需要花费的 CP。', type: 'num', min: 0, max: 10, unit: 'CP' },
         { key: 'maxReinforcePerRound', label: '每轮增援次数上限', hint: '每方每轮最多增援多少次。', type: 'num', min: 0, max: 10, unit: '次' }
       ]
+    },
+    {
+      title: '战果 VP / CP（v0.39）', icon: 'target',
+      rows: [
+        { key: 'vp.angelKill', label: '击杀天使之羽 VP', hint: '帝国击杀天使之羽给的 VP；v0.39 保持 1。', type: 'num', min: 0, max: 10, unit: 'VP' },
+        { key: 'vp.ordinaryKillCP', label: '击杀普通合成人 CP', hint: '帝国击杀铁壁 / 灵能者 / 工程师给的 CP；v0.39 改为 0（取消；实际是 CP 不是 VP；旧值 1）。', type: 'num', min: 0, max: 10, unit: 'CP' }
+      ]
     }
   ];
 
@@ -75,10 +87,27 @@
   function esc(s) { return UI.esc(s); }
   function attr(s) { return UI.attr(s); }
   function defaultRules() { return (UI.DEFAULT_CONTENT && UI.DEFAULT_CONTENT.rules) || {}; }
+  function ruleGet(obj, key) {
+    if (!obj) return undefined;
+    var parts = String(key).split('.'), cur = obj;
+    for (var i = 0; i < parts.length; i++) { if (cur == null) return undefined; cur = cur[parts[i]]; }
+    return cur;
+  }
+  function rulePut(obj, key, val) {
+    if (!obj) return;
+    var parts = String(key).split('.'), cur = obj;
+    for (var i = 0; i < parts.length - 1; i++) {
+      if (cur[parts[i]] == null || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
+      cur = cur[parts[i]];
+    }
+    cur[parts[parts.length - 1]] = val;
+  }
   function ruleVal(key) {
     var m = master();
-    if (m && m.rules && m.rules[key] !== undefined) return m.rules[key];
-    return defaultRules()[key];
+    if (m && m.rules) { var v = ruleGet(m.rules, key); if (v !== undefined) return v; }
+    var d = defaultRules()[key];
+    if (d !== undefined) return d;
+    return ruleGet(defaultRules(), key);
   }
   function unitIds() { return Object.keys((master() && master().units) || {}); }
   function abilityIds() { return Object.keys((master() && master().abilities) || {}); }
@@ -129,7 +158,7 @@
       storedBanner = '<div class="ed-note-bar warn">' + UI.icon('alert') + '本地保存的内容基于 <b>v' + esc(UI.contentVersion(m)) + '</b>，默认内容已更新到 <b>v' + esc(UI.contentVersion(UI.DEFAULT_CONTENT)) + '</b>。旧内容仍可使用，但缺少的新字段（如轨道特批 / 专业防空 / 刀劈导弹 / 后坐力 / 占格规模）按无新机制兼容；如需载入新版规则与数值，请点「恢复默认」（会丢弃本地修改）。</div>';
     }
     if (UI.contentMeta.ignoredLegacy) {
-      storedBanner += '<div class="ed-note-bar warn">' + UI.icon('alert') + '检测到旧版（v28 或更早）内容存档：<b>已忽略</b>，不会覆盖新版默认内容（v0.29：防空导弹自带永远警戒（无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填）；速射高炮仍需 1 AP 开警戒；任何形态 / 层间转场（ground↔air / air↔space / ground↔space 等，视为经过空中）都触发防空导弹警戒射击；导弹命中空中目标（含天使之羽）的范围伤害只在空中结算（空中溅射），不伤地面单位（含相邻地面合成人）；保留 v0.28：防空车「防空导弹」85 命中 / 射程 24 / 范围伤害 5（刀劈后仅范围 5）；天使之羽新技能「过载机动」2 AP / 闪避 +40（55→95）/ 持续到下一轮结束 / 冷却 2；保留 v0.27：相邻敌方远程惩罚（远程打非贴身目标 −10）；天使之羽 AP4、近战 2AP、移动后下一次近战 −1 AP、可穿同层敌方单位所在格（穿格移动力 ×2）；保留 v0.26：移动耗 AP/战舰首移免费；圣骑反 Angel（28/65 AP2、27/80 AP2；对天使 +20/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1、同轮最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；Apex 各 +1 apex_mage；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.22 航母/圣骑/机器人；保留 v0.21 航母/圣骑/机器人；保留 v0.19 舰船对空/太空 +10、v0.18 战机 2→1；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14：舰船新数值—巡洋 100/60、护卫 70/40、缴获 60/30、炮船 24/8、歼击舰 20/10；CIWS 10×6=60；主炮 minRange 5/4/4/3；Angel 分域 55/14·65/16·75/18 与近战 35 必中/对舰无视盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵上限 12/火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧存档仍保留在本机但不再被读取；如需保留其中的旧修改，请先用旧版导出 JSON 备份。</div>';
+      storedBanner += '<div class="ed-note-bar warn">' + UI.icon('alert') + '检测到旧版（v43 或更早）内容存档：<b>已忽略</b>，不会覆盖新版默认内容（v0.44：舰骸标签统一「舰骸」；轨道轰炸警示 5 闪由慢到快（0.9s）；有效射程按形态/干扰：空天战机太空 3、裂星重雷 r20、开足马力 3 AP、轨道轰炸 28/18/10；轨道目标不能选轨道层；跳帮毁舰下回合天使免费星陨之手（0 AP 一次仅该舰骸）；战舰不能穿舰骸、太空穿骸命中 −40；炮塔 desc 复原；旧规则保留；保留 v0.43：天使之羽新增「精神干扰」apex_spirit_jam（1 AP / 0 CP / 冷却1；自身为中心半径4；同战场所有敌方单位；武器射程 ×0.5 向下取整、最低1；持续到下一轮结束；刷新不叠层；无伤；不影响技能/轨道/跳帮/陨星；半径内无敌不可用）；自动炮塔布置后自动处于警戒模式（不花 AP；每回合开始自动回到警戒；自动开火保留）；旧规则保留；保留 v0.42：陆行巡洋舰自身护盾 40 与广域护盾共享同池（wideShieldShared；被动 0 AP；半径 3）；范围外→内直接攻击整次全吞（最后一击也全吞、不溢出）；武器范围伤害额外削盾：攻击范围与保护范围重叠 N 格 → 基础 splash×(1+25%×N)（首格起算；N=0 不触发；最后一击 floor 0；单位仍吃范围；轨道/陨星不算）；旧规则保留；保留 v0.41：新增两个弱机器人补位——侦察机器人（HP6/闪30/移8；轻型脉冲枪 2 伤×3 枪/50；目标标记 apex_mark 1 AP/射程10/每回合1次：高萌攻击被标记者 +10 命中，持续到下一轮结束、重复刷新不叠层）与火力支援机器人（HP7/闪10/移3；轻迫击炮 5×2/50 间接 minRange6 + 轻型防空导弹 4×2/65 对空/太空）；合成人数值：铁壁 18/20、灵能 14/16、工程师 14/8、机器人 10/25、天使 20/40；编成 linked/theater 各 +2（侦察+火力支援）、tactical +1 侦察；units 32 / abilities 23；旧规则保留；保留 v0.40：星陨之手 2 AP→<b>1 AP</b>、无舰骸标记；战舰被毁后残骸<b>留在原地</b>（不再发标记、不再回合末自动坠落），天使之羽须与残骸<b>同战场相邻（≤1 格）</b>才能推；跳帮中的舰（<code>boardedBy</code>）<b>不可再被选为攻击目标/预览/合法武器</b>；战略支援演出改为<b>先聚焦→危险警示(黄底黑字 ! 闪两下)→柱子从上方下伸→爆炸→镜头回原视角</b>；AI 开足马力会把 2 点额外移动 AP 用于机动；旧规则保留；保留 v0.39：铁壁突击兵近身格斗 8 伤 × 7 枪（灵能者 / 工程师仍 6 伤 × 5 枪）；突击机器人加「纠缠」（1 伤 × 5 枪 / 80% / 近战 / 压制0；命中后目标被纠缠，主动远离 → 机器人用机器人群高精度警戒射击：命中 +20、不吃警戒 −10、每台每回合 1 次、顶替普通警戒不双重；机器人移动 / 被毁 / 目标远离解除）；取消击杀普通合成人 +1 CP 奖励（ordinaryKillCP 0；实际是 CP 不是 VP）；天使击杀 VP=1；旧规则保留；保留 v0.38：三型普通合成人（铁壁 / 灵能者 / 工程师）加通用近战「近身格斗」（6 伤 / 5 枪 / 70% / r1 / AP1 / 压制1 / 近战；机器人 / 天使没有）；灵能冲击（r4 / 5伤 / 100% / 压制4 / 后坐力4）已确认；步兵上限改逐发：多枪每发单独 min(伤害,cap)、总伤可超 cap 可灭队、单发高伤仍 cap、范围不吃 cap；旧规则保留；保留 v0.37：只有天谴者享受便宜轨道——天谴者专用轨道轰炸 0 CP / 1 AP / 每回合 2 次 + 轨道激光 2 AP / 1 CP / 每回合 1 次；巡洋舰回原版轨道轰炸 2 CP / 1 AP / 冷却 1、轨道激光 1 AP / 2 CP / 冷却 1；护卫舰只剩原版轨道激光（1 AP / 2 CP / 冷却 1）；天谴者移动 6→4；天使之羽转场可落入敌方警戒圈（增援仍只落安全格）；击沉舰船 VP：巡洋舰 3 / 航母 2 / 天谴者 1（不叠加 commandKill；缴获舰不设）；旧规则/工程师 v35/航母放飞 v36 保留；保留 v0.36：航母「放飞空天战机」主动技能（2 AP / 0 CP / 每回合 1 次，机库 1→6；不再自动放飞）；「轨道齐射」改名「轨道轰炸」；新增「天谴者」（护卫舰面板、仅近防炮只能警戒不能主动开火）；旧规则/工程师 v35 保留；保留 v0.35：工程师三技能——布置自动炮塔（1 充能 / 1AP / 0CP / 射程1 / 1 格内空格含舰骸；初始 1 充能上限 3；不改地形）；废物利用 +1 充能（1AP / 0CP / 射程1 / 舰骸格；不清除舰骸；满 3 不可用）；开足马力（1CP / 0AP / 冷却 1；+2 只能用于移动的额外 AP；用完前闪避 +20）；自动炮塔 HP 20、舰骸格掩体 cover2；保留 v0.34：找回用户编辑器改动（v31/v32/v33：队形/尺寸/描述/数值）；高萌工程师（HP12/盾5/移8、自卫手枪+废物利用）；近战同层/范围/借过规则保留；保留 v0.33：近战只打同层（weapon.melee 或 range≤1；地面近战打不到空中/太空；同层照旧；远程跨层不变；5 件近战：格斗刃 / 圣盾重锤 / 斩舰刀斩击 / 借过一下 / 重盾冲撞）；编辑器可编辑武器「枪数 / 段数（shots）」（≥1 整数；缺省 1 = 单发；所有武器可见可改）；规则/数值不变；保留 v0.32：突击机器人=步兵（infantry:true / cap 5）；普通攻击范围伤害实装 + 重叠每多一格 +25%（不设上限、只范围伤害、直击不放大、主目标吃直击+范围）；天使新近战「借过一下」伤害 6 / 1 AP / 必中 / 移动后 0 AP / 穿过目标到对侧（无合法落点只攻击不穿过、不触发警戒）；保留 v0.31：找回用户自定义（不是平衡改动）——合并用户 v28/v29 存档的改名 / 数值 / 20 条描述：大气猎手、空天战机、铁壁突击兵（HP14/盾15）、合成人灵能者（HP12/盾10/回盾10/移5，3 武器）、斩舰刀斩击 / 便携炮击 / 裁决 / 快速跃迁 / 灵能打击；天使之羽 HP 15→20、一次性导弹巢 18→20、便携炮击压制 3→1；v0.29 防空规则与 v0.30 压制规则不变；保留 v0.30：压制每层命中 −5→−8（上限 5 层 → −40%）；交叉火力额外压制 +1/+2/+3 → +2/+3/+4（60°/120°/180°，不受压制抗性抵减，与武器压制叠到上限 5）；交叉闪避惩罚仍 −8/−16/−24；上限 5 / 每轮 −1 / 抗性规则不变；天使轨道反应压制按 ×8（基础闪避 地面55/空中65/太空75）；保留 v0.29：防空导弹自带永远警戒（无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填）；速射高炮仍需 1 AP 开警戒；任何形态 / 层间转场（ground↔air / air↔space / ground↔space 等，视为经过空中）都触发防空导弹警戒射击；导弹命中空中目标（含天使之羽）的范围伤害只在空中结算（空中溅射），不伤地面单位（含相邻地面合成人）；保留 v0.28：防空车「防空导弹」85 命中 / 射程 24 / 范围伤害 5（刀劈后仅范围 5）；天使之羽新技能「过载机动」2 AP / 闪避 +40（55→95）/ 持续到下一轮结束 / 冷却 2；保留 v0.27：相邻敌方远程惩罚（远程打非贴身目标 −10）；天使之羽 AP4、近战 2AP、移动后下一次近战 −1 AP、可穿同层敌方单位所在格（穿格移动力 ×2）；保留 v0.26：移动耗 AP/战舰首移免费；圣骑反 Angel（28/65 AP2、27/80 AP2；对天使 +20/全额、非天使 ×0.25；圣印：命中 Angel 下次 AP−1、同轮最多 −2；围猎 R2/−15）；重武器 steadyAim 未移动 +15；保留 v0.25 轨道炮船（orbit 8/8、linked orbit 6/6）；Apex 各 +1 apex_mage；编成 tutorial 6/1、tactical 21/8、theater 31/9、orbit 8/7 轨道力13、linked 战区 18/8、linked 战术 9/5、linked orbit 6/5 轨道力10:3；保留 v0.22 航母/圣骑/机器人；保留 v0.21 航母/圣骑/机器人；保留 v0.19 舰船对空/太空 +10、v0.18 战机 2→1；保留 v0.17 步兵单次上限 5、步枪班 HP10（三刀）/重武器班 HP8（两刀）、太空战机（闪60/移20/fighter；接近 +15 命中、被远离 −20 命中、交叉火力支援）；保留 v0.16 舰船对空/太空 +20、v0.15 陆行巡洋舰 HP70/盾25；v0.14：舰船新数值—巡洋 100/60、护卫 70/40、缴获 60/30、炮船 24/8、歼击舰 20/10；CIWS 10×6=60；主炮 minRange 5/4/4/3；Angel 分域 55/14·65/16·75/18 与近战 35 必中/对舰无视盾/无限；陆行巡洋舰广域护盾 40/半径3；步兵上限 12/火力下降；委以重任 3CP/0AP/每单位一次/+2AP；保留 v0.13 轨道防御/受损据点/战舰 0AP/移动分离）。旧存档仍保留在本机但不再被读取；如需保留其中的旧修改，请先用旧版导出 JSON 备份。</div>';
     }
     return '<div class="editor-head">' +
         '<div class="editor-title"><div class="m-icon">' + UI.icon('sliders') + '</div><div><h2>单位与规则编辑</h2><p>改完立即生效 · 新对局使用最新内容 · 当前对局不回溯</p></div></div>' +
@@ -377,6 +406,14 @@
       numField('护甲', 'data-ed-field="armor" data-ed-num="armor" min="0" max="20"', u.armor || 0, '每击减少的伤害', 1) +
       numField('闪避', 'data-ed-field="evasion" data-ed-num="evasion" min="0" max="90"', u.evasion || 0, '降低对手命中率 %', 1) +
       numField('移动力', 'data-ed-field="move" data-ed-num="move" min="0" max="20"', u.move || 0, '每张移动消耗 1 AP', 1) +
+      numField('初始充能（v0.35）', 'data-ed-field="initialCharges" data-ed-num="initialCharges" min="0" max="9"', u.initialCharges != null ? u.initialCharges : 0, '出场自带充能（工程师 1）；其它单位 0', 1) +
+      numField('充能上限（v0.35）', 'data-ed-field="maxCharges" data-ed-num="maxCharges" min="0" max="9"', u.maxCharges != null ? u.maxCharges : 0, '充能封顶（工程师 3）', 1) +
+      numField('机库（v0.36）', 'data-ed-field="hangar" data-ed-num="hangar" min="0" max="99"', u.hangar != null ? u.hangar : 0, '航母可放飞的空天战机数（初始 6）；放飞技能每次 −1', 1) +
+      numField('击沉 VP（shipKillVP，v0.37）', 'data-ed-field="shipKillVP" data-ed-num="shipKillVP" min="0" max="9"', u.shipKillVP != null ? u.shipKillVP : 0, '被敌方击沉时给击沉方 +N VP（巡洋舰 3 / 航母 2 / 天谴者 1）；0 = 不给；不叠加 commandKill', 1) +
+      numField('纠缠反应命中加成（entangleAccuracyBonus，v0.39）', 'data-ed-field="entangleAccuracyBonus" data-ed-num="entangleAccuracyBonus" min="0" max="60"', u.entangleAccuracyBonus != null ? u.entangleAccuracyBonus : 20, '机器人「纠缠」触发的高精度警戒射击命中加成（+20；机器人群 60→80；不吃警戒 −10）', 1) +
+      numField('广域护盾盾容（wideShieldMax，v0.42）', 'data-ed-field="wideShieldMax" data-ed-num="wideShieldMax" min="0" max="999"', u.wideShieldMax != null ? u.wideShieldMax : 0, '陆行巡洋舰 40；0 = 无广域护盾；共享时与自身护盾同池', 1) +
+      numField('广域护盾半径（wideShieldRadius，格）', 'data-ed-field="wideShieldRadius" data-ed-num="wideShieldRadius" min="0" max="9"', u.wideShieldRadius != null ? u.wideShieldRadius : 0, '保护范围（LC 占格半径；陆行巡洋舰 3）', 1) +
+      field({ label: '广域护盾与自身护盾共用（wideShieldShared）', span: 2, type: 'select', attrs: 'data-ed-wide-shared', value: (u.wideShieldShared != null ? u.wideShieldShared : (UI.gUnitDef(u) || {}).wideShieldShared) ? 'true' : 'false', options: [{ value: 'false', label: '否（旧独立 wideShield 40）' }, { value: 'true', label: '是（v0.42 共享池：池 = LC.shield；被动 0 AP；范围伤害额外削盾）' }] }) +
       numField('轨道力', 'data-ed-field="orbitPower" data-ed-num="orbitPower" min="0" max="30"', u.orbitPower || 0, '在轨道战场计入制轨权', 1) +
       numField('压制抗性', 'data-ed-field="suppressionResist" data-ed-num="suppressionResist" min="0" max="5"', u.suppressionResist || 0, '每次抵消的压制值', 1) +
       field({ label: '射界（度）', hint: 'facingArcs 开启时生效', type: 'select', attrs: 'data-ed-field="arc"', value: u.arc != null ? u.arc : 360, options: [{ value: '360', label: '360° · 全向' }, { value: '180', label: '180° · 前方三向' }, { value: '120', label: '120° · 前方三向' }, { value: '60', label: '60° · 仅正前' }] }) +
@@ -424,9 +461,10 @@
     '</div>';
     // 武器
     var weapons = u.weapons || [];
-    h += '<div class="ed-section"><div class="ed-section-title"><h4>' + UI.icon('sword') + '武器列表</h4><span class="es-note">每把武器每次激活可开火一次；命中率 = accuracy − 闪避 − 掩体 − 压制；激光在目标无掩体且无烟幕时必中</span></div>';
+    h += '<div class="ed-section"><div class="ed-section-title"><h4>' + UI.icon('sword') + '武器列表</h4><span class="es-note">每把武器每次激活可开火一次；命中率 = accuracy − 闪避 − 掩体 − 压制；激光在目标无掩体且无烟幕时必中；v0.33：枪数 / 段数（shots）可在本栏编辑（≥1 整数；1=单发；多段每段伤害=面板伤害）</span></div>';
     if (!weapons.length) h += '<div class="ed-empty">该单位没有武器。点击下方按钮添加第一把武器。</div>';
     weapons.forEach(function (w, wi) {
+      var shotsNow = (w.shots != null && isFinite(Number(w.shots))) ? Math.max(1, Math.floor(Number(w.shots))) : 1;
       h += '<div class="ed-weapon">' +
         '<div class="ed-weapon-head"><span class="wn">' + UI.icon('sword') + '武器 <b>' + (wi + 1) + '</b> · ' + esc(w.name || '未命名') + '</span>' +
         '<button class="btn btn-xs btn-ghost" data-ed-action="del-weapon" data-wi="' + wi + '" title="删除这把武器">' + UI.icon('trash') + '删除</button></div>' +
@@ -437,6 +475,7 @@
           field({ label: '伤害', attrs: 'data-wf="damage" data-wi="' + wi + '" data-wf-num="damage" min="0" max="99"', type: 'number', value: w.damage || 0 }) +
           field({ label: '基础命中（%）', attrs: 'data-wf="accuracy" data-wi="' + wi + '" data-wf-num="accuracy" min="0" max="100"', type: 'number', value: w.accuracy || 0 }) +
           field({ label: '压制值', attrs: 'data-wf="suppression" data-wi="' + wi + '" data-wf-num="suppression" min="0" max="10"', type: 'number', value: w.suppression != null ? w.suppression : 1 }) +
+          field({ label: '枪数 / 段数（多段武器）', hint: '≥1；1 = 单发；多段武器每段伤害 = 面板伤害；导弹 / 激光 / 天使歼击炮不拆段', attrs: 'data-wf="shots" data-wi="' + wi + '" data-wf-num="shots" min="1" step="1" placeholder="1"', type: 'number', value: shotsNow }) +
           field({ label: 'AP 消耗', attrs: 'data-wf="apCost" data-wi="' + wi + '" data-wf-num="apCost" min="0" max="6"', type: 'number', value: w.apCost != null ? w.apCost : 1 }) +
           field({ label: '对空高度上限', hint: '0 = 不能打空中目标', attrs: 'data-wf="maxAltitude" data-wi="' + wi + '" data-wf-num="maxAltitude" min="0" max="' + airMax + '"', type: 'number', value: w.maxAltitude || 0 }) +
           field({ label: '弹药', hint: '留空 = 无限；有限弹药整场累计', span: 2, attrs: 'data-wf="ammo" data-wi="' + wi + '" data-wf-num="ammo" min="0" max="99" placeholder="无限"', type: 'number', value: w.ammo != null ? w.ammo : '' }) +
@@ -454,7 +493,10 @@
           toggle('激光武器', 'data-wf-bool="laser" data-wi="' + wi + '"', !!w.laser, '无掩体必中；烟幕内无法命中') +
           toggle('防空武器（antiAir）', 'data-wf-bool="antiAir" data-wi="' + wi + '"', !!w.antiAir, '专业防空标签；数值直接写在伤害上') +
           toggle('导弹（missile）', 'data-wf-bool="missile" data-wi="' + wi + '"', !!w.missile, '可被刀劈导弹：直击 0、仅范围伤害') +
+          toggle('仅警戒（overwatchOnly，v0.36）', 'data-wf-bool="overwatchOnly" data-wi="' + wi + '"', !!w.overwatchOnly, '不能主动开火；只能警戒 / 永警戒 / 转场导弹拦截') +
+      toggle('纠缠（entangle，v0.39）', 'data-wf-bool="entangle" data-wi="' + wi + '"', !!w.entangle, '命中后目标被纠缠；主动远离 → 机器人用远程武器高精度警戒射击（+20、不吃警戒 −10、每回合 1 次、顶替普通警戒）') +
         '</div>' +
+        '<div class="ed-shots-hint dim" data-ed-shots-hint="' + wi + '" style="margin:6px 0 0;font-size:11px">枪数 = ' + shotsNow + '：每段 ' + (Number(w.damage) || 0) + ' 伤 × ' + shotsNow + ' 段' + (shotsNow === 1 ? '（单发）' : '（多段：每段独立掷命中 / 扣盾甲）') + '；枪数可在本栏直接修改（≥1 的整数；1 = 单发）。</div>' +
       '</div>';
     });
     h += '<button class="btn btn-sm" data-ed-action="add-weapon">' + UI.icon('plus') + '添加武器</button></div>';
@@ -527,6 +569,7 @@
       field({ label: 'AP 消耗', type: 'number', attrs: 'data-ed-ab-field="apCost" data-ed-num="apCost" min="0" max="6"', value: ab.apCost != null ? ab.apCost : 1 }) +
       field({ label: 'CP 消耗', type: 'number', attrs: 'data-ed-ab-field="cpCost" data-ed-num="cpCost" min="0" max="10"', value: ab.cpCost || 0 }) +
       field({ label: '冷却（轮）', hint: '0 = 无冷却', type: 'number', attrs: 'data-ed-ab-field="cooldown" data-ed-num="cooldown" min="0" max="20"', value: ab.cooldown || 0 }) +
+field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限；v0.36：轨道轰炸 2、轨道激光 1、放飞空天战机 1', type: 'number', attrs: 'data-ed-ab-field="usesPerRound" data-ed-num="usesPerRound" min="0" max="20"', value: ab.usesPerRound != null ? ab.usesPerRound : '' }) +
       field({ label: '描述', type: 'textarea', span: 4, rows: 2, attrs: 'data-ed-ab-field="desc"', value: ab.desc || '' }) +
     '</div>';
     var eff = ab.effect || 'strike';
@@ -573,7 +616,10 @@
         numField('地形半径', 'data-ed-ab-field="terrainRadius" data-ed-num="terrainRadius" min="0" max="5"', ab.terrainRadius != null ? ab.terrainRadius : 1, '生成地形范围', 1) +
         field({ label: '生成地形', type: 'select', attrs: 'data-ed-ab-field="terrain"', value: ab.terrain || 'wreck', options: Object.keys(m.terrains || {}).map(function (tid) { return { value: tid, label: (m.terrains[tid].name || tid) + '（' + tid + '）' }; }) }) +
         field({ label: '影响对象', type: 'select', attrs: 'data-ed-ab-field="affects"', value: ab.affects || 'enemies', options: AFFECTS }) +
-        '<div class="field span-2" style="justify-content:center"><span class="field-hint">无待处理坠舰时技能自动不可用；每次施放消费一艘坠舰，并计入「推坠舰」统计。</span></div>';
+        '<div class="field span-2" style="justify-content:center">' + toggle('需要相邻原地残骸（requiresWreckAdjacent，v0.40）', 'data-ed-ab-bool="requiresWreckAdjacent"', !!ab.requiresWreckAdjacent, '天使须与残骸同战场相邻（≤1 格）才能推；1 AP；残骸留在原地') + '</div>' +
+        numField('残骸相邻范围（wreckRange）', 'data-ed-ab-field="wreckRange" data-ed-num="wreckRange" min="0" max="5"', ab.wreckRange != null ? ab.wreckRange : 1, '占格边缘距离 ≤ 此值才算相邻（默认 1）', 1) +
+        (ab.requiresWreckToken ? '<div class="field span-4"><span class="field-hint">旧字段 <code>requiresWreckToken</code>（v0.8–v0.39 舰骸标记）仅旧内容兼容保留；v0.40 起隐藏、不再需要/显示（残骸留在原地，无标记）。</span></div>' : '') +
+        '<div class="field span-2" style="justify-content:center"><span class="field-hint">v0.40：残骸留在原地（无标记、不自动坠）；须同战场相邻才能推；推后原地残骸消失；无相邻残骸时自动不可用。</span></div>';
     }
     h += '</div></div>';
     h += '<div class="ed-note-bar" style="margin:14px 0 0">' + UI.icon('info') + '效果实现：strike 范围伤害（可改地形）；blink 跃迁至空格；heal 仅自身；wreckPush 消费一艘待处理坠舰。冷却按轮结算。</div>';
@@ -683,6 +729,21 @@
       var wi = Number(t.getAttribute('data-wi'));
       var w = (u2.weapons || [])[wi]; if (!w) return;
       var wf = t.getAttribute('data-wf');
+      if (wf === 'shots') {
+        /* v0.33：枪数 / 段数（整数 ≥1；空 / 非数字不写入；0/负数 → 1；小数向下取整）；所有武器可见可改 */
+        var rawS = String(t.value).trim();
+        var curS = (w.shots != null && isFinite(Number(w.shots))) ? Math.max(1, Math.floor(Number(w.shots))) : 1;
+        var hintS = UI.$('[data-ed-shots-hint="' + wi + '"]');
+        if (rawS === '' || !isFinite(Number(rawS))) {
+          if (hintS) hintS.textContent = '枪数必须是 ≥1 的整数；当前输入无效，未写入（保持 ' + curS + '；1 = 单发）';
+          return;
+        }
+        var rawNumS = Number(rawS);
+        var fixedS = Math.max(1, Math.floor(rawNumS));
+        w.shots = fixedS;
+        if (hintS) hintS.textContent = '枪数 = ' + fixedS + '：每段 ' + (Number(w.damage) || 0) + ' 伤 × ' + fixedS + ' 段' + (fixedS === 1 ? '（单发）' : '（多段：每段独立掷命中 / 扣盾甲）') + (fixedS !== rawNumS ? '（输入 ' + rawS + ' 已钳制为 ' + fixedS + '）' : '');
+        st.markDirty(); return;
+      }
       if (wf === 'ammo') {
         /* 留空 = 无限；否则 0–99 的整数 */
         if (String(t.value).trim() === '') { try { delete w.ammo; } catch (e) { w.ammo = undefined; } }
@@ -702,6 +763,10 @@
       if (val2 == null) return;
       w[wf] = val2;
       if (wf === 'name') st.syncWeaponName(wi, val2);
+      if (wf === 'damage') {
+        var hintD = UI.$('[data-ed-shots-hint="' + wi + '"]');
+        if (hintD) { var snD = (w.shots != null && isFinite(Number(w.shots))) ? Math.max(1, Math.floor(Number(w.shots))) : 1; hintD.textContent = '枪数 = ' + snD + '：每段 ' + (Number(w.damage) || 0) + ' 伤 × ' + snD + ' 段' + (snD === 1 ? '（单发）' : '（多段：每段独立掷命中 / 扣盾甲）') + '；枪数可在本栏直接修改（≥1 的整数；1 = 单发）。'; }
+      }
       st.markDirty(); return;
     }
     // 围猎光环字段（v0.3）
@@ -721,7 +786,7 @@
       if (typ !== 'num') return; // bool / select 在 change 里处理
       var nv = st.clampNum(t.value, t.getAttribute('min'), t.getAttribute('max'));
       if (nv == null) return;
-      m.rules[key] = nv;
+      rulePut(m.rules, key, nv);
       st.markDirty(); return;
     }
     // 能力字段
@@ -807,6 +872,13 @@
       if (t.value === 'true') uWk.wreckOnDeath = true;
       else if (t.value === 'false') uWk.wreckOnDeath = false;
       else { try { delete uWk.wreckOnDeath; } catch (e) { uWk.wreckOnDeath = undefined; } }
+      st.applyNow(); return;
+    }
+    if (t.hasAttribute('data-ed-wide-shared')) {
+      /* 广域护盾与自身护盾共用（v0.42） */
+      var uWs = m.units[st.unitId]; if (!uWs) return;
+      if (t.value === 'true') uWs.wideShieldShared = true;
+      else { try { delete uWs.wideShieldShared; } catch (e) { uWs.wideShieldShared = undefined; } }
       st.applyNow(); return;
     }
     if (t.hasAttribute('data-ed-deflect')) {
@@ -897,6 +969,14 @@
       var wiW = Number(t.getAttribute('data-wi'));
       var wW = uW && uW.weapons && uW.weapons[wiW];
       var wfW = t.getAttribute('data-wf');
+      if (wW && wfW === 'shots') {
+        /* 失焦 / change：把空值 / 非法值回显为模型中合法枪数（缺省 1），并更新提示 */
+        var snW = (wW.shots != null && isFinite(Number(wW.shots))) ? Math.max(1, Math.floor(Number(wW.shots))) : 1;
+        t.value = snW;
+        var hintW = UI.$('[data-ed-shots-hint="' + wiW + '"]');
+        if (hintW) hintW.textContent = '枪数 = ' + snW + '：每段 ' + (Number(wW.damage) || 0) + ' 伤 × ' + snW + ' 段' + (snW === 1 ? '（单发）' : '（多段：每段独立掷命中 / 扣盾甲）') + '；枪数可在本栏直接修改（≥1 的整数；1 = 单发）。';
+        st.flush(); return;
+      }
       if (wW) t.value = wW[wfW] == null ? '' : wW[wfW];
       st.flush(); return;
     }
@@ -931,9 +1011,9 @@
       if (!m.rules) m.rules = {};
       var key = t.getAttribute('data-ed-rule');
       var typ = t.getAttribute('data-ed-rule-type');
-      if (typ === 'bool') { m.rules[key] = t.checked; st.applyNow(); st.render(); return; }
-      if (typ === 'select') { m.rules[key] = t.value; st.applyNow(); st.render(); return; }
-      t.value = m.rules[key] == null ? '' : m.rules[key];
+      if (typ === 'bool') { rulePut(m.rules, key, t.checked); st.applyNow(); st.render(); return; }
+      if (typ === 'select') { rulePut(m.rules, key, t.value); st.applyNow(); st.render(); return; }
+      t.value = ruleGet(m.rules, key) == null ? '' : ruleGet(m.rules, key);
       st.flush(); return;
     }
     if (t.hasAttribute('data-ed-ab-field')) {

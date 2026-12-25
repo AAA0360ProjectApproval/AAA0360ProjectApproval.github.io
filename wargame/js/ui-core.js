@@ -114,6 +114,11 @@
     if (G && unit && unit.evasionBuffUntil != null && G.round <= unit.evasionBuffUntil) evBufBonus = Math.max(0, Number(unit.evasionBuffBonus) || 0);
     var baseBeforeBuff = base;
     if (evBufBonus) base += evBufBonus;
+    /* v0.35：开足马力——moveBonusAP>0 期间闪避 +moveBonusEvasion（默认 20）；在过载/同格减益之后相加 */
+    var moveBonusAPv = (unit && Number(unit.moveBonusAP) > 0) ? Number(unit.moveBonusAP) : 0;
+    var moveBonusEv = 0;
+    if (moveBonusAPv > 0) moveBonusEv = Math.max(0, Number(unit.moveBonusEvasion != null ? unit.moveBonusEvasion : 20) || 0);
+    /* 注：WG.getUnitEvasion（v0.35）已把开足马力 +moveBonusEvasion 计入 base；此处不再重复相加 */
     var arena = G && G.arenas && G.arenas[unit.arenaId];
     var W = global.WG;
     if (arena && W && W.hexDistance) {
@@ -127,7 +132,7 @@
         }
       });
     }
-    return { base: base, baseBeforeBuff: baseBeforeBuff, evasionBuff: evBufBonus > 0, evasionBuffBonus: evBufBonus, baseBeforeDuel: baseBeforeDuel, rawBase: rawBase, debuff: debuff, duel: !!duelInf, duelInf: duelInf, penalty: pen, effective: Math.max(0, base - pen), sources: sources };
+    return { base: base, baseBeforeBuff: baseBeforeBuff, evasionBuff: evBufBonus > 0, evasionBuffBonus: evBufBonus, moveBonusAP: moveBonusAPv, moveBonusEvasion: moveBonusEv, baseBeforeDuel: baseBeforeDuel, rawBase: rawBase, debuff: debuff, duel: !!duelInf, duelInf: duelInf, penalty: pen, effective: Math.max(0, base - pen), sources: sources };
   };
   /** v0.4 轨道特批：判断以 (x,y) 为中心的 strike 是否触发 friendlyFireWhen（半径内有敌方、地面、该模板单位） */
   UI.strikeSpecial = function (G, ab, arenaId, x, y) {
@@ -243,6 +248,49 @@
     });
     return maxStep * 8;
   };
+  /* ============================== v0.30：压制 −8/层 · 交叉额外压制 +2/+3/+4 ============================== */
+  /** 每层压制的命中惩罚（rules.suppressionPenalty；缺省 5 兼容旧内容/引擎） */
+  UI.suppressionPenaltyOf = function (G) {
+    var n = (G && G.rules && G.rules.suppressionPenalty != null) ? Number(G.rules.suppressionPenalty) : 5;
+    return isFinite(n) ? Math.max(0, n) : 5;
+  };
+  /** 交叉火力额外压制层数（v0.30）：round(交叉闪避惩罚/8) + rules.crossfireSuppressionBonus（缺省 0 兼容旧内容）；有交叉时才加 */
+  UI.crossfireSuppLayers = function (G, cfPenalty) {
+    var n = Math.round((Number(cfPenalty) || 0) / 8);
+    if (n > 0) {
+      var b = (G && G.rules && G.rules.crossfireSuppressionBonus != null) ? Number(G.rules.crossfireSuppressionBonus) : 0;
+      if (isFinite(b) && b > 0) n += Math.floor(b);
+    }
+    return Math.max(0, n);
+  };
+  /** 三档交叉额外压制层数文字（如 "2/3/4"）；用于帮助与提示 */
+  UI.crossfireSuppText = function (G) {
+    var b = (G && G.rules && G.rules.crossfireSuppressionBonus != null) ? Number(G.rules.crossfireSuppressionBonus) : 0;
+    if (!isFinite(b) || b < 0) b = 0;
+    b = Math.floor(b);
+    return (1 + b) + '/' + (2 + b) + '/' + (3 + b);
+  };
+  /* ============================== v0.32：普通范围伤害 · 重叠每多一格 +25% ============================== */
+  /** 每多重叠一格的加成（rules.splashOverlapBonus；缺省 0.25） */
+  UI.splashOverlapBonusOf = function (G) {
+    var b = (G && G.rules && G.rules.splashOverlapBonus != null) ? Number(G.rules.splashOverlapBonus) : 0.25;
+    return isFinite(b) ? Math.max(0, b) : 0.25;
+  };
+  /** 重叠倍率：overlaps=该单位在范围（半径内）的格子数；1 格 → 1；每多 1 格 +bonus（不设上限） */
+  UI.splashOverlapMult = function (G, overlaps) {
+    var n = Math.max(0, Math.floor(Number(overlaps) || 0));
+    return 1 + UI.splashOverlapBonusOf(G) * Math.max(0, n - 1);
+  };
+  /** 范围伤害：max(1, round(splash × 倍率))；overlaps=重叠格数 */
+  UI.splashOverlapDamage = function (G, splash, overlaps) {
+    var s = Number(splash) || 0;
+    return Math.max(1, Math.round(s * UI.splashOverlapMult(G, overlaps)));
+  };
+  /** 重叠加成文字（如 "×1 / ×1.25 / ×1.5 / ×2.5"）；用于帮助与武器说明 */
+  UI.splashOverlapText = function (G) {
+    var b = UI.splashOverlapBonusOf(G);
+    return [1, 2, 3, 7].map(function (n) { var m = 1 + b * (n - 1); return '×' + (Math.round(m * 100) / 100); }).join(' / ');
+  };
   /** v0.8：AP 上限 = 模板 ap 覆盖（精英/舰船）优先，否则 baseAP；空中再扣 airApPenalty */
   UI.maxAPFor = function (G, u) {
     var base = (G && G.rules && G.rules.baseAP != null && isFinite(Number(G.rules.baseAP))) ? Number(G.rules.baseAP) : 2;
@@ -283,6 +331,21 @@
     if (!u) return 0;
     if (Array.isArray(u.wreckTokens)) return u.wreckTokens.length;
     return Number(u.wreckTokens) || 0;
+  };
+  /** v0.40：与单位同战场且占格距离 ≤range 的原地残骸（G.pendingWrecks inPlace；旧 token 内容不适用） */
+  UI.adjacentWrecksOf = function (G, u, range) {
+    if (!G || !u || !u.uid) return [];
+    var r = range != null ? Number(range) : 1;
+    var uc = (UI.unitCells ? UI.unitCells(u) : [{ x: u.x, y: u.y }]);
+    if (!uc.length) uc = [{ x: u.x, y: u.y }];
+    return (G.pendingWrecks || []).filter(function (w) {
+      if (!w) return false;
+      if (w.arenaId && w.arenaId !== u.arenaId) return false;
+      var wc = (w.cells && w.cells.length) ? w.cells : [{ x: w.x, y: w.y }];
+      var best = 99;
+      uc.forEach(function (a) { wc.forEach(function (b) { var d = WG.hexDistance ? WG.hexDistance(a.x, a.y, b.x, b.y) : Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)); if (d < best) best = d; }); });
+      return best <= r;
+    });
   };
   /* ============================== v0.10：多段（shots）与 VP/CP 战果 ============================== */
   UI.shotsOf = function (w) {
@@ -388,7 +451,7 @@
   };
   UI.unitMoveOf = function (u) { return UI.domainStatOf(u, 'move'); };
   UI.unitEvasionOf = function (u) { return UI.domainStatOf(u, 'evasion'); };
-  /** 步兵分散：单次非范围直接攻击的原始总伤上限（缺省 infantry ? 12 : 0；旧内容无 cap 时按 0=不限） */
+  /** 步兵分散（v0.38 逐发）：非范围直接攻击的每发伤害上限（缺省 infantry ? 12 : 0；旧内容无 cap 时按 0=不限）；多段每发单独 min(伤害,cap)，总伤可超 cap；范围不吃 cap */
   UI.infantryCapOf = function (u) {
     if (!u) return 0;
     var t = UI.gUnitDef(u) || {};
@@ -453,14 +516,61 @@
     for (var i = 0; i < arena.units.length; i++) {
       var lc = arena.units[i];
       if (!lc || lc.uid === attacker.uid || lc.side !== target.side) continue;
-      if (!(lc.hp > 0) || !(Number(lc.wideShieldMax) > 0) || !(Number(lc.wideShield) > 0)) continue;
+      if (!(lc.hp > 0)) continue;
+      var shared = !!lc.wideShieldShared;
+      var pool = shared ? (Number(lc.shield) || 0) : (Number(lc.wideShield) || 0);
+      var maxPool = shared ? (Number(lc.maxShield != null ? lc.maxShield : lc.shield) || 0) : (Number(lc.wideShieldMax) || 0);
+      if (shared) { if (!(pool > 0)) continue; } else if (!(maxPool > 0) || !(pool > 0)) continue;
       var r = Number(lc.wideShieldRadius) || 0;
       if (r <= 0) continue;
       if (UI.unitMinDistance(target, lc) <= r && UI.unitMinDistance(attacker, lc) > r) {
-        return { lc: lc, full: full, absorb: Math.min(Number(lc.wideShield), full), left: Math.max(0, Number(lc.wideShield) - full), radius: r };
+        return { lc: lc, full: full, shared: shared, pool: pool, max: maxPool, absorb: shared ? full : Math.min(pool, full), cost: Math.min(pool, full), left: Math.max(0, pool - full), radius: r };
       }
     }
     return null;
+  };
+  /** v0.42：武器范围伤害额外削共享广域护盾的预览（与引擎 _wideShieldAreaDamage 同口径）
+   *  攻击范围（目标锚点半径 splashRadius，缺省 1）与 LC 保护范围（LC 占格半径 wideShieldRadius）重叠 N 格：
+   *  护盾额外吃 base splash × (1 + splashOverlapBonus×N)；N=0 不触发；与自身护盾共用池；不溢出（最后一击 floor 0）。
+   *  返回 [{ lc, n, factor, amount, cost, left, max, base, radius }]（N>0 且盾>0 的 LC；空中溅射不触发）。 */
+  UI.wideAreaInfo = function (G, attacker, target, weapon) {
+    if (!G || !attacker || !target || !weapon) return [];
+    var W = global.WG;
+    if (!W || !W.hexDistance) return [];
+    var arena = G.arenas && G.arenas[target.arenaId];
+    if (!arena || !arena.units) return [];
+    if (target.domain === 'air' || target.domain === 'space') return [];
+    var splash = Number(weapon.splash) > 0 ? Number(weapon.splash) : 0;
+    if (!(splash > 0)) return [];
+    var sr = weapon.splashRadius != null ? Math.max(0, Number(weapon.splashRadius)) : 1;
+    var bonus = (G.rules && G.rules.splashOverlapBonus != null) ? Math.max(0, Number(G.rules.splashOverlapBonus)) : 0.25;
+    var out = [];
+    arena.units.forEach(function (lc) {
+      if (!lc || !(lc.hp > 0) || !lc.wideShieldShared || !(Number(lc.wideShieldRadius) > 0)) return;
+      var pool = Number(lc.shield) || 0;
+      if (!(pool > 0)) return;
+      var r = Number(lc.wideShieldRadius) || 0;
+      var cells = UI.unitCells(lc), n = 0;
+      for (var y = 0; y < arena.height; y++) for (var x = 0; x < arena.width; x++) {
+        if (W.hexDistance(x, y, target.x, target.y) > sr) continue;
+        for (var i = 0; i < cells.length; i++) { if (W.hexDistance(x, y, cells[i].x, cells[i].y) <= r) { n++; break; } }
+      }
+      if (!(n > 0)) return;
+      var factor = 1 + bonus * n;
+      var amount = Math.max(1, Math.round(splash * factor));
+      out.push({ lcUid: lc.uid, lcName: lc.name, lc: lc, overlap: n, factor: Math.round(factor * 100) / 100, damage: amount, base: splash, radius: r, absorbed: Math.min(pool, amount), left: Math.max(0, pool - amount), max: Number(lc.maxShield != null ? lc.maxShield : pool) || 0 });
+    });
+    return out;
+  };
+  /** v0.42：范围额外削盾预览（优先引擎 WG.wideShieldAreaPreview，保证与结算同口径；缺失时用本地 UI.wideAreaInfo 兜底）。
+   *  若本次直接攻击会被广域护盾整次全吞（攻击者在半径外→目标在半径内）则无范围结算 → []。 */
+  UI.wideAreaPreview = function (G, attackerUid, targetUid, weaponIndex, attacker, target, weapon) {
+    var W = global.WG;
+    if (W && typeof W.wideShieldAreaPreview === 'function') {
+      try { var arr = W.wideShieldAreaPreview(G, attackerUid, targetUid, weaponIndex); if (Array.isArray(arr)) return arr; } catch (e) {}
+    }
+    if (UI.wideShieldInfo && attacker && target && weapon && UI.wideShieldInfo(G, attacker, target, weapon)) return [];
+    try { return UI.wideAreaInfo(G, attacker, target, weapon); } catch (e2) { return []; }
   };
 
   /* ============================== v0.12：同格近身搏杀（infiltrator × infantry） ============================== */
@@ -959,9 +1069,9 @@
   };
 
   /* ============================== 内容与本地存储 ============================== */
-  /* v0.3：内容存档升到 v3，旧 v2 / v1 存档一律忽略（v0.3 设定与用户的天使之羽等修改已并入新默认内容）；v0.27：key 升到 v27，旧 v26 及更早存档忽略；v0.28：key 升到 v28，旧 v27 及更早存档忽略；v0.29：key 升到 v29，旧 v28 及更早存档忽略 */
-  UI.KEYS = { content: 'xinghai.content.v29', settings: 'xinghai.settings.v1', lastGame: 'xinghai.lastgame.v1' };
-  UI.LEGACY_CONTENT_KEYS = ['xinghai.content.v28', 'xinghai.content.v27', 'xinghai.content.v26', 'xinghai.content.v25', 'xinghai.content.v24', 'xinghai.content.v23', 'xinghai.content.v22', 'xinghai.content.v21', 'xinghai.content.v20', 'xinghai.content.v19', 'xinghai.content.v18', 'xinghai.content.v17', 'xinghai.content.v16', 'xinghai.content.v15', 'xinghai.content.v14', 'xinghai.content.v13', 'xinghai.content.v12', 'xinghai.content.v11', 'xinghai.content.v10', 'xinghai.content.v9', 'xinghai.content.v8', 'xinghai.content.v7', 'xinghai.content.v6', 'xinghai.content.v5', 'xinghai.content.v4', 'xinghai.content.v3', 'xinghai.content.v2', 'xinghai.content.v1'];
+  /* v0.3：内容存档升到 v3，旧 v2 / v1 存档一律忽略（v0.3 设定与用户的天使之羽等修改已并入新默认内容）；v0.27：key 升到 v27，旧 v26 及更早存档忽略；v0.28：key 升到 v28，旧 v27 及更早存档忽略；v0.29：key 升到 v29，旧 v28 及更早存档忽略；v0.30：key 升到 v30，旧 v29 及更早存档忽略 */
+  UI.KEYS = { content: 'xinghai.content.v44', settings: 'xinghai.settings.v1', lastGame: 'xinghai.lastgame.v1' };
+  UI.LEGACY_CONTENT_KEYS = ['xinghai.content.v43', 'xinghai.content.v42', 'xinghai.content.v41', 'xinghai.content.v40', 'xinghai.content.v39', 'xinghai.content.v38', 'xinghai.content.v37', 'xinghai.content.v36', 'xinghai.content.v35', 'xinghai.content.v34', 'xinghai.content.v33', 'xinghai.content.v32', 'xinghai.content.v31', 'xinghai.content.v30', 'xinghai.content.v29', 'xinghai.content.v28', 'xinghai.content.v27', 'xinghai.content.v26', 'xinghai.content.v25', 'xinghai.content.v24', 'xinghai.content.v23', 'xinghai.content.v22', 'xinghai.content.v21', 'xinghai.content.v20', 'xinghai.content.v19', 'xinghai.content.v18', 'xinghai.content.v17', 'xinghai.content.v16', 'xinghai.content.v15', 'xinghai.content.v14', 'xinghai.content.v13', 'xinghai.content.v12', 'xinghai.content.v11', 'xinghai.content.v10', 'xinghai.content.v9', 'xinghai.content.v8', 'xinghai.content.v7', 'xinghai.content.v6', 'xinghai.content.v5', 'xinghai.content.v4', 'xinghai.content.v3', 'xinghai.content.v2', 'xinghai.content.v1'];
   UI.DEFAULT_CONTENT = null;
   UI.masterContent = null;
   UI.content = null;
@@ -1081,14 +1191,15 @@
   UI.loadSettings = function () {
     var s = UI.readLS(UI.KEYS.settings);
     if (s && typeof s === 'object') {
-      if (s.speed === 1 || s.speed === 2 || s.speed === 4 || s.speed === 999) UI.settings.speed = s.speed;
+      if (s.speed === 0.5 || s.speed === 1 || s.speed === 2 || s.speed === 4 || s.speed === 999) UI.settings.speed = s.speed;
       if (typeof s.sound === 'boolean') UI.settings.sound = s.sound;
       if (typeof s.motion === 'boolean') UI.settings.motion = s.motion;
     }
   };
   UI.saveSettings = function () { UI.writeLS(UI.KEYS.settings, { speed: UI.settings.speed, sound: UI.settings.sound !== false, motion: UI.settings.motion !== false }); };
   UI.speedLabel = function (sp) { return sp === 999 ? '瞬时' : sp + '×'; };
-  UI.aiDelay = function (sp) { sp = sp || UI.settings.speed; return sp >= 999 ? 0 : sp >= 4 ? 70 : sp >= 2 ? 220 : 520; };
+  /* v0.39 演示节奏：0.5×≈3000ms / 1×≈1800ms（默认）/ 2×≈900ms / 4×≈300ms / 瞬时 0；AI 步间隔覆盖移动补间与特效 */
+  UI.aiDelay = function (sp) { if (sp == null) sp = UI.settings.speed; sp = Number(sp); if (!(sp > 0)) sp = 1; return sp >= 999 ? 0 : sp >= 4 ? 300 : sp >= 2 ? 900 : sp >= 1 ? 1800 : 3000; };
 
   /** 从编辑后的内容/默认内容中查想定 */
   UI.scenarioList = function () {
