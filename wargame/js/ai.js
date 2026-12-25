@@ -377,12 +377,101 @@
   function attackerShotDamage(weapon, attacker, target) {
     var d = isNum(weapon.damage) ? weapon.damage : 0;
     if (attacker && attacker.infantry) d = Math.max(1, Math.round(d * attackerFireMul(attacker)));
+    // v0.45：反步兵加成（妖灵闪电链等）对步兵直击 ×bonusVsInfantry（与引擎 _applyAttack 同口径）
+    if (weapon && weapon.bonusVsInfantry && target && target.infantry) {
+      d = Math.max(1, Math.round(d * Math.max(1, Number(weapon.bonusVsInfantry))));
+    }
     // v0.26 圣裁：对非 Angel 目标伤害 ×nonAngelMult（至少 1）；对 Angel 全额
     if (weapon && weapon.angelBane && target && target.templateId !== 'apex_vanguard') {
       var bm = isNum(weapon.angelBane.nonAngelMult) ? weapon.angelBane.nonAngelMult : 1;
       d = Math.max(1, Math.round(d * bm));
     }
     return d;
+  }
+  // v0.46：轨道轰炸拦截镜像——轨道上任意敌方天使之羽（存活、未跳帮、AP≥1）会拦截一次轰炸（轰炸无伤害/无弹坑，天使 AP−1）。
+  function orbitalBombardInterceptor(state, attacker) {
+    var orbit = null;
+    if (state && state.arenas) for (var k in state.arenas) { if (state.arenas[k] && state.arenas[k].type === 'orbit') { orbit = state.arenas[k]; break; } }
+    if (!orbit) return null;
+    var best = null;
+    for (var i = 0; i < (orbit.units || []).length; i++) {
+      var u = orbit.units[i];
+      if (!u || u.hp <= 0 || u.side === attacker.side || u.boarded) continue;
+      if (u.templateId !== 'apex_vanguard') continue;
+      if ((u.ap || 0) < 1) continue;
+      if (!best || (u.ap || 0) > (best.ap || 0)) best = u;
+    }
+    return best;
+  }
+  // v0.46：被敌方轨道激光锁定（beam.targetUid=本单位）时，剩余每跳的期望伤害价值；用于威胁估值与“星跃断光束”收益。
+  function beamThreatFor(ctx, unit) {
+    if (!unit || !ctx.state || !ctx.state.beams || !ctx.state.beams.length) return 0;
+    var worth = worthOf(ctx, unit);
+    var total = 0;
+    for (var i = 0; i < ctx.state.beams.length; i++) {
+      var b = ctx.state.beams[i];
+      if (!b || b.targetUid !== unit.uid || b.side === unit.side) continue;
+      var remain = Math.max(0, Math.floor(b.remaining != null ? b.remaining : 0));
+      if (!(remain > 0)) continue;
+      var dmg = (Array.isArray(b.damageByDistance) && b.damageByDistance.length) ? b.damageByDistance[0] : 12;
+      var sh = Math.min(unit.shield || 0, dmg);
+      var rem = dmg - sh;
+      var hp = Math.min(unit.hp || 0, Math.max(0, rem - (unit.armor || 0)));
+      total += remain * (hp * worth + sh * worth * 0.3);
+    }
+    return total;
+  }
+  // v0.45：妖灵噪音威慑——敌方步兵在妖灵 radius 内时命中 −hitPenalty（不叠层，取最大；与引擎 _noiseDeterrencePenalty 同口径）。
+  function noisePenaltyFor(ctx, attacker) {
+    if (!attacker || !attacker.infantry) return 0;
+    var arena = (ctx.state && ctx.state.arenas && ctx.state.arenas[attacker.arenaId]) || ctx.arena;
+    if (!arena || !arena.units) return 0;
+    var aCells = unitCellsNow(attacker);
+    var pen = 0;
+    for (var i = 0; i < arena.units.length; i++) {
+      var u = arena.units[i];
+      if (!u || u.side === attacker.side || u.hp <= 0 || !u.noiseAura) continue;
+      var r = u.noiseAura.radius != null ? Math.max(0, Number(u.noiseAura.radius)) : 0;
+      if (minDistBetweenCells(aCells, unitCellsNow(u)) > r) continue;
+      if (u.noiseAura.infantryOnly !== false && !attacker.infantry) continue;
+      var p = u.noiseAura.hitPenalty != null ? Math.max(0, Number(u.noiseAura.hitPenalty)) : 15;
+      if (p > pen) pen = p;
+    }
+    return pen;
+  }
+  // v0.45：被毁后原地变成另一个单位（妖灵→铁壁）时，击杀价值要扣掉“还站着一个新单位”；目标优先级也不应当作一次清空。
+  function spawnWorthOf(ctx, target) {
+    if (!target || !target.spawnOnDeath) return 0;
+    var tpl = ctx.content && ctx.content.units && ctx.content.units[target.spawnOnDeath];
+    if (!tpl) return 0;
+    return computeWorth(ctx.content, target.side, tpl.hp || 0, tpl.shield || 0, tpl.orbitPower || 0, tpl.weapons, tpl.abilities, tpl.role);
+  }
+  // v0.45：普通 splash 的反步兵/集群估值。v0.46：forceBonus=true 时给“全吞但仍结算 splash”的 wide 路径用（所有 splash 武器）。
+  function splashUnitsValue(ctx, attacker, weapon, target, p, forceBonus, selfPos) {
+    if (!weapon || !(weapon.splash > 0)) return 0;
+    if (!forceBonus && !(weapon.bonusVsInfantry > 0)) return 0;
+    if (!target || target.domain !== 'ground' || !ctx.arena) return 0;
+    var splash = isNum(weapon.splash) ? Math.max(0, weapon.splash) : 0;
+    var sr = weapon.splashRadius != null ? Math.max(0, weapon.splashRadius) : 1;
+    var bonus = (ctx.rules && ctx.rules.splashOverlapBonus != null) ? Number(ctx.rules.splashOverlapBonus) : 0.25;
+    var bvi = (weapon.bonusVsInfantry > 0) ? Math.max(1, Number(weapon.bonusVsInfantry)) : 1;
+    var sum = 0;
+    for (var i = 0; i < ctx.arena.units.length; i++) {
+      var u = ctx.arena.units[i];
+      if (!u || u.hp <= 0) continue;
+      if (unitMinDistToHex(u, target.x, target.y) > sr) continue;
+      var uc = unitCellsNow(u), overlap = 0;
+      for (var k = 0; k < uc.length; k++) if (WG.hexDistance(uc[k].x, uc[k].y, target.x, target.y) <= sr) overlap++;
+      if (!(overlap > 0)) continue;
+      var factor = 1 + bonus * Math.max(0, overlap - 1); // 普通 splash：首格不加成（引擎 _applySplashArea 口径）
+      var amount = Math.max(1, Math.round(splash * factor));
+      if (u.infantry && bvi > 1) amount = Math.max(1, Math.round(amount * bvi));
+      sum += strikeDamageValue(ctx, u, amount, u.side === attacker.side ? -1.6 : 1);
+    }
+    return p * sum;
+  }
+  function infantrySplashValue(ctx, attacker, weapon, target, p, selfPos) {
+    return splashUnitsValue(ctx, attacker, weapon, target, p, false, selfPos);
   }
   // v0.26：移动 AP 信息（非舰每次 1AP；战舰每回合前 N 次免费；可多次移动）。
   function moveInfoOf(state, unit) {
@@ -447,6 +536,26 @@
     for (var i = 0; i < ctx.enemies.length; i++) {
       var e = ctx.enemies[i];
       if (e.templateId !== 'apex_vanguard' || e.hp <= 0) continue;
+      var d = minDistBetweenCells(myCells, unitCellsNow(e));
+      if (d < best) best = d;
+    }
+    return best;
+  }
+  // v0.48：是否还有存活 hunter（Angel 优先近战斩；有 hunter 时抑制远程导弹偏好/跳帮别的舰）
+  function hasAngelHunterAlive(ctx) {
+    for (var i = 0; i < (ctx.enemies || []).length; i++) {
+      var e = ctx.enemies[i];
+      if (e && e.templateId === 'concord_angel_hunter' && e.hp > 0) return true;
+    }
+    return false;
+  }
+  // v0.47：天使之羽追猎天使歼击舰（近战一刀 35 可秒 20/10；击沉 +1VP 拿分）。
+  function nearestAngelHunterDist(ctx, unit, x, y) {
+    var best = 99;
+    var myCells = unitCellsAt(unit, x, y);
+    for (var i = 0; i < ctx.enemies.length; i++) {
+      var e = ctx.enemies[i];
+      if (e.templateId !== 'concord_angel_hunter' || e.hp <= 0) continue;
       var d = minDistBetweenCells(myCells, unitCellsNow(e));
       if (d < best) best = d;
     }
@@ -643,6 +752,8 @@
         if (!others) b += lc * vw;
       }
     }
+    // v0.45：被毁会 spawn 新单位（妖灵→铁壁）；击杀奖励按“没清空”折价
+    if (target.spawnOnDeath) b *= 0.35;
     return killProb * b;
   }
   // v0.13：据点受损（断点后）仍可占领、收益减半：effectiveVp = max(1, ceil(vp/2))。
@@ -719,9 +830,24 @@
           }
         }
       }
+      // v0.45：妖灵被毁会原地变成铁壁（满状态）——不当作一次清空；目标优先级降低
+      if (target.spawnOnDeath) b -= 8;
       return b;
     }
     if (attacker.side === 'apex') {
+      // v0.47/v0.48：Angel 优先靠近并近战斩 hunter（+1VP）；有 hunter 时不用一次性导弹巢/远程武器打别的目标
+      var hasHunterAlive = hasAngelHunterAlive(ctx);
+      if (attacker.orbitalReaction && target.templateId === 'concord_angel_hunter') {
+        b += (weapon && weapon.autoHit && (weapon.range || 1) <= 1) ? 40 : 14;
+      } else if (attacker.orbitalReaction && hasHunterAlive) {
+        b -= 80; // 有 hunter 时别的目标大幅降权（哪怕近战可打）：Angel 先去斩 hunter
+      }
+      if (attacker.orbitalReaction && hasHunterAlive && weapon && !(weapon.autoHit && (weapon.range || 1) <= 1)) {
+        b -= 40; // 远离导弹巢/便携炮击：hunter 还活着时 Angel 只接受近战（或先移动/转场）
+      }
+      // v0.45：反步兵武器优先打步兵；妖灵（反步兵平台）不当作反装甲单位去追非步兵
+      if (weapon && weapon.bonusVsInfantry && target.infantry) b += 4;
+      if (attacker.templateId === 'apex_wraith') b += target.infantry ? 4 : -3;
       if ((target.weapons || []).some(function (w) { return w.angelKiller; })) b += 7; // 优先压制载炮单位
       if (attacker.infiltrator && target.infantry) b += 6; // v0.12：合成人优先贴步兵（同格近战/自伤风险）
       // v0.20 跳帮：Angel 近战打舰累计到 maxHp×1/4 后 2AP 跳帮（下回合必毁）
@@ -839,7 +965,8 @@
       var c = st.hitPenalty.concord || {};
       return Number(c[layer] || 0) || 0;
     }
-    if (attackerSide === 'apex') return Number(st.hitPenalty.apex || 0) || 0;
+    // v0.47：联合体旗舰损失不再 −8（Apex 无指挥链；引擎 hitPenalty.apex=0）；AI 显式 0
+    if (attackerSide === 'apex') return 0;
     return 0;
   }
   function orbitalDisabledFor(state, side) {
@@ -938,6 +1065,9 @@
     }
     // v0.44：太空/轨道射击穿过舰骸 → 命中 −40（不阻断 LOS；与引擎 _calcHitChance 同口径）
     if (spaceWreckBetween(ctx, attacker, target)) p -= 40;
+    // v0.45：妖灵噪音威慑——步兵在噪音半径内命中 −15（不叠层；只步兵）
+    var noisePen = noisePenaltyFor(ctx, attacker);
+    if (noisePen > 0) p -= noisePen;
     return Math.round(clamp(p, 5, 95));
   }
 
@@ -1064,7 +1194,13 @@
       try { return WG.getEffectiveWeaponRange(ctx.state, unit, weapon); } catch (e) { /* fallback */ }
     }
     var base = weapon && weapon.range != null ? Number(weapon.range) : 0;
+    // v0.44/v0.48 fallback：按领域射程；帝国地面单位 ×concordGroundRangeMult（四舍五入、最低1；与引擎同口径）
+    if (weapon && weapon.rangeByDomain && unit && unit.domain != null && weapon.rangeByDomain[unit.domain] != null) base = Number(weapon.rangeByDomain[unit.domain]);
     if (!(base > 0)) return base;
+    if (unit && unit.side === 'concord' && unit.domain === 'ground' && ctx.state && ctx.state.rules && ctx.state.rules.concordGroundRangeMult != null) {
+      var cgrmF = Number(ctx.state.rules.concordGroundRangeMult);
+      if (isFinite(cgrmF) && cgrmF > 0 && cgrmF !== 1) base = Math.max(1, Math.round(base * cgrmF));
+    }
     if (unit && unit.rangeDebuffUntilRound != null && ctx.state.round <= unit.rangeDebuffUntilRound && unit.rangeDebuffFactor != null && unit.rangeDebuffFactor < 1) {
       var mult = Math.max(0, Number(unit.rangeDebuffFactor));
       var minR = unit.rangeDebuffMinRange != null ? Math.max(0, Math.floor(unit.rangeDebuffMinRange)) : 1;
@@ -1086,7 +1222,13 @@
       }
     }
     var ideal;
-    if (unit.side === 'apex' && hasMelee) ideal = 1;
+    // v0.47：舰船不要按 Apex 的 2~3 格贴脸！炮船/缴获舰接近最大射程开火；航母留后排（不放导弹冲锋）。
+    if (unit.carrier) ideal = 10;
+    else if (unit.ship) {
+      ideal = Math.max(5, best - 2);
+      if (unit.side === 'apex' && unit.templateId === 'apex_fireboat') ideal = Math.max(ideal, 22); // 裂星 r26：先开火，不冲脸
+    }
+    else if (unit.side === 'apex' && hasMelee) ideal = 1;
     else if (unit.side === 'apex') ideal = Math.max(2, Math.min(3, best - 2));
     else if (bestIndirect > best) ideal = Math.max(minIndirect + 1, Math.min(6, bestIndirect - 3));
     else ideal = Math.max(2, Math.min(5, best - 1));
@@ -1305,8 +1447,14 @@
     var hpLoss = Math.min(target.hp, Math.max(0, rem - armor));
     var kills = (rem - armor) >= target.hp;
     var val = p * hpLoss * worth + p * sh * worth * 0.3;
-    if (kills) val += p * worth * (1.6 + 1.6 * w.focus);
+    // v0.45：被毁会 spawn（妖灵→铁壁）时，击杀价值扣掉新单位价值，不把妖灵当一次性
+    var killW = worth;
+    if (target.spawnOnDeath) killW = Math.max(0, worth - spawnWorthOf(ctx, target) * 0.8);
+    if (kills) val += p * killW * (1.6 + 1.6 * w.focus);
     val += p * (0.5 + 0.3 * (weapon.suppression || 0)) * suppScale; // v0.30：随 suppressionPenalty/5 缩放
+    // v0.45：反步兵 splash（闪电链）对密集步兵群的额外价值（仅 bonusVsInfantry 武器；其他普通 splash 旧口径不变）
+    var spInfVal = infantrySplashValue(ctx, attacker, weapon, target, p, selfPos);
+    if (spInfVal) val += spInfVal;
     if (target.hp < target.maxHp) val *= (1 + 0.12 * w.focus);
     // v0.30 交叉压制：命中会给目标额外压制层（旧 +1/+2/+3；v0.30 起 round(交叉/8)+crossfireSuppressionBonus = +2/+3/+4，不受抗性抵减）；
     // 每层价值按 suppressionPenalty×0.22（5→1.1、8→1.76）计，与引擎 _applyAttack 的 cfSupp 同口径。
@@ -1422,7 +1570,13 @@
       var rawW = Math.max(0, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * Math.max(1, Math.floor(weapon.shots || 1))));
       // v0.42：共享池=lc.shield；吸收量按池计（旧独立=wideShield）；命中仍整次全吞、不溢出（AI 价值按实际削盾）
       var absW = Math.min(wideShieldPool(wideW.lc), rawW);
-      return absW * worthOf(ctx, target) * 0.3;
+      var valW = absW * worthOf(ctx, target) * 0.3;
+      // v0.46：直攻被共享盾全吞时，带 splash 的攻击仍结算范围：盾额外吃（预览已扣直攻部分）、单位照常吃范围
+      if (wideW.lc.wideShieldShared && weapon.splash > 0 && target.domain === 'ground') {
+        valW += wideSplashShieldValue(ctx, attacker, weapon, target, 100);
+        valW += splashUnitsValue(ctx, attacker, weapon, target, 1, true, selfPos);
+      }
+      return valW;
     }
     var val = attackPairValueBase(ctx, attacker, weapon, target, hitChance, selfPos);
     if (!(val > 0)) return val;
@@ -1710,6 +1864,10 @@
         var naP = nearestAngelDist(ctx, unit, x, y);
         if (naP < 90) nearestUse = naP; // v0.26：圣骑追 Angel（不被普通合成人带跑）
       }
+      if (unit.templateId === 'apex_vanguard') {
+        var nhP = nearestAngelHunterDist(ctx, unit, x, y);
+        if (nhP < 90) nearestUse = nhP; // v0.47：天使优先去找天使歼击舰（近战秒杀拿 VP）
+      }
       var idealScore = nearestUse < 90 ? -Math.abs(nearestUse - ideal) * (1.0 + 1.2 * w.kite) : 0;
       // v0.6：临时指挥车（mission）不追敌，越远越安全（配合“逃到安全处”而非“贴脸开火”）。
       if (unit.mission && unit.templateId === 'concord_cmd') idealScore = nearest < 90 ? Math.min(8, nearest) * 0.9 : 0;
@@ -1807,6 +1965,11 @@
         if (objE > 0) base -= objE * (threat > 0.5 ? 0.7 : 0.25);
       }
     }
+    // v0.47：Angel 主动贴近 hunter（近战一刀35秒 20/10 拿 +1VP）；越近越高，压过对巡洋/天谴者的远程导弹偏好
+    if (unit.templateId === 'apex_vanguard') {
+      var nhB = nearestAngelHunterDist(ctx, unit, x, y);
+      if (nhB < 90) base += Math.max(0, 20 - nhB) * 2.2; // v0.48：更主动逼近 hunter（40×24 大地图也要前压）
+    }
     return { base: base, offense: sumPairs(pairs, apAfter, discountAvail), threat: threat };
   }
 
@@ -1815,6 +1978,10 @@
     if (unit.templateId === 'concord_paladin') {
       var naC = nearestAngelDist(ctx, unit, x, y);
       if (naC < 90) nearest = naC; // v0.26：圣骑追 Angel
+    }
+    if (unit.templateId === 'apex_vanguard') {
+      var nhC = nearestAngelHunterDist(ctx, unit, x, y);
+      if (nhC < 90) nearest = nhC; // v0.47：天使追天使歼击舰
     }
     var ideal = idealRangeFor(ctx, unit, ctx.w);
     var s = objectiveScore(ctx, unit, x, y) * (isTurretSupport(unit) ? 0.5 : 1);
@@ -1843,6 +2010,10 @@
     }
     if (unit.domain === 'ground' && !isDescendingNow(ctx, unit)) s += coverAt(ctx, ctx.arena, x, y) * (0.8 + 1.4 * ctx.w.caution) * 0.5;
     s += clusterPenalty(ctx, unit, x, y) * 0.6;
+    if (unit.templateId === 'apex_vanguard') {
+      var nhS = nearestAngelHunterDist(ctx, unit, x, y);
+      if (nhS < 90) s += Math.max(0, 20 - nhS) * 1.8; // v0.48：cheap 搜索也主动逼近 hunter
+    }
     return s;
   }
 
@@ -2008,6 +2179,8 @@
           for (var wi = 0; wi < e.weapons.length; wi++) {
             var wp = e.weapons[wi];
             if (!!wp.ciws !== (pass === 0)) continue;
+            // v0.49：天使歼击炮不参与对非天使目标的警戒射击（目标不是 Angel 时跳过该武器）
+            if (wp.angelKiller && !unit.orbitalReaction) continue;
             if (!weaponUsable(e, wi, ctx.state)) continue;
             if (!weaponDomainOk(ctx, e, wp, unit)) continue;
             if (d < (wp.minRange || 0) || d > effectiveRangeFor(ctx, e, wp)) continue; // v0.43 有效射程
@@ -2161,13 +2334,15 @@
     cands.sort(function (a, b) { return b.cheap - a.cheap || a.y - b.y || a.x - b.x; });
     if (cands.length > 8) cands = cands.slice(0, 8);
     var apAfter = unit.ap - (ab.apCost != null ? ab.apCost : 1);
+    // v0.46：被敌方轨道激光锁定时，星跃 = 断光束（光束丢失目标/移除），把这份威胁价值加进跃迁收益
+    var breakVal = beamThreatFor(ctx, unit);
     var best = null;
     for (var j = 0; j < cands.length; j++) {
       var c = cands[j];
       // 跃迁不改变朝向；跃迁是技能（非移动）→ 不刷新/不吃移动后近战折扣（v0.27：discountOverride=0）。
       var ev = evalHex(ctx, unit, c.x, c.y, unit.facing, apAfter, true, false, null, 0);
-      var val = ev.base + ev.offense;
-      if (!best || val > best.value + 1e-9) best = { value: val, x: c.x, y: c.y };
+      var val = ev.base + ev.offense + breakVal;
+      if (!best || val > best.value + 1e-9) best = { value: val, x: c.x, y: c.y, breakBeam: breakVal > 0 };
     }
     return best;
   }
@@ -2635,6 +2810,8 @@
   function bestStrikeV05(ctx, unit, ab) {
     var state = ctx.state;
     if (ab.requiresOrbitalControl && orbitalDisabledFor(state, unit.side)) return null; // v0.6：轨道节点损失 → 不可用
+    // v0.46：轨道上存活敌方 Angel（AP≥1）会拦截轰炸（无伤害/无弹坑）；不把要施放的轰炸估成正价值
+    if (ab.requiresOrbitalControl && ab.effect === 'strike' && orbitalBombardInterceptor(state, unit)) return null;
     // v0.7：来源限制（战略火力支援只能从战区层施放；目标仍可 anyGround 打战区/战术）
     if (ab.sourceArenaType) {
       var srcArena = state.arenas[unit.arenaId];
@@ -2658,15 +2835,18 @@
             if (dd < minR || dd > range) continue;
           }
           // 快速筛选：初始位置下半径内没有“可受伤”单位 → 价值 ≤0，跳过（反应只会远离中心）。
-          var near = false;
+          // v0.48：中心格必须落在至少一个敌方单位占格上（不能打无人空地/只在边缘蹭）；避免浪费轨道火力。
+          var near = false, centerEnemy = false;
           for (var ui = 0; ui < arena.units.length; ui++) {
             var uu = arena.units[ui];
             if (td && td.indexOf(uu.domain) < 0) continue;
             if (affects === 'enemies' && uu.side === unit.side) continue;
             if (affects === 'allies' && uu.side !== unit.side) continue;
-            if (unitMinDistToHex(uu, x, y) <= radius) { near = true; break; }
+            var umdS = unitMinDistToHex(uu, x, y);
+            if (umdS <= radius) near = true;
+            if (umdS === 0 && uu.side !== unit.side && uu.hp > 0) centerEnemy = true;
           }
-          if (!near) continue;
+          if (!near || !centerEnemy) continue;
           var v = strikeValueV05(ctx, arena, unit.side, x, y, ab);
           // v0.13（engine C3ADDD19）：仅「轨道齐射」命中 Angel → +1CP（CP≈5 分）；联合火力网/电磁蜂群/战略支援不计。
           // v0.37：两种帝国轨道轰炸（旧 concord_orbital_strike / 天谴者 concord_harbinger_bombard）命中 Angel 都给 +1CP
@@ -2764,6 +2944,7 @@
   function bestStrike(ctx, unit, info) {
     var state = ctx.state, ab = info.ability || {};
     if (ab.requiresOrbitalControl && orbitalDisabledFor(state, unit.side)) return null; // v0.6
+    if (ab.requiresOrbitalControl && ab.effect === 'strike' && orbitalBombardInterceptor(state, unit)) return null; // v0.46 轰炸拦截
     // v0.5：有 damageByDistance 走新衰减/无差别/反应路径；旧 v0.4 内容（无该字段）走旧路径。
     if (Array.isArray(ab.damageByDistance) && ab.damageByDistance.length) return bestStrikeV05(ctx, unit, ab);
     var anyGround = ab.targetArena === 'anyGround';
@@ -2875,7 +3056,7 @@
         if (!wArena) continue;
         for (var wy = 0; wy < wArena.height; wy++) {
           for (var wx = 0; wx < wArena.width; wx++) {
-            var wVal = 0;
+            var wVal = 0, centerEnemyW = false;
             for (var wui = 0; wui < wArena.units.length; wui++) {
               var wu = wArena.units[wui];
               // v0.9：按 中心→单位最近格 的距离分档（引擎 _resolveWreckImpact 用 _hexToUnitMinDistance）
@@ -2883,10 +3064,11 @@
               if (wmd > wRadius) continue;
               var wIsEnemy = wu.side !== unit.side;
               if (wIsEnemy ? !wHitEnemies : !wHitAllies) continue;
+              if (wmd === 0 && wIsEnemy && wu.hp > 0) centerEnemyW = true; // v0.48：中心必须落在敌方占格
               var wDmgU = wDbd ? (wDbd[Math.min(wmd, wDbd.length - 1)] || 0) : wDmg;
               wVal += strikeDamageValue(ctx, wu, wDmgU, wIsEnemy ? 1 : -1.6);
             }
-            if (wVal > 0 && (!wBest || wVal > wBest.value + 1e-9)) wBest = { value: wVal, target: { arenaId: waid, x: wx, y: wy } };
+            if (centerEnemyW && wVal > 0 && (!wBest || wVal > wBest.value + 1e-9)) wBest = { value: wVal, target: { arenaId: waid, x: wx, y: wy } };
           }
         }
       }
@@ -2948,7 +3130,7 @@
       if (!wArena) continue;
       for (var wy = 0; wy < wArena.height; wy++) {
         for (var wx = 0; wx < wArena.width; wx++) {
-          var wVal = 0;
+          var wVal = 0, centerEnemyW = false;
           for (var wui = 0; wui < wArena.units.length; wui++) {
             var wu = wArena.units[wui];
             if (!wu || wu.hp <= 0) continue;
@@ -2956,10 +3138,11 @@
             if (wmd > radius) continue;
             var wIsEnemy = wu.side !== unit.side;
             if (wIsEnemy ? !hitEnemies : !hitAllies) continue;
+            if (wmd === 0 && wIsEnemy) centerEnemyW = true; // v0.48：星陨中心必须落在敌方占格
             var wDmgU = dmgByDist ? (dmgByDist[Math.min(wmd, dmgByDist.length - 1)] || 0) : dmg;
             wVal += strikeDamageValue(ctx, wu, wDmgU, wIsEnemy ? 1 : -1.6);
           }
-          if (wVal > 0 && (!best || wVal > best.value + 1e-9)) best = { value: wVal, arenaId: waid, x: wx, y: wy };
+          if (centerEnemyW && wVal > 0 && (!best || wVal > best.value + 1e-9)) best = { value: wVal, arenaId: waid, x: wx, y: wy };
         }
       }
     }
@@ -3401,6 +3584,7 @@
         total += (exE.hpDamage * worth + exE.shieldDamage * worth * 0.3) * thrMul;
       }
     }
+    total += beamThreatFor(ctx, unit); // v0.46：被轨道激光锁定的持续威胁（只有星跃能断）
     return total;
   }
   // v0.29：防空导弹（antiAir && missile 武器）已自带武器级永远警戒（引擎自动开火、无需开警戒），
@@ -3417,6 +3601,8 @@
       var e = ctx.enemies[i];
       for (var wi = 0; wi < unit.weapons.length; wi++) {
         var wp = unit.weapons[wi];
+        // v0.49：天使歼击炮不参与对非天使目标的警戒（普通主动攻击仍可用）
+        if (wp.angelKiller && !e.orbitalReaction) continue;
         if (!weaponUsable(unit, wi, ctx.state)) continue;
         if (!weaponDomainOk(ctx, unit, wp, e)) continue;
         var d = unitsMinDist(unit, e); // v0.7 边缘距离
@@ -3638,6 +3824,8 @@
           var bt = bts[bti];
           var bShip = WG.getUnit(state, bt.targetUid);
           if (!bShip || bShip.hp <= 0 || bShip.boardedBy) continue;
+          // v0.48：还有 hunter 时 Angel 不先跳帮别的舰（优先近战斩 hunter 拿 +1VP）
+          if (unit.orbitalReaction && hasAngelHunterAlive(ctx) && bShip.templateId !== 'concord_angel_hunter') continue;
           var bWorth = worthOf(ctx, bShip);
           var vBoard = (bShip.hp + (bShip.shield || 0) * 0.3 + 1.6) * bWorth * 0.92 + 2; // 剩余舰体(含盾折价)+击毁奖励；下回合必毁折现；Angel 不可选中
           var vB = curBase + vBoard + sumPairs(nowPairs, ap - apCost, 0);
@@ -3719,6 +3907,8 @@
         // v0.35：移动优先扣 moveBonusAP（只用于移动）；移动后正常 AP = ap − (cost − 额外AP支付部分)
         var bonusPay = Math.min(unit.moveBonusAP || 0, mvCost);
         var mv = bestMove(ctx, unit, ap - (mvCost - bonusPay)); // 移动后剩余 AP
+        // v0.48：工程师（炮塔支援）不要无意义移动空耗移动AP；无实际收益（部署/回收/占点/躲威胁/阈值）就留在原地
+        if (mv && isTurretSupport(unit) && !engineerMoveUseful(ctx, unit, mv, curBase)) mv = null;
         if (mv) {
           if ((unit.moveBonusAP || 0) > 0) boostMove = { type: 'move', x: mv.x, y: mv.y, value: mv.value };
           if (mv.value > bestVal + 1e-6) {
@@ -3757,7 +3947,41 @@
       }
     }
 
+    // v0.48：空天战机不发呆——无攻击/无更好技能时，若还有移动力就兜底前压/占位（不原地空过）
+    if (unit.fighter && !best) {
+      try {
+        var mf = moveInfoOf(state, unit);
+        if (mf && mf.ok && mf.canAfford) {
+          var mvf = bestMove(ctx, unit, ap - ((mf.cost || 0) - Math.min(unit.moveBonusAP || 0, mf.cost || 0)));
+          if (mvf && (mvf.x !== unit.x || mvf.y !== unit.y)) return { type: 'move', x: mvf.x, y: mvf.y, value: mvf.value };
+        }
+      } catch (eF) { /* ignore */ }
+    }
     return best;
+  }
+
+  // v0.48：工程师移动是否值得（只有部署/回收/占点/躲明显威胁/收益>1.5 才动）
+  function engineerMoveUseful(ctx, unit, mv, curBase) {
+    if (!mv) return false;
+    // v0.48：只有“移动本身”能到部署位（下一轮炮塔能打）/到回收位/占点/躲致命威胁才动；纯走位不耗AP
+    if ((unit.charge || 0) > 0) {
+      // 部署：移动到离敌≤8 的格子（下一轮可放炮塔）；不因“旁边有空格”就动
+      for (var ed = 0; ed < ctx.enemies.length; ed++) {
+        var eD = ctx.enemies[ed];
+        if (eD && eD.hp > 0 && WG.hexDistance(mv.x, mv.y, eD.x, eD.y) <= 8) return true;
+      }
+    }
+    for (var oi = 0; oi < (ctx.objectives || []).length; oi++) {
+      if (ctx.objectives[oi].x === mv.x && ctx.objectives[oi].y === mv.y) return true; // 占点
+    }
+    try {
+      var before = incomingDamageValue(ctx, unit, unit);
+      var probe = Object.assign({}, unit, { x: mv.x, y: mv.y });
+      var after = incomingDamageValue(ctx, unit, probe);
+      // v0.48：躲“致命威胁”才动（当前 >8 且降幅 >35%），轻微走位不耗AP
+      if (before > 8 && before - after > Math.max(3, before * 0.35)) return true;
+    } catch (eT) { /* ignore */ }
+    return false; // v0.48：纯走位（哪怕评分小涨）不耗AP；只有部署/回收/占点/躲明显威胁才动
   }
 
   // v0.38：AP0 时是否仍有 0AP 行动（近身格斗 AP1 + 移动后近战折扣 = 0AP；或 0AP 技能）。
@@ -4177,6 +4401,13 @@
     var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
     return effectiveRangeFor(ctx, u, u.weapons[wi]);
   }
+  // v0.47 调试/自检：单位当前理想交战距离（ship 近最大射程 / carrier 后排 / Angel 近战=1）。
+  function debugIdealRange(state, uid) {
+    var u = WG.getUnit(state, uid);
+    if (!u) return null;
+    var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
+    return idealRangeFor(ctx, u, ctx.w);
+  }
   function debugHit(state, attackerUid, targetUid, wi) {
     var attacker = WG.getUnit(state, attackerUid), target = WG.getUnit(state, targetUid);
     if (!attacker || !target) return null;
@@ -4360,6 +4591,7 @@
     _debugReach: debugReach,
     _debugHit: debugHit,
     _debugEffectiveRange: debugEffectiveRange,
+    _debugIdealRange: debugIdealRange,
     _debugAttackValue: debugAttackValue,
     _debugStrike: debugStrike,
     _debugReactionSteps: debugReactionSteps,

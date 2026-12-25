@@ -1503,7 +1503,8 @@
       '<p class="dim" style="font-size:11px">UI：天使卡「精神干扰」按钮（1 AP / 0 CP / 冷却1 / 半径4 / 无目标选择；禁用原因=半径内无敌人/冷却/AP）；toast/日志【精神干扰】；被干扰敌方 chip/trait「精神干扰 · 武器射程减半（至第N轮）」+ 地图「扰」；武器卡射程按有效射程（10→5）并显示基础与倍率，目标列表/预览同步；炮塔卡「警戒中」+ chip/trait「布置后自动处于警戒模式」；帮助 58、v0.42 节历史；key v43/旧档 v43 摘要；编辑器 apex_spirit_jam 自动可见。</p>'
     );
 
-    sec('v44', 'target', '五十九、v0.44：舰骸标签统一 · 轨道警示5闪由慢到快 · 有效射程按形态/干扰 · 轨道目标只能地面/空中 · 跳帮免费星陨 · 舰骸阻挡/穿骸−40 · key v44',
+    sec('v44', 'target', '五十九、v0.44（历史）：舰骸标签统一 · 轨道警示5闪由慢到快 · 有效射程按形态/干扰 · 轨道目标只能地面/空中 · 跳帮免费星陨 · 舰骸阻挡/穿骸−40 · key v44',
+      '<p class="help-callout"><b>v0.45 已更新</b>：新增妖灵（空中高速反步兵：闪电链范围/对步兵×1.5；噪音威慑敌方步兵命中−15；被毁原地变铁壁守卫）；units 33；tactical/theater/linked.theater 各 +1。v0.44 的舰骸标签/警示5闪/有效射程/轨道目标域/免费星陨仍有效；现状见「六十、v0.45」。</p>' +
       '<p><b>v0.44</b>：<b>① 舰骸标签统一「舰骸」</b>——地图标记 / 地图 chip / 战场态势列表 / 残骸面板只写「<b>舰骸</b>」（不再出现「舰骸·原地」「舰骸（原地）」「（原地）」；内部 <code>inPlace</code>/<code>arenaId/x/y/cells</code> 字段保留）。<b>② 轨道轰炸危险警示</b>：黄底黑字 <code>!</code> 六角危险警示由 v0.43 的 2 闪 0.7s 改为 <b>5 闪、由慢到快</b>（亮 6%；灭的间隔 13%→12%→10%→8%；总 <b>0.9s</b>）；仍保留<b>先聚焦 → 警示 → 柱子从顶部下伸 0.35s → 爆炸/震屏/环 → 回原镜头</b>；烟幕不闪警示；0.5×/2×/4× 比例缩放；用户手动改镜头不抢；连续支援以最新为准。<b>③ 有效射程</b>：武器卡 / 目标列表 / 预览按 <code>WG.getEffectiveWeaponRange</code> 显示——空天战机太空 <b>3</b>（空中 10 / 8 不变）、裂星重雷 <b>r20</b>、开足马力 <b>3 AP</b>（<code>moveAP:3</code>）、轨道轰炸 <b>28/18/10</b>（<code>damageByDistance</code>）、轨道激光目标域 <b>ground+air</b>（不显示轨道目标）；并叠加精神干扰（×0.5 向下取整、最低1）。<b>④ 轨道支援目标域</b>：轰炸只能选<b>地面战场</b>；激光只能选<b>地面 / 空中</b>单位；<b>不能把目标定在轨道层</b>（点击轨道层 → 不进入/取消目标并提示；引擎也对轨道目标提交拒绝）；目标列表 / 结算范围按 <code>targetDomains</code>。<b>⑤ 跳帮免费星陨</b>：被跳帮的舰被击毁后，下回合天使之羽获得<b>免费星陨之手</b>（<code>freeWreckPushWreckId</code>/<code>freeWreckPushUntilRound</code>）：<b>本回合有效、0 AP、仅一次、只推该舰骸</b>；仍须同战场相邻（占格≤1）；使用后/过期消失并恢复 1 AP 正常星陨。<b>⑥ 舰骸阻挡/穿骸</b>：战舰不能穿过/进入舰骸格（移动错误「目标格被舰骸阻挡（战舰不能穿过舰骸）」）；太空单位穿骸命中 <b>−40</b>（规则/提示）。<b>⑦ 炮塔</b>：desc 复原为「从舰骸中修复的自动炮塔；每回合开始自动开火一次（不主动行动，可被击毁，被毁不产舰骸）。」；自动警戒仍在行为/帮助（v0.43）。旧规则 / 内容全部保留；units 32 / abilities 24 / 想定 5 / 地形 11；key <code>xinghai.content.v44</code>（旧 v43 及更早忽略、不删除）。</p>' +
       '<h4>当前内容 v0.44 速查</h4>' +
       '<table class="help-table"><thead><tr><th>项目</th><th>当前值</th><th>说明</th></tr></thead><tbody>' +
@@ -1517,6 +1518,41 @@
       '<p class="dim" style="font-size:11px">UI：舰骸标签只「舰骸」；警示 5 闪 slow-fast 0.9s（data-flashes=5/data-pattern=slow-fast）；武器卡有效射程（太空3/空中10/8、裂星20、轨道28/18/10、激光域）；轨道目标不能选轨道；天使卡「免费星陨之手（本回合，0 AP）」chip + trait + 1 AP→0 AP 说明；炮塔 desc 复原、自动警戒帮助；帮助 59、v0.43 节历史；key v44/旧档 v44 摘要。</p>'
     );
 
+    sec('v45', 'alert', '六十、v0.45（历史）：妖灵（空中高速反步兵 · 闪电链范围×1.5 · 噪音威慑命中−15 · 被毁原地变铁壁守卫）· units 33 · key v45',
+      '<p class="help-callout"><b>v0.46 已更新</b>：星火范围修正（直攻全吞仍结算范围、afterDirect）；联动Angel入轨（8,5）/战区无Angel/炮船后移；快速跃迁改名星跃；星跃不能以广域护盾内为起点/终点；星跃摆脱轨道激光锁定（光束消失）；轨道轰炸遇轨道 AP≥1 敌方天使被拦截（AP−1、无伤害无弹坑）。v0.45 妖灵仍有效；现状见「六十一、v0.46」。</p>' +
+      '<p class="help-callout"><b>v0.45 修正（共享护盾 + 范围伤害）</b>：直攻被共享护盾<b>整次全吞</b>时，带 <code>splash</code> 的攻击<b>仍结算范围</b>——直击部分目标 0 伤、护盾先吃直击（例 40→28）；范围再按<b>直攻后剩余盾</b>额外吃 <code>基础 splash×(1+25%×N)</code>（例 N=16 → 60，盾 28→0）；<b>范围内单位照常吃范围伤害</b>（例步兵被范围 10 伤击毁）；预览不再为空（<code>WG.wideShieldAreaPreview</code> 返回 <code>afterDirect:true</code>）；预览标「【直击全吞后】」、toast/日志同时显示「直击全吞 X」+「范围额外吸收」。仅直攻、无 <code>splash</code> 时仍无范围、不削盾。</p>' +
+      '<p><b>v0.45</b>：联合体新增空中单位「<b>妖灵</b>」（<code>apex_wraith</code>）——<b>空中高速反步兵</b>：HP <b>14</b> / 盾 <b>10</b> / 甲 <b>1</b> / 闪 <b>65</b> / 移 <b>16</b> / AP <b>3</b> / 占 1 格 / 空中（<code>pilotSynth:true</code>：由合成人驾驶；不产舰骸）。<b>武器「闪电链」</b>：射程 <b>7</b>、<b>7 伤</b>、<b>75%</b>、<b>范围 6（半径 1）</b>、AP1、<b>压制 2</b>、对地；<b>对步兵伤害 ×1.5</b>（直击与范围均乘，已计入预览）。<b>噪音威慑</b>：半径 <b>3</b> 格内<b>敌方步兵命中 −15</b>（不叠层、取最大；对非步兵无效；已计入命中率；妖灵被毁后消失）。<b>被毁</b>：原地（占位则就近 1–3 格）变成 <b>铁壁守卫</b>（<code>apex_bulwark</code>，满状态、地面；<b>不产舰骸</b>）；日志前缀【妖灵】。编成：tactical / theater / linked.theater 各 <b>+1 妖灵</b>；units 32→<b>33</b>、abilities 24、想定 5、地形 11。</p>' +
+      '<ul>' +
+      '<li><b>妖灵卡</b>：HP14 / 盾10 / 甲1 / 闪65 / 移16 / AP3 / 空中；闪电链卡显示范围 6（半径 1）、压制 2、<b>对步兵 ×1.5</b>；chip「噪音威慑 · 半径3 · 敌方步兵命中 −15」「被毁 → 原地变铁壁守卫」+ trait。</li>' +
+      '<li><b>命中/伤害显示</b>：目标列表/预览的命中率已含噪音 −15（妖灵半径3内敌方步兵攻击时）；对步兵目标标「对步兵 ×1.5」并计入直击/范围预览；范围 6 半径 1 由武器 splash 自动显示；日志/结果含被毁变铁壁守卫提示。</li>' +
+      '<li><b>与旧规则的关系</b>：v0.44 舰骸标签/警示 5 闪/有效射程/轨道目标域/免费星陨、v0.43 精神干扰/炮塔自动警戒、v0.42 共享40盾/范围削盾、v0.41 侦察/火力支援/目标标记、更早规则全部保留；key <code>xinghai.content.v45</code>（旧 v44 及更早忽略、不删除）。</li>' +
+      '</ul>' +
+      '<table class="help-table"><thead><tr><th>项目</th><th>当前值</th><th>说明</th></tr></thead><tbody>' +
+      '<tr><td><b>妖灵</b></td><td class="num">HP14 / 盾10 / 甲1 / 闪65 / 移16 / AP3 · 空中</td><td>apex_wraith；1 格；pilotSynth；不产舰骸</td></tr>' +
+      '<tr><td><b>闪电链</b></td><td class="num">r7 / 7伤 / 75% / 范围6 半径1 / 压制2 / 对步兵×1.5</td><td>直击与范围均 ×1.5（步兵）；已计入预览</td></tr>' +
+      '<tr><td><b>噪音威慑</b></td><td class="num">半径3 · 敌方步兵命中 −15</td><td>不叠层取最大；已计入命中率；非步兵无效；被毁消失</td></tr>' +
+      '<tr><td><b>被毁</b></td><td class="num">原地变铁壁守卫（满状态；无残骸）</td><td>占位就近 1–3 格；日志【妖灵】</td></tr>' +
+      '</tbody></table>' +
+      '<p class="dim" style="font-size:11px">UI：妖灵卡/武器行（对步兵×1.5/范围6/压制2）；噪音威慑 chip/trait + 步兵武器说明「命中 −15」（已计）；被毁 → 铁壁守卫 chip/trait + 击杀 toast；帮助 60、v0.44 节历史；key v45/旧档 v45 摘要；编辑器 apex_wraith 自动可见。</p>'
+    );
+
+    sec('v46', 'orbit', '六十一、v0.46（历史）：星火全吞仍结算范围 · 联动Angel入轨/战区无Angel/炮船后移 · 星跃（原快速跃迁）· 星跃禁盾内起终点 · 断轨道激光 · 轨道拦截 · key v46',
+      '<p class="help-callout"><b>v0.47 / v0.48 / v0.49 已更新</b>：轨道/联动轨道 40×24；裂星炮船 r26/命中55；航母无导弹；天使歼击舰 +1VP；联合体不设指挥链、旗舰损失不影响命中（0）；妖灵噪音半径6；帝国地面射程×0.9；地形/机器人；天使歼击炮只在警戒时对天使之羽（主动攻击不限）。现状见「六十三、v0.48 / v0.49」。</p>' +
+      '<p><b>v0.46</b>：<b>① 星火/范围修正</b>：直攻被共享广域护盾<b>整次全吞</b>时，带 <code>splash</code> 的攻击<b>仍结算范围</b>——直击部分目标 0 伤、护盾先吃直击（例 40→28），范围再按<b>直攻后剩余盾</b>额外吃 <code>基础 splash×(1+25%×N)</code>（例 N=16→60，盾 28→0）；<b>范围内单位照常吃范围伤害</b>；预览不再为空（<code>WG.wideShieldAreaPreview</code> 返回 <code>afterDirect:true</code>；UI 标「【直击全吞后】」），toast/日志同时显示「直击全吞 X」+「范围额外吸收」。仅直攻无 splash 仍无范围、不削盾。<b>② 联动开局</b>：天使之羽入轨（<code>linked orbit @(8,5)</code>）、战区无 Angel、炮船后移；编成：linked orbit 14 / linked theater 28 / linked tactical 14；tactical 31 / theater 43 / orbit 17。<b>③ 快速跃迁改名「星跃」</b>（<code>apex_blink</code>；名字/说明/卡/编辑器/日志按内容显示）。<b>④ 星跃限制</b>：<b>不能以广域护盾内为起点或终点</b>（起点在共享护盾保护内 → 技能不可用并显示引擎原因；终点在护盾内 → 目标非法/不可选；旧独立 wide 不限制）。<b>⑤ 星跃断激光</b>：被轨道激光锁定的天使之羽施放星跃后，光束消失、日志丢失目标（<code>result.brokenBeams</code>；<code>WG.getBeams</code> 移除；UI 光束层同步）。<b>⑥ 轨道拦截</b>：轨道轰炸若轨道上有 <b>AP≥1 的敌方天使之羽</b> → 被拦截：天使 AP−1、<b>无伤害、无弹坑</b>（<code>result.intercepted/interceptedBy/interceptorName</code>）；UI toast/日志【轨道拦截】；目标/确认/预览提示会被拦截；无 AP 的天使不拦截；缴获齐射/轨道激光按引擎。<b>⑦ 拟造圣骑不改</b>；旧规则 / 内容全部保留；key <code>xinghai.content.v46</code>（旧 v45 及更早忽略、不删除）。</p>' +
+      '<table class="help-table"><thead><tr><th>项目</th><th>当前值</th><th>说明</th></tr></thead><tbody>' +
+      '<tr><td><b>星火全吞 + 范围</b></td><td class="num">直击全吞 12 + 范围 N=16→60（盾 28→0）</td><td>afterDirect:true；直击部分 0 伤、单位仍吃范围；预览/toast/日志</td></tr>' +
+      '<tr><td><b>联动编成</b></td><td class="num">Angel 入轨 @(8,5)；战区无 Angel；炮船后移</td><td>linked orbit 14 / theater 28 / tactical 14；tactical 31 / theater 43 / orbit 17</td></tr>' +
+      '<tr><td><b>星跃</b></td><td class="num">1 AP / 射程 25 / 原快速跃迁</td><td>不能以广域护盾内为起点/终点（禁用/原因/非法目标）；摆脱轨道激光锁定（光束消失）</td></tr>' +
+      '<tr><td><b>轨道拦截</b></td><td class="num">轨道有 AP≥1 敌方天使 → 拦截（AP−1；无伤/无弹坑）</td><td>result.intercepted/interceptorName；toast/日志【轨道拦截】；无 AP 不拦截</td></tr>' +
+      '</tbody></table>' +
+      '<p class="dim" style="font-size:11px">UI：星火全吞+范围预览/结果（【直击全吞后】/afterDirect）；联动开局 Angel 入轨、战区无 Angel；星跃按钮/说明（禁盾内起终点、断激光）；轨道拦截提示+toast/日志；帮助 61、v0.45 节历史；key v46/旧档 v46 摘要；编辑器星跃名/限制说明可见。</p>'
+    );
+
+    sec('v47', 'layers', '六十二、v0.47：轨道/联动轨道 40×24 · 炮船 r26/55 · 航母无导弹 · 天使歼击舰 +1VP · 联合体不设指挥链/旗舰不−8',
+      '<p><b>v0.47</b>：轨道与联动轨道地图改为 <b>40×24</b>（小地图/坐标/落点随新图）；裂星炮船 <b>裂星重雷 r26 / 命中55</b>（原 r20），linked/orbit 编成 <b>7 / 8 艘</b>；航空母舰<b>无导弹</b>（只近防炮）；天使歼击舰 <b>shipKillVP 1</b>（击沉方 +1VP）；联合体<b>不设指挥链</b>、<b>旗舰损失不再−8</b>（Apex 命中惩罚 0，仅状态显示）；key <code>xinghai.content.v47</code>。</p>');
+    sec('v48', 'target', '六十三、v0.48：妖灵噪音半径6 · 帝国地面单位射程×0.9 · 地形复杂化/机器人更多更散 · v0.49 天使歼击炮只在警戒时对天使之羽 · key v48',
+      '<p><b>v0.48</b>：妖灵噪音威慑半径 <b>6</b>（原 3；敌方步兵命中 −15 不变）；<b>帝国地面单位有效射程 ×0.9</b>（<code>WG.getEffectiveWeaponRange</code>；卡/目标列表/预览/帮助按有效射程）；地形更复杂、机器人更多更散（内容自动显示）；编成/数值以内容为准；key <code>xinghai.content.v48</code>（旧 v47 及更早忽略、不删除）。</p>' +
+      '<p class="help-callout"><b>v0.49 规则（已并入）</b>：<b>天使歼击炮只在警戒时对天使之羽</b>——不参与对非天使之羽目标的警戒射击（不消耗在非天使目标上）；<b>普通主动攻击不受限</b>，仍可打任意合法目标。UI 武器行/说明同步（「警戒仅对天使之羽」）；引擎 <code>_overwatchWeaponAllowed</code>。</p>');
     var nav = sections.map(function (s, i) {
       return '<a href="#help-sec-' + s.id + '" data-help-jump="' + s.id + '"><span class="hn-n">' + (i + 1 < 10 ? '0' : '') + (i + 1) + '</span>' + UI.icon(s.icon) + UI.esc(s.title.replace(/^[一二三四五六七八九十]+、/, '')) + '</a>';
     }).join('');

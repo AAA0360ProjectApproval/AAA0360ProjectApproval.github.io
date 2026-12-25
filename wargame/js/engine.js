@@ -361,6 +361,11 @@
       rangeDebuffUntilRound: -1,
       rangeDebuffFactor: 1,
       rangeDebuffMinRange: 1,
+      // v0.45：妖灵——噪音威慑（敌方步兵在半径内命中−15）；被毁原地变为指定单位。
+      noiseAura: (tpl.noiseAura && typeof tpl.noiseAura === 'object') ? JSON.parse(JSON.stringify(tpl.noiseAura)) : null,
+      spawnOnDeath: tpl.spawnOnDeath || null,
+      spawnOnDeathLabel: tpl.spawnOnDeathLabel || null,
+      pilotSynth: !!tpl.pilotSynth,
       done: true
     };
     return u;
@@ -778,8 +783,9 @@
         if (hitPenalty.concord[lower] != null) hitPenalty.concord[lower] += Number(lc.cascade[lower]) || 0;
       });
     });
-    if (flagshipLost) hitPenalty.apex = Number((cc.flagship && cc.flagship.apexHit) != null ? cc.flagship.apexHit : -8);
-    return { layers: layers, flagshipLost: flagshipLost, hitPenalty: hitPenalty, orbitalDisabled: orbitalDisabled };
+    // v0.47：联合体不设指挥链，旗舰损失不影响命中（不再 −8；flagshipLost 仅作状态显示）。
+    hitPenalty.apex = 0;
+    return { layers: layers, flagshipLost: flagshipLost, hitPenalty: hitPenalty, orbitalDisabled: orbitalDisabled, apexHasCommand: false };
   }
   function _commandHitPenalty(state, side, arenaId) {
     var st = getCommandStatus(state);
@@ -1508,6 +1514,23 @@
     }
     return 0;
   }
+  // v0.45：妖灵噪音威慑——敌方步兵在妖灵噪音半径内命中 −hitPenalty（不叠层，取最大）。
+  function _noiseDeterrencePenalty(state, attacker) {
+    if (!attacker || !attacker.infantry) return 0;
+    var arena = state.arenas[attacker.arenaId];
+    if (!arena || !arena.units) return 0;
+    var pen = 0;
+    for (var i = 0; i < arena.units.length; i++) {
+      var u = arena.units[i];
+      if (!u || u.side === attacker.side || u.hp <= 0 || !u.noiseAura) continue;
+      var r = u.noiseAura.radius != null ? Math.max(0, Number(u.noiseAura.radius)) : 0;
+      if (_unitMinDistance(attacker, u) > r) continue;
+      if (u.noiseAura.infantryOnly !== false && !attacker.infantry) continue;
+      var p = u.noiseAura.hitPenalty != null ? Math.max(0, Number(u.noiseAura.hitPenalty)) : 15;
+      if (p > pen) pen = p;
+    }
+    return pen;
+  }
   function _calcHitChance(state, attacker, target, weapon, opts) {
     opts = opts || {};
     var r = state.rules;
@@ -1532,6 +1555,9 @@
     if (attacker.ship && (target.domain === 'air' || target.domain === 'space')) p += 10;
     // v0.26 重武器稳定射击：本回合尚未移动 → 命中 +steadyAim（如主战坦克/自行火炮/重武器班/防空车/激光战车/陆行巡洋舰/天使歼击炮车）。
     if (attacker.steadyAim && !attacker.moved) p += attacker.steadyAim;
+    // v0.45：妖灵旋翼噪音威慑敌方步兵（半径内命中 −15，不叠层）。
+    var noisePen = _noiseDeterrencePenalty(state, attacker);
+    if (noisePen > 0) p -= noisePen;
     // v0.44：太空/轨道射击穿过舰骸 → 命中大幅降低（−40；不阻断视线；地面仍按 blocksLos）。
     if (_spaceWreckBetween(state, state.arenas[attacker.arenaId], attacker, target)) p -= 40;
     // v0.26 圣裁：圣骑武器只对天使之羽有额外命中；对非 Angel 伤害在 _applyAttack 中 ×nonAngelMult。
@@ -1609,6 +1635,12 @@
       base = Number(weapon.rangeByDomain[unit.domain]);
     }
     if (!(base > 0)) return base;
+    // v0.48：帝国方地面单位有效射程整体 ×concordGroundRangeMult（默认0.9；四舍五入、最低1）；
+    // 不改武器原 range；不作用于轨道/太空/空中单位，也不作用于联合体。
+    if (unit && unit.side === 'concord' && unit.domain === 'ground' && state.rules && state.rules.concordGroundRangeMult != null) {
+      var cgrm = Number(state.rules.concordGroundRangeMult);
+      if (isFinite(cgrm) && cgrm > 0 && cgrm !== 1) base = Math.max(1, Math.round(base * cgrm));
+    }
     if (unit && unit.rangeDebuffUntilRound != null && state.round <= unit.rangeDebuffUntilRound && unit.rangeDebuffFactor != null && unit.rangeDebuffFactor < 1) {
       var mult = Math.max(0, Number(unit.rangeDebuffFactor));
       var minR = unit.rangeDebuffMinRange != null ? Math.max(0, Math.floor(unit.rangeDebuffMinRange)) : 1;
@@ -1757,7 +1789,7 @@
     }
     if (unit.flagship && unit.side === 'apex') {
       state.stats.apex.flagshipLost = (state.stats.apex.flagshipLost || 0) + 1;
-      _log(state, '【旗舰被击沉】' + unit.name + ' 沉没，联合体全体命中 −8（整场）', { type: 'destruction', side: 'apex' });
+      _log(state, '【旗舰被击沉】' + unit.name + ' 沉没；联合体不设指挥链，旗舰损失不影响命中', { type: 'destruction', side: 'apex' });
     }
     if (unit.mission) _log(state, '【临时任务】任务单位「' + unit.name + '」被击毁', { type: 'destruction', side: unit.side });
     if (unit.wreckOnDeath) {
@@ -1788,6 +1820,33 @@
         boardedRescuer.freeWreckPushWreckId = wreck.id;
         boardedRescuer.freeWreckPushUntilRound = state.round;
         _log(state, '【跳帮】' + boardedRescuer.name + ' 获得一次免费「星陨之手」（本回合有效，0 AP；目标残骸：' + wreck.name + '）', { type: 'ability', side: boardedRescuer.side });
+      }
+    }
+    // v0.45：妖灵被击毁 → 原地变成铁壁守卫（apex_bulwark；地面；满状态；占位则就近空格）。
+    if (unit.spawnOnDeath && arena && arena.type !== 'orbit' && arena.type !== 'space') {
+      var sTpl = state.content.units && state.content.units[unit.spawnOnDeath];
+      if (sTpl) {
+        var sFp = null;
+        var sPos = null;
+        if (_canPlaceUnit(state, arena, unit.x, unit.y, unit.side, sTpl.size || 1, 'ground', null, null)) { sPos = { x: unit.x, y: unit.y }; sFp = null; }
+        if (!sPos) {
+          // 原地不可放（被占/不可通行）→ 最近的可站空格（半径 1..3）
+          var sCand = null, sD = 999;
+          for (var sy = 0; sy < arena.height; sy++) for (var sx = 0; sx < arena.width; sx++) {
+            var sdd = hexDistance(unit.x, unit.y, sx, sy);
+            if (sdd > 3 || sdd >= sD) continue;
+            if (!_canPlaceUnit(state, arena, sx, sy, unit.side, sTpl.size || 1, 'ground', null, null)) continue;
+            sCand = { x: sx, y: sy }; sD = sdd;
+          }
+          sPos = sCand;
+        }
+        if (sPos) {
+          var sUnit = _makeUnit(state, arena, unit.spawnOnDeath, { side: unit.side, x: sPos.x, y: sPos.y, facing: unit.facing, domain: 'ground' });
+          sUnit.done = true; sUnit.overwatch = false;
+          arena.units.push(sUnit);
+          var sLabel = unit.spawnOnDeathLabel || sUnit.name;
+          _log(state, '【妖灵】' + unit.name + ' 被击毁，' + (sPos.x === unit.x && sPos.y === unit.y ? '原地' : '就近') + '变成' + sLabel + '（' + sUnit.name + '）于 (' + sPos.x + ',' + sPos.y + ')', { type: 'wreck', side: unit.side });
+        }
       }
     }
   }
@@ -1903,6 +1962,8 @@
       var extra = Math.max(0, overlaps - 1);
       var factor = 1 + bonus * extra;
       var amount = Math.max(1, Math.round(splash * factor));
+      // v0.45：反步兵范围加成（如闪电链）；对步兵的范围伤也 ×bonusVsInfantry。
+      if (weapon.bonusVsInfantry && u.infantry) amount = Math.max(1, Math.round(amount * Math.max(1, Number(weapon.bonusVsInfantry))));
       var d = _damageUnit(state, u, amount, attacker.side);
       result.splashTargets.push({
         uid: u.uid, name: u.name, isTarget: u.uid === target.uid,
@@ -1998,6 +2059,16 @@
       result.hit = true; result.hitChance = 100; result.roll = 0; result.rolls = []; result.hits = shots; result.damage = wFull;
       result.shieldDamage = 0; result.hpDamage = 0; result.killed = false;
       _log(state, '【广域护盾】' + wide.lc.name + ' 吸收 ' + attacker.name + ' 的「' + weapon.name + '」：全额 ' + wFull + '（不计规避/护甲；' + (wide.lc.wideShieldShared ? '与自身护盾共用；' : '') + '护盾剩 ' + (wide.lc.wideShieldShared ? wide.lc.shield + '/' + wide.lc.maxShield : wide.lc.wideShield + '/' + wide.lc.wideShieldMax) + '）', { type: 'attack', side: attacker.side });
+      // v0.46：直攻被全吞 ≠ 范围伤害也被吞。共享盾容时，带 splash 的攻击仍结算范围：
+      // 护盾额外吃范围伤（N 格→×），范围内单位照常吃范围；直击部分仍整次全吞（目标不吃直击）。
+      if (wide.lc.wideShieldShared && weapon.splash != null && weapon.splash > 0) {
+        result.direct = { damage: 0, shieldDamage: 0, hpDamage: 0, killed: false };
+        var wsEntries = _applySplashArea(state, attacker, target, weapon, result, opts) || [];
+        var wsTarget = null;
+        for (var wsi = 0; wsi < wsEntries.length; wsi++) if (wsEntries[wsi].uid === target.uid) { wsTarget = wsEntries[wsi]; break; }
+        if (wsTarget && wsTarget.killed) result.killed = true;
+        result.wideShieldLeft = wide.lc.shield;
+      }
       return result;
     }
     // v0.12 同格缠斗：同格步兵攻击合成人 → 25% 自伤（打自己，攻击不命中目标）。
@@ -2058,6 +2129,12 @@
       var powF = attacker.maxHp ? (0.5 + 0.5 * attacker.hp / attacker.maxHp) : 1;
       dmg = Math.max(1, Math.round(dmg * powF));
       result.infantryFirepower = Math.round(powF * 100) / 100;
+    }
+    // v0.45：反步兵加成（闪电链等）；对步兵直击 ×bonusVsInfantry。
+    if (weapon.bonusVsInfantry && target.infantry) {
+      var bvi = Math.max(1, Number(weapon.bonusVsInfantry));
+      dmg = Math.max(1, roundInt(dmg * bvi));
+      result.bonusVsInfantry = bvi;
     }
     var infCap = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
     if (infCap) result.infantryCap = infCap;
@@ -2294,21 +2371,30 @@
     var arena = state.arenas[target.arenaId];
     if (!arena) return [];
     if (target.domain === 'air' || target.domain === 'space') return []; // 空中溅射不打地面护盾
-    if (_wideShieldFor(state, attacker, target, weapon)) return []; // 直接攻击被护盾整次全吞 → 不结算范围
+    // v0.46：直攻被全吞时，共享盾容仍吃范围削盾；老独立 wide 不额外吃范围（保持旧行为）。
+    var dw = _wideShieldFor(state, attacker, target, weapon);
+    if (dw && !dw.lc.wideShieldShared) return [];
+    var wdFull = dw ? Math.max(0, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * Math.max(1, Math.floor(weapon.shots || 1)))) : 0;
     var sr = weapon.splashRadius != null ? Math.max(0, weapon.splashRadius) : 1;
     var bonus = _splashOverlapBonus(state);
     var out = [];
     arena.units.forEach(function (lc) {
       if (lc.hp <= 0 || !lc.wideShieldShared || !(lc.wideShieldRadius > 0)) return;
       var pool = lc.shield || 0;
+      if (dw && dw.lc.uid === lc.uid) pool = Math.max(0, pool - wdFull); // 预览先扣直攻全吞部分，再算范围
       if (!(pool > 0)) return;
       var n = _wideShieldAreaOverlap(lc, arena, target.x, target.y, sr);
       if (!(n > 0)) return;
       var factor = 1 + bonus * n;
       var amount = Math.max(1, Math.round(weapon.splash * factor));
-      out.push({ lcUid: lc.uid, lcName: lc.name, overlap: n, factor: Math.round(factor * 100) / 100, damage: amount, absorbed: Math.min(pool, amount), left: Math.max(0, pool - amount), max: lc.maxShield });
+      out.push({ lcUid: lc.uid, lcName: lc.name, overlap: n, factor: Math.round(factor * 100) / 100, damage: amount, absorbed: Math.min(pool, amount), left: Math.max(0, pool - amount), max: lc.maxShield, afterDirect: !!(dw && dw.lc.uid === lc.uid) });
     });
     return out;
+  }
+  // v0.49：天使歼击炮（angelKiller）不参与对非天使之羽目标的警戒射击（普通主动攻击不受限）。
+  function _overwatchWeaponAllowed(weapon, target) {
+    if (!weapon || !weapon.angelKiller) return true;
+    return !!(target && target.templateId === 'apex_vanguard');
   }
   function _findOverwatchWeapon(state, watcher, target) {
     var arena = state.arenas[watcher.arenaId];
@@ -2317,6 +2403,7 @@
       for (var wi = 0; wi < watcher.weapons.length; wi++) {
         var w = watcher.weapons[wi];
         if (!!w.ciws !== (pass === 0)) continue;
+        if (!_overwatchWeaponAllowed(w, target)) continue;
         if (!_hasAmmo(watcher, wi)) continue;
         if (_weaponOnCooldown(state, watcher, wi)) continue;
         // v0.29：武器级永警戒（防空导弹）本阶段已打过则不再用（普通警戒也不能重复用同一发）。
@@ -2332,6 +2419,7 @@
     for (var wi = 0; wi < (watcher.weapons || []).length; wi++) {
       var w = watcher.weapons[wi];
       if (!w.alwaysOverwatch) continue;
+      if (!_overwatchWeaponAllowed(w, target)) continue;
       if (watcher.weaponOverwatchUsed && watcher.weaponOverwatchUsed[wi]) continue;
       if (!_hasAmmo(watcher, wi)) continue;
       if (_weaponOnCooldown(state, watcher, wi)) continue;
@@ -2373,6 +2461,7 @@
         var w = r.weapons[k];
         if (w.melee === true || Number(w.range) <= 1) continue;
         if (w.overwatchOnly) continue;
+        if (!_overwatchWeaponAllowed(w, unit)) continue; // v0.49：天使歼击炮不参与对非天使目标的警戒
         if (_weaponCanHit(state, arena, r, w, unit)) { wi = k; break; }
       }
       if (wi < 0) continue;
@@ -2497,6 +2586,44 @@
     var r = range != null ? Math.max(0, Number(range)) : 1;
     return (state.pendingWrecks || []).filter(function (w) { return _wreckMinDistToUnit(state, unit, w) <= r; });
   }
+  // v0.46：广域护盾保护区域（活动陆巡的 wideShieldRadius 内）——星跃不能以其中为起点/终点。
+  function _wideShieldActiveZones(state, arenaId) {
+    var arena = state.arenas[arenaId]; if (!arena || !arena.units) return [];
+    var out = [];
+    arena.units.forEach(function (lc) {
+      if (!lc || lc.hp <= 0) return;
+      var r = lc.wideShieldRadius != null ? Math.max(0, Number(lc.wideShieldRadius)) : 0;
+      if (!(r > 0)) return;
+      var active = lc.wideShieldShared ? (lc.shield || 0) > 0 : (lc.wideShield || 0) > 0;
+      if (!active) return;
+      out.push({ lc: lc, radius: r, cells: _unitCells(lc) });
+    });
+    return out;
+  }
+  function _pointInWideShield(state, arenaId, x, y) {
+    var zones = _wideShieldActiveZones(state, arenaId);
+    for (var zi = 0; zi < zones.length; zi++) {
+      for (var ci = 0; ci < zones[zi].cells.length; ci++) {
+        if (hexDistance(x, y, zones[zi].cells[ci].x, zones[zi].cells[ci].y) <= zones[zi].radius) return true;
+      }
+    }
+    return false;
+  }
+  // v0.46：轨道轰炸拦截——轨道上任意敌方天使之羽（存活、未被跳帮、剩余 AP≥1）自动拦截一次；
+  // 拦截者花 1 AP，轰炸无伤害/无弹坑/无单位伤（攻击方仍支付技能成本）。
+  function _orbitalBombardInterceptor(state, attacker) {
+    var orbit = null;
+    for (var k in state.arenas) { if (state.arenas[k] && state.arenas[k].type === 'orbit') { orbit = state.arenas[k]; break; } }
+    if (!orbit) return null;
+    var best = null;
+    (orbit.units || []).forEach(function (u) {
+      if (!u || u.hp <= 0 || u.side === attacker.side || u.boarded) return;
+      if (u.templateId !== 'apex_vanguard') return;
+      if ((u.ap || 0) < 1) return;
+      if (!best || (u.ap || 0) > (best.ap || 0)) best = u;
+    });
+    return best;
+  }
   function _abilityCheck(state, unit, abilityId) {
     var ab = state.content.abilities && state.content.abilities[abilityId];
     if (!ab) return { ok: false, reason: '未知技能' };
@@ -2521,6 +2648,10 @@
       if (!rjAny) return { ok: false, reason: '半径 ' + rjR + ' 内没有敌方单位' };
     }
     if (state.winner) return { ok: false, reason: '对局已结束' };
+    // v0.46：星跃不能以广域护盾内为起点。
+    if (ab.effect === 'blink' && _pointInWideShield(state, unit.arenaId, unit.x, unit.y)) {
+      return { ok: false, reason: '「' + (ab.name || '星跃') + '」不能以广域护盾内为起点' };
+    }
     if (state.arenas[unit.arenaId].type === 'orbit' && ab.targetArena === 'same' && ab.effect === 'wreckPush' && !ab.requiresWreckToken) return { ok: false, reason: '只能在战场使用' };
     if (ab.groundOnly && _arenaTypeIsOrbit(state.arenas[unit.arenaId])) return { ok: false, reason: '只能在地面战场使用' };
     if (ab.sourceArenaType && state.arenas[unit.arenaId].type !== ab.sourceArenaType) return { ok: false, reason: '该技能只能在' + (PHASE_NAMES[ab.sourceArenaType] || ab.sourceArenaType) + '层使用' };
@@ -2652,6 +2783,7 @@
     if (d < minR || d > maxR) return false;
     if (ab.effect === 'blink') {
       if (d < 1) return false;
+      if (_pointInWideShield(state, arenaId, target.x, target.y)) return false; // v0.46：不能以护盾内为终点
       if (!_canPlaceUnit(state, arena, target.x, target.y, unit.side, unit.size, unit.domain, unit.uid)) return false;
     }
     if (ab.effect === 'wreckPush') {
@@ -2952,6 +3084,10 @@
       if (ab.targetArena === 'anyGround' && target.arenaId && state.arenas[target.arenaId] && (state.arenas[target.arenaId].type === 'orbit' || state.arenas[target.arenaId].type === 'space')) {
         return { ok: false, error: '轨道支援只能打地面/空中，不能打轨道' };
       }
+      // v0.46：星跃不能以广域护盾内为终点（起点由 _abilityCheck 拦）。
+      if (ab.effect === 'blink' && target.arenaId && state.arenas[target.arenaId] && _pointInWideShield(state, target.arenaId, target.x, target.y)) {
+        return { ok: false, error: '「' + (ab.name || '星跃') + '」不能以广域护盾内为终点' };
+      }
       if (!_abilityTargetLegal(state, unit, ab, target)) return { ok: false, error: '目标不合法' };
     }
     var apCost = ab.apCost != null ? ab.apCost : 1;
@@ -2982,8 +3118,32 @@
     } else if (ab.effect === 'blink') {
       unit.x = target.x; unit.y = target.y;
       result.x = target.x; result.y = target.y;
-      _log(state, unit.name + ' 使用「' + ab.name + '」跃迁至 (' + target.x + ',' + target.y + ')', { type: 'ability', side: unit.side });
+      // v0.46：星跃使正在锁定该天使的敌方轨道激光丢失目标（光束移除）。
+      var broken = [];
+      if (state.beams && state.beams.length) {
+        for (var bki = state.beams.length - 1; bki >= 0; bki--) {
+          var bkb = state.beams[bki];
+          if (bkb && bkb.targetUid === unit.uid && bkb.side !== unit.side) {
+            broken.push({ id: bkb.id, side: bkb.side, sourceName: bkb.sourceName, abilityName: bkb.abilityName });
+            state.beams.splice(bki, 1);
+          }
+        }
+      }
+      if (broken.length) {
+        result.brokenBeams = broken;
+        _log(state, '【星跃】' + unit.name + ' 跃迁至 (' + target.x + ',' + target.y + ')，敌方「' + (broken[0].abilityName || '轨道激光') + '」丢失目标（光束结束）', { type: 'ability', side: unit.side });
+      } else {
+        _log(state, unit.name + ' 使用「' + ab.name + '」跃迁至 (' + target.x + ',' + target.y + ')', { type: 'ability', side: unit.side });
+      }
     } else if (ab.effect === 'strike') {
+      var interceptA = (ab.requiresOrbitalControl && ab.effect === 'strike') ? _orbitalBombardInterceptor(state, unit) : null;
+      if (interceptA) {
+        interceptA.ap = Math.max(0, (interceptA.ap || 0) - 1);
+        result.intercepted = true; result.interceptedBy = interceptA.uid; result.interceptorName = interceptA.name;
+        result.affected = 0; result.damage = 0; result.friendlyFire = false;
+        state.stats[unit.side].orbitalStrikes += 0;
+        _log(state, '【轨道拦截】' + unit.name + ' 的「' + ab.name + '」被轨道上的' + interceptA.name + '拦截（' + interceptA.name + ' AP−1，剩 ' + interceptA.ap + '）；轰炸未落地、无伤害、无弹坑', { type: 'ability', side: unit.side });
+      } else {
       var aid = ab.targetArena === 'anyGround' ? target.arenaId : unit.arenaId;
       var tarena = state.arenas[aid];
       var radius = ab.radius != null ? ab.radius : 0;
@@ -3038,6 +3198,7 @@
       if (ab.requiresOrbitalControl) state.stats[unit.side].orbitalStrikes += 1;
       result.affected = victims.length;
       result.friendlyFire = (affects === 'all') || ffTriggered;
+      }
     } else if (ab.effect === 'orbitalLaser') {
       var laid = ab.targetArena === 'anyGround' ? target.arenaId : unit.arenaId;
       var larena = state.arenas[laid];

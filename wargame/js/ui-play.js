@@ -192,7 +192,7 @@
         var wsLcN = (preWs && preWs.lc && preWs.lc.name) || '陆行巡洋舰';
         var wsMaxN = (preWs && preWs.max) || (preWs && preWs.lc && preWs.lc.wideShieldMax) || '?';
         if (res.wideShieldShared) {
-          opts = { toast: '【广域护盾】' + wsLcN + ' 整次全吞 ' + (res.damage || 0) + '（与自身护盾共用；护盾 -' + (res.wideShieldAbsorb != null ? res.wideShieldAbsorb : 0) + '，剩 ' + (res.wideShieldLeft != null ? res.wideShieldLeft : '?') + '/' + wsMaxN + '；不掷命中 / 不计规避 / 护甲；最后一击也全吞、不溢出到目标；目标未受伤；无范围伤害）', toastType: 'warn', duration: 4600 };
+          opts = { toast: '【广域护盾】' + wsLcN + ' 整次全吞 ' + (res.damage || 0) + '（与自身护盾共用；护盾 -' + (res.wideShieldAbsorb != null ? res.wideShieldAbsorb : 0) + '，剩 ' + (res.wideShieldLeft != null ? res.wideShieldLeft : '?') + '/' + wsMaxN + '；不掷命中 / 不计规避 / 护甲；最后一击也全吞、不溢出到目标；目标未受伤' + (wsAreaTxtN ? '；直击全吞后仍结算范围 → ' + wsAreaTxtN + '；范围内单位照常吃范围伤害' : '；无范围伤害') + '）', toastType: 'warn', duration: 5200 };
         } else {
           opts = { toast: '【广域护盾】' + wsLcN + ' 吸收 ' + (res.wideShieldAbsorb != null ? res.wideShieldAbsorb : 0) + '（全额 ' + (res.damage || 0) + '；不计规避 / 护甲 / 命中；护盾剩 ' + (res.wideShieldLeft != null ? res.wideShieldLeft : '?') + '/' + wsMaxN + '）；目标未受伤', toastType: 'warn', duration: 4200 };
         }
@@ -205,6 +205,7 @@
         if (mShot) bits.push(Number(res.shots) + ' 发中 ' + Number(res.hits != null ? res.hits : '?') + ' 发');
         if (res.shieldDamage) bits.push('护盾 -' + res.shieldDamage);
         if (res.hpDamage) bits.push('生命 -' + res.hpDamage);
+        if (res.killed && tBefore && tBefore.spawnOnDeath) bits.push('【妖灵】被毁 → ' + (tBefore.spawnOnDeathLabel || '铁壁守卫') + ' 原地/就近出现（满状态；不产舰骸）');
         if (res.laserResist && !mShot) bits.push('烟幕减伤 −' + Math.round(Number(res.laserResist) * 100) + '%');
         if (res.overload) bits.push('【护盾过载】' + (res.overloadBody ? '身体 -' + res.overloadBody : ''));
         if (res.overdraw) bits.push('【透支保命：下次 AP -' + (res.overdrawCost || 2) + '，闪避减半 1 回合】');
@@ -458,6 +459,9 @@
           } else if (ab.effect === 'orbitalLaser') {
             opts = { toast: (ab.name || '技能') + '：已锁定目标，命中 ' + (res.affected || 0) + ' 个单位（无差别，含友军）', toastType: 'warn' };
           } else if (ab.effect === 'strike') {
+            if (res.intercepted) {
+              opts = { toast: '【轨道拦截】' + (res.interceptorName || '天使之羽') + ' 在轨道拦截了「' + (ab.name || '轨道轰炸') + '」（天使之羽 AP −1；轰炸未落地、无伤害、无弹坑）', toastType: 'warn', duration: 4600 };
+            } else {
             var terrainTxt = ab.addTerrain ? UI.terrainName(ab.addTerrain) : '';
             var noDisc = !!(ab.affects === 'all' || res.friendlyFire || (specialBefore && specialBefore.triggered));
             var toastTxt;
@@ -467,6 +471,7 @@
             /* v0.13：帝国轨道轰炸（原轨道齐射）命中天使之羽 → 黑棱 +1 CP（每发最多 1；缴获齐射不触发；封顶 cpCap） */
             if (res.cpRefund != null && Number(res.cpRefund) > 0) toastTxt += '；命中天使之羽：黑棱 +' + res.cpRefund + ' CP（轨道轰炸嘉奖）';
             opts = { toast: toastTxt, toastType: noDisc ? 'warn' : 'ok' };
+            }
           } else if (ab.effect === 'wreckPush') {
             if (ab.requiresWreckToken) opts = { toast: (ab.name || '陨星之手') + '：舰骸砸落！' + (res.affected != null ? '命中 ' + res.affected + ' 个单位' : '') + '（消耗 1 枚舰骸标记；生成舰骸地形）', toastType: 'warn', duration: 3200 };
             else if (ab.requiresWreckAdjacent) opts = { toast: (ab.name || '陨星之手') + '：舰骸砸落！' + (res.affected != null ? '命中 ' + res.affected + ' 个单位' : '') + '（1 AP；残骸从原地消失并砸向目标；生成舰骸地形）', toastType: 'warn', duration: 3200 };
