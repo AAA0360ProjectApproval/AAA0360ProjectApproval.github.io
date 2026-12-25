@@ -20,6 +20,10 @@ body { -webkit-tap-highlight-color: transparent; }
   .unit.is-acting .u-body { animation: none !important; }
   .hl-target, .hl-ability, .hl-entry, .hl-domain, .hl-reach, .hl-range, .hl-deep,
   .unit .u-target-ring { animation: none !important; }
+  /* 磨砂背景（backdrop-filter）在拖动/缩放时每帧重采样，会加重闪烁与掉帧 */
+  .topbar, .map-chip, .map-zoom, .map-legend, .map-inspector, .map-empty, .action-banner {
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
 }
 
 /* 返回公示网（由 mobile.js 在 /wargame/ 路径下注入） */
