@@ -11,7 +11,9 @@ body { -webkit-tap-highlight-color: transparent; }
    整张 SVG 的投影滤镜、单位发光滤镜、地图装饰层在手机上逐帧重算会掉帧/闪；
    去掉这些视觉效果后地图仍然可读（选中/可攻击光环还在）。 */
 @media (max-width: 900px), (pointer: coarse) {
-  .map-svg { filter: none !important; }
+  html, body { overscroll-behavior: none; }
+  .map-svg { filter: none !important; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .map-stage { box-shadow: none !important; background: #040912 !important; }
   .map-stage::before, .map-stage::after { display: none !important; }
   .unit.is-selected .u-body,
   .unit.is-selected.side-apex .u-body,

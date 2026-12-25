@@ -1,5 +1,5 @@
 /* 离线缓存：首次打开后可以离线看，联网时自动更新 */
-const CACHE = 'ul-site-1798242571238';
+const CACHE = 'ul-site-1798243150228';
 const SHELL = [
   './',
   './index.html',
@@ -30,6 +30,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+  /* 星海推演是独立应用，不走站点的离线缓存（否则更新后手机一直拿到旧 js/css） */
+  if (url.pathname.startsWith('/wargame')) return;
 
   const isFresh = request.mode === 'navigate' || url.pathname.endsWith('content.json');
 

@@ -2621,6 +2621,18 @@
     var hunt = unit.templateId === 'concord_paladin'; // v0.26：圣骑追猎 Angel（可转域）
     var idle = isIdleForSwitch(state, ctx, unit, w);
     if (!idle && !deep && !hunt) return null; // v0.9：deepStrike（Angel）非空闲也评估跨层；v0.26 圣骑同理
+    // v0.50：地面天使之羽先在地面打，不要开局 AP4 就 0 成本转场把整轮 4AP 浪费掉；
+    // 只有已经用掉至少 2AP（或残血/被明显威胁/地面没敌人）才允许转场去升空逃离。
+    if (unit.templateId === 'apex_vanguard' && unit.domain === 'ground') {
+      var apA = unit.ap || 0;
+      var evA = evalHex(ctx, unit, unit.x, unit.y, unit.facing, 0, true);
+      var threatA = evA && evA.threat ? evA.threat : 0;
+      var lowA = unit.hp <= (unit.maxHp || 1) * 0.5;
+      var noEnemyA = !(ctx.enemies && ctx.enemies.length);
+      // 只在已经打出一半行动点（≤2）、残血或地面没敌人时才走；单纯移动后仍不逃（避免 AP3 就转场）。
+      if (apA > 2 && !lowA && !noEnemyA) return null;
+      void threatA;
+    }
     // v0.40：与原地残骸同战场相邻且有价值 → 先用星陨之手（1AP、无 token）；不要为了跨层/斩首把残骸留着
     if (deep && (unit.ap || 0) >= 1) {
       var wab0 = state.content.abilities && state.content.abilities.apex_wreck_push;

@@ -1,4 +1,4 @@
-﻿/* 星海推演 · 手机端增强
+/* 星海推演 · 手机端增强
  * 触摸手势：单指拖动平移、双指缩放；长按单位查看属性；横屏提示与全屏锁定；/wargame/ 下注入返回公示网链接。
  * 只影响触摸设备/小屏，不改动规则与桌面交互。 */
 (function (global) {
@@ -170,7 +170,6 @@
       UI.state.mapZoomMode = 'manual';
       UI.state.mapPan = clampPan(pan1, z1);
       if (UI.applyMapTransform) UI.applyMapTransform();
-      if (UI.clearHoverPreview) UI.clearHoverPreview();
       if (e.cancelable) e.preventDefault();
       return;
     }
@@ -183,7 +182,6 @@
       UI.state.mapPan = clampPan({ x: T.pan0.x + dx, y: T.pan0.y + dy }, T.z0);
       UI.state.mapZoomMode = 'manual';
       if (UI.applyMapTransform) UI.applyMapTransform();
-      if (UI.clearHoverPreview) UI.clearHoverPreview();
       if (e.cancelable) e.preventDefault();
     }
   }
@@ -257,6 +255,54 @@
     }
   };
 
+  /* ---------- 增量更新地图：AI 每一步不再整张 SVG 重建（只替换真正变了的图层），避免来回闪 ---------- */
+  var MAP_LAYERS = ['hex-layer', 'foot-layer', 'wreck-layer', 'hl-layer', 'ds-layer', 'arc-layer', 'obj-layer', 'unit-layer', 'beam-layer', 'tag-layer'];
+
+  function patchMapSvg(html) {
+    var wrap = $('#map-wrap');
+    if (!wrap) return false;
+    var oldSvg = wrap.querySelector('.map-svg');
+    if (!oldSvg) return false;
+    try {
+      var tmp = doc.createElement('div');
+      tmp.innerHTML = html;
+      var newSvg = tmp.querySelector('svg.map-svg');
+      if (!newSvg) return false;
+      if (oldSvg.getAttribute('width') !== newSvg.getAttribute('width') ||
+          oldSvg.getAttribute('height') !== newSvg.getAttribute('height') ||
+          oldSvg.getAttribute('viewBox') !== newSvg.getAttribute('viewBox')) return false;
+      var oldDefs = oldSvg.querySelector('defs'), newDefs = newSvg.querySelector('defs');
+      if (oldDefs && newDefs && oldDefs.innerHTML !== newDefs.innerHTML) oldDefs.innerHTML = newDefs.innerHTML;
+      for (var i = 0; i < MAP_LAYERS.length; i += 1) {
+        var cls = MAP_LAYERS[i];
+        var o = oldSvg.querySelector('.' + cls), n = newSvg.querySelector('.' + cls);
+        if (!o || !n) return false;
+        if (o.innerHTML !== n.innerHTML) o.innerHTML = n.innerHTML;
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function installIncrementalMap() {
+    var wrap = $('#map-wrap');
+    if (!wrap || wrap.__incMapPatched) return;
+    var desc = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    if (!desc || !desc.set) return;
+    wrap.__incMapPatched = true;
+    try {
+      Object.defineProperty(wrap, 'innerHTML', {
+        configurable: true,
+        get: function () { return desc.get.call(this); },
+        set: function (html) {
+          if (typeof html === 'string' && html.indexOf('class="map-svg"') >= 0 && patchMapSvg(html)) return;
+          desc.set.call(this, html);
+        },
+      });
+    } catch (e) { /* ignore */ }
+  }
+
   /* ---------- 手机渲染节流：看 AI 对打（尤其瞬时/高速）时，整张地图每 16ms 重建一次会不停闪 ---------- */
   function installRenderThrottle() {
     if (UI._mobileRenderPatched || !UI.renderGame) return;
@@ -293,6 +339,7 @@
     addBackLink();
     ensureRotateHint();
     bindTouch();
+    installIncrementalMap();
     installRenderThrottle();
     syncView();
     var work = doc.getElementById('work');
