@@ -238,6 +238,11 @@
     return Math.round(deg / 60) % 6;
   };
   /** 交叉火力惩罚（v0.8）：目标已有 attackDirs 时，本次从 (ax,ay) 攻击的最大夹角每 60° 降 8 闪避（0/8/16/24） */
+  UI.crossfireStepOf = function (G) {
+    var r = (G && G.rules) || (UI.content && UI.content.rules) || {};
+    var n = r.crossfireStepPenalty != null ? Number(r.crossfireStepPenalty) : 8;
+    return isFinite(n) && n > 0 ? n : 8;
+  };
   UI.crossfirePenalty = function (target, ax, ay) {
     if (!target || !target.attackDirs || !target.attackDirs.length) return 0;
     var dir = UI.directionBetween(ax, ay, target.x, target.y);
@@ -246,7 +251,7 @@
       var diff = Math.abs(d - dir); diff = Math.min(diff, 6 - diff);
       if (diff > maxStep) maxStep = diff;
     });
-    return maxStep * 8;
+    return maxStep * UI.crossfireStepOf(target && target._g);
   };
   /* ============================== v0.30：压制 −8/层 · 交叉额外压制 +2/+3/+4 ============================== */
   /** 每层压制的命中惩罚（rules.suppressionPenalty；缺省 5 兼容旧内容/引擎） */
@@ -256,7 +261,7 @@
   };
   /** 交叉火力额外压制层数（v0.30）：round(交叉闪避惩罚/8) + rules.crossfireSuppressionBonus（缺省 0 兼容旧内容）；有交叉时才加 */
   UI.crossfireSuppLayers = function (G, cfPenalty) {
-    var n = Math.round((Number(cfPenalty) || 0) / 8);
+    var n = Math.round((Number(cfPenalty) || 0) / UI.crossfireStepOf(G));
     if (n > 0) {
       var b = (G && G.rules && G.rules.crossfireSuppressionBonus != null) ? Number(G.rules.crossfireSuppressionBonus) : 0;
       if (isFinite(b) && b > 0) n += Math.floor(b);
