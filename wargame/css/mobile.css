@@ -170,3 +170,23 @@ html.rotate-skipped #rotate-hint { display: none !important; }
   .unit-sheet-modal { width: min(720px, 100%); }
   .unit-sheet-modal .modal-body { max-height: calc(100vh - 16px); }
 }
+
+/* ---------- 终局结算（手机 / 矮屏）：内容不再被 flex 压扁裁掉，弹窗内可上下滑 ----------
+   原因：.vc-body 在纵向 flex 的 modal-body 里会被缩到视口高度，自身 overflow:hidden 把
+   下半截（战报统计 + 按钮）裁掉，而 modal-body 的 scrollHeight 只有一屏 → 滑不动。
+   让 .vc-body 不参与收缩，由 modal-body 负责滚动即可。 */
+@media (max-width: 1000px), (max-height: 560px) {
+  .modal-victory .modal-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  .modal-victory .vc-body { flex: 0 0 auto; }
+}
+/* 手机横屏：结算卡片紧凑一点，少滑几步就能看到按钮 */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {
+  .modal-victory .vc-body { padding: 14px 16px 16px; gap: 11px; }
+  .vc-trophy { width: 40px; height: 40px; }
+  .vc-trophy .ic { width: 22px; height: 22px; }
+  .vc-head h2 { font-size: 24px; }
+  .vc-team .tval { font-size: 30px; }
+  .vc-score { padding: 8px 12px; }
+  .vc-metric { padding: 7px 9px; }
+  .vc-stats th, .vc-stats td { padding: 6px 9px; }
+}
