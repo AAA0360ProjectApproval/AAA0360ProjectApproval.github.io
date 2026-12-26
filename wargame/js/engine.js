@@ -576,6 +576,8 @@
       maxReinforcePerRound: 1
     }, content.rules || {}, scenario.rules || {});
     var campaign = Object.assign({ maxRounds: 8, vpToWin: 6, startCP: { concord: 2, apex: 2 } }, scenario.campaign || {});
+    // v0.60：开始推演可选胜利点档位（如联动 10/15）；只覆盖本局 campaign.vpToWin，不改内容。
+    if (isNum(options.vpToWin) && options.vpToWin > 0) campaign.vpToWin = Math.max(1, Math.floor(options.vpToWin));
     campaign.startCP = Object.assign({ concord: 2, apex: 2 }, campaign.startCP || {});
     var seed = isNum(options.seed) ? (options.seed >>> 0) : 1;
     if (seed === 0) seed = 1;
@@ -1833,8 +1835,10 @@
       }
     }
     // v0.37：高价值舰船击沉 VP（巡洋舰 3 / 航母 2 / 天谴者 1）；给击沉方；同方/自爆/无 killer 不给。
-    // v0.56：击沉已被清空、转联合体控制的战舰不给 VP（帝国只是及时止损）；跳帮当场按击沉的 VP 已在清空时结算。
-    var shipVP = (!unit.cleared && isNum(unit.shipKillVP)) ? Math.max(0, Math.floor(unit.shipKillVP)) : 0;
+    // v0.60：被跳帮夺走、仍处于清空状态但已被夺舰的战舰，被帝国击沉时也给 VP（把夺舰战果打回来）；
+    //       未被夺走的清空舰（无 capturedBy）仍沿用 v0.56 不给。
+    var capturedSunk = !!(unit.cleared && unit.capturedBy);
+    var shipVP = ((!unit.cleared || capturedSunk) && isNum(unit.shipKillVP)) ? Math.max(0, Math.floor(unit.shipKillVP)) : 0;
     if (shipVP > 0 && killerSide && killerSide !== unit.side && state.stats[killerSide]) {
       addVP(killerSide, shipVP, '击沉「' + unit.name + '」');
     }
@@ -2994,6 +2998,8 @@
     ship.capturedBy = side;
     ship.capturedRound = state.round;
     ship.side = side;
+    // v0.60：被夺走的战舰也成为击杀胜利点来源（原模板没有击沉VP的护卫舰等至少 1 VP）。
+    if (ship.ship && !(ship.shipKillVP > 0)) ship.shipKillVP = 1;
     // 被清空当阶段不再行动：done=true 时 ap 必须为 0（状态不变量）；下一阶段 startPhase 再按 capturedShipAP 给 1。
     ship.ap = 0;
     ship.done = true; // 本阶段剩余时间不再行动（战舰每阶段首次激活；转场/状态重置由 startPhase 处理）
@@ -4454,6 +4460,8 @@
     var facing = directionBetween(pos.x, pos.y, cx, cy);
     var u = _makeUnit(state, arena, type, { side: side, x: pos.x, y: pos.y, facing: facing, domain: domain, allowForeignSide: !!allowForeign });
     u.supportArrival = true;
+    // v0.60：支援/回收来的舰船是胜利点来源；原模板没有击沉VP的（护卫舰/裂星炮船等）至少按 1 VP 计。
+    if (u.ship && !(u.shipKillVP > 0)) u.shipKillVP = 1;
     arena.units.push(u);
     return u;
   }

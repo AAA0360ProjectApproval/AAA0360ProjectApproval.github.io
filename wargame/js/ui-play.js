@@ -896,6 +896,7 @@
       mode: aiOk ? 'ai' : 'hotseat',
       side: 'concord',
       doctrines: defaultDoctrines,
+      vpToWin: (sc.campaign && sc.campaign.vpToWin) || 0,
       seed: '',
       adv: false,
       error: ''
@@ -905,13 +906,13 @@
       html: UI.ngHtml(), dismiss: true, closable: true
     });
     overlay.addEventListener('click', function (e) {
-      var t = e.target.closest ? e.target.closest('[data-ng-scn],[data-ng-mode],[data-ng-side],[data-ng-adv],[data-ng-cancel],[data-ng-start]') : null;
+      var t = e.target.closest ? e.target.closest('[data-ng-scn],[data-ng-mode],[data-ng-side],[data-ng-vp],[data-ng-adv],[data-ng-cancel],[data-ng-start]') : null;
       if (!t) return;
       var ng = UI.state.ng; if (!ng) return;
       if (t.hasAttribute('data-ng-scn')) {
         ng.scenarioId = t.getAttribute('data-ng-scn'); ng.error = '';
         var s2 = UI.findScenario(ng.scenarioId);
-        if (s2) { ng.doctrines = { concord: UI.ngDefaultDoctrine(s2, 'concord'), apex: UI.ngDefaultDoctrine(s2, 'apex') }; }
+        if (s2) { ng.doctrines = { concord: UI.ngDefaultDoctrine(s2, 'concord'), apex: UI.ngDefaultDoctrine(s2, 'apex') }; ng.vpToWin = (s2.campaign && s2.campaign.vpToWin) || 0; }
         UI.refreshNewGame();
       } else if (t.hasAttribute('data-ng-mode')) {
         var m = t.getAttribute('data-ng-mode');
@@ -922,6 +923,9 @@
       } else if (t.hasAttribute('data-ng-side')) {
         ng.side = t.getAttribute('data-ng-side');
         UI.refreshNewGame();
+      } else if (t.hasAttribute('data-ng-vp')) {
+        var vpPick = Number(t.getAttribute('data-ng-vp'));
+        if (isFinite(vpPick) && vpPick > 0) { ng.vpToWin = vpPick; ng.error = ''; UI.refreshNewGame(); }
       } else if (t.hasAttribute('data-ng-adv')) {
         ng.adv = !ng.adv;
         UI.refreshNewGame();
@@ -964,7 +968,7 @@
         '<span class="ng-scn-top"><span class="mode-badge mode-' + UI.esc(s.mode || 'tactical') + '">' + UI.esc(UI.modeName(s.mode)) + '</span><span class="diff-badge' + (s.difficulty === '硬核' ? ' diff-hard' : s.difficulty === '进阶' ? ' diff-mid' : '') + '">' + UI.esc(s.difficulty || '标准') + '</span></span>' +
         '<span class="ng-scn-name"><span class="sel-tick">' + UI.icon('check') + '</span>' + UI.esc(s.name || s.id) + '</span>' +
         '<span class="ng-scn-tag">' + UI.esc(s.tagline || s.desc || '') + '</span>' +
-        '<span class="ng-scn-meta"><span>' + (camp.maxRounds || '—') + ' 回合</span><span>' + (camp.vpToWin || '—') + ' VP 获胜</span><span>' + arenas + ' 战场</span></span>' +
+        '<span class="ng-scn-meta"><span>' + (camp.maxRounds || '—') + ' 回合</span><span>' + (camp.vpChoices && camp.vpChoices.length ? camp.vpChoices.join('/') : (camp.vpToWin || '—')) + ' VP 获胜</span><span>' + arenas + ' 战场</span></span>' +
       '</button>';
     }).join('');
     var scInfo = '';
@@ -974,7 +978,7 @@
       scInfo = '<div class="ng-selected-info">' +
         '<div>' + UI.esc(sc.desc || sc.tagline || '') + '</div>' +
         (sc.brief ? '<div class="brief-row concord"><span class="b-side">黑棱</span><span>' + UI.esc(sc.brief.concord || '') + '</span></div><div class="brief-row apex"><span class="b-side">高萌</span><span>' + UI.esc(sc.brief.apex || '') + '</span></div>' : '') +
-        '<div style="margin-top:7px;display:flex;flex-wrap:wrap;gap:5px"><span class="chip">' + (c2.maxRounds || '—') + ' 回合上限</span><span class="chip gold">' + (c2.vpToWin || '—') + ' VP 获胜</span><span class="chip">起始 CP ' + ((c2.startCP && c2.startCP.concord) || 0) + ' / ' + ((c2.startCP && c2.startCP.apex) || 0) + '</span><span class="chip">预备队 ' + ((sc.reserves && sc.reserves.concord) || []).length + ' / ' + ((sc.reserves && sc.reserves.apex) || []).length + '</span></div>' +
+        '<div style="margin-top:7px;display:flex;flex-wrap:wrap;gap:5px"><span class="chip">' + (c2.maxRounds || '—') + ' 回合上限</span><span class="chip gold">' + (ng.vpToWin || c2.vpToWin || '—') + ' VP 获胜' + (c2.vpMargin ? ' · 领先 ' + c2.vpMargin : '') + '</span><span class="chip">起始 CP ' + ((c2.startCP && c2.startCP.concord) || 0) + ' / ' + ((c2.startCP && c2.startCP.apex) || 0) + '</span><span class="chip">预备队 ' + ((sc.reserves && sc.reserves.concord) || []).length + ' / ' + ((sc.reserves && sc.reserves.apex) || []).length + '</span></div>' +
         '<div style="margin-top:6px" class="dim">战场：' + arenaNames + '</div>' +
       '</div>';
     }
@@ -1012,6 +1016,15 @@
     }
     var aiWarn = '';
     if (!aiOk) aiWarn = '<div class="ng-error">' + UI.icon('alert') + ' <b>未检测到 AI 模块（js/ai.js）。</b>人机对战与观战演示暂不可用，目前只能开始双人热座对局。</div>';
+    var vpHtml = '';
+    if (sc && sc.campaign && Array.isArray(sc.campaign.vpChoices) && sc.campaign.vpChoices.length > 1) {
+      var vpNow = Number(ng.vpToWin) || Number(sc.campaign.vpToWin) || 0;
+      vpHtml = '<div class="ng-opt" style="grid-column:1/-1"><div class="ng-opt-title">胜利点档位 · 满档后仍要领先 ' + ((sc.campaign.vpMargin != null) ? sc.campaign.vpMargin : 0) + '</div><div class="side-pick">' +
+        sc.campaign.vpChoices.map(function (v) {
+          return '<button class="side-btn' + (Number(v) === vpNow ? ' is-sel' : '') + '" data-ng-vp="' + UI.attr(v) + '"><span class="sdot"></span>' + UI.esc(v) + ' 胜利点档</button>';
+        }).join('') +
+        '</div><div class="field-hint" style="margin-top:7px;line-height:1.6">默认 15 档（对局更长、第 5 回合支援更常出现）；10 档为原来的短档。其他想定固定胜利点。</div></div>';
+    }
     var error = '';
     if (ng.error) error = '<div class="ng-error">' + UI.icon('alert') + ' ' + UI.esc(ng.error) + '</div>';
     return '<div class="m-head">' +
@@ -1030,6 +1043,7 @@
           '<div class="ng-opts">' +
             '<div class="ng-opt"><div class="ng-opt-title">' + (ng.mode === 'hotseat' ? '操作方式' : ng.mode === 'spectate' ? '观战说明' : '我方阵营') + '</div>' + sideHtml + '</div>' +
             '<div class="ng-opt"><div class="ng-opt-title">AI 风格</div>' + docHtml + '</div>' +
+            vpHtml +
           '</div>' +
         '</div>' +
         '<div class="ng-section ng-advanced">' +
@@ -1054,7 +1068,7 @@
     var proceed = function () {
       UI.state._ngBusy = false;
       UI.closeModal('newgame');
-      UI.startNewGame({ scenarioId: ng.scenarioId, mode: ng.mode, side: ng.side, doctrines: UI.clone(ng.doctrines), seed: ng.seed });
+      UI.startNewGame({ scenarioId: ng.scenarioId, mode: ng.mode, side: ng.side, doctrines: UI.clone(ng.doctrines), seed: ng.seed, vpToWin: ng.vpToWin });
     };
     if (G && !G.winner) {
       UI.confirm({
@@ -1094,7 +1108,9 @@
     UI.closeModal('victory');
     var G;
     try {
-      G = WG.createGame(UI.content, cfg.scenarioId, { seed: seed, humanSides: humanSides, doctrine: doctrines });
+      var gameOpts = { seed: seed, humanSides: humanSides, doctrine: doctrines };
+      if (cfg.vpToWin != null && isFinite(Number(cfg.vpToWin)) && Number(cfg.vpToWin) > 0) gameOpts.vpToWin = Number(cfg.vpToWin);
+      G = WG.createGame(UI.content, cfg.scenarioId, gameOpts);
     } catch (e) {
       console.error('创建对局失败：', e);
       UI.toast('创建对局失败：' + ((e && e.message) || e), 'error', { duration: 6500 });
@@ -1116,7 +1132,8 @@
     UI.state.lastConfig = {
       scenarioId: cfg.scenarioId, mode: mode,
       side: cfg.side === 'apex' ? 'apex' : 'concord',
-      doctrines: UI.clone(doctrines)
+      doctrines: UI.clone(doctrines),
+      vpToWin: G.campaign ? G.campaign.vpToWin : null
     };
     UI.resetAi();
     var trNew = UI.$('#toast-root'); if (trNew) trNew.innerHTML = '';
@@ -1134,7 +1151,7 @@
   UI.configFromGame = function (G) {
     var hs = G.humanSides || [];
     var mode = hs.length === 0 ? 'spectate' : hs.length >= 2 ? 'hotseat' : 'ai';
-    return { scenarioId: G.scenarioId, mode: mode, side: hs.length === 1 ? hs[0] : 'concord', doctrines: UI.clone(G.doctrine || {}) };
+    return { scenarioId: G.scenarioId, mode: mode, side: hs.length === 1 ? hs[0] : 'concord', doctrines: UI.clone(G.doctrine || {}), vpToWin: G.campaign ? G.campaign.vpToWin : null };
   };
   UI.rematch = function () {
     var G = UI.state.game;
@@ -1142,7 +1159,7 @@
     if (!cfg) { UI.openNewGame(); return; }
     if (cfg.mode !== 'hotseat' && !UI.aiAvailable()) { UI.toast('未检测到 AI 模块（js/ai.js），无法重开人机 / 观战对局。', 'error'); return; }
     UI.closeModal('victory');
-    UI.startNewGame({ scenarioId: cfg.scenarioId, mode: cfg.mode, side: cfg.side, doctrines: cfg.doctrines, seed: '' });
+    UI.startNewGame({ scenarioId: cfg.scenarioId, mode: cfg.mode, side: cfg.side, doctrines: cfg.doctrines, seed: '', vpToWin: cfg.vpToWin });
   };
 
   /* ============================== 终局结算 ============================== */
