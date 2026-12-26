@@ -1602,7 +1602,7 @@
     if (noisePen > 0) p -= noisePen;
     // v0.44：太空/轨道射击穿过舰骸 → 命中大幅降低（−40；不阻断视线；地面仍按 blocksLos）。
     if (_spaceWreckBetween(state, state.arenas[attacker.arenaId], attacker, target)) p -= 40;
-    // v0.26 圣裁：圣骑武器只对天使之羽有额外命中；对非 Angel 伤害在 _applyAttack 中 ×nonAngelMult。
+    // v0.26/v0.57 圣裁：圣骑武器对天使之羽有额外命中；对非天使的 nonAngelMult 只在小于 1 时于 _applyAttack 减伤（v0.57 圣骑不再设减伤）。
     if (weapon.angelBane && target.templateId === 'apex_vanguard') p += (weapon.angelBane.accuracyBonus || 0);
     // v0.17：太空战机——本回合朝目标接近的移动 → 自身武器 +15 命中（仅战机）；远离某单位后，该单位直到战机下次移动前对战机 -20 命中。
     if (attacker.fighter && attacker.moved && attacker.moveStart) {
@@ -2169,14 +2169,16 @@
       var lr = _laserResistOf(state, target);
       if (lr > 0) { dmg = Math.round(dmg * (1 - lr)); result.laserResist = lr; }
     }
-    // v0.26 圣裁：圣骑武器只对天使之羽全额；对任何非 Angel 目标伤害 ×nonAngelMult（至少 1）。AP2 + 低伤害 = 打别的亏。
+    // v0.26/v0.57 圣裁：对天使之羽保留命中加成与圣印；nonAngelMult 缺省/为 1 时对非天使不再减伤。
     if (weapon.angelBane) {
       if (target.templateId === 'apex_vanguard') {
         result.angelBaneBonus = weapon.angelBane.accuracyBonus || 0;
       } else {
         var bm = isNum(weapon.angelBane.nonAngelMult) ? weapon.angelBane.nonAngelMult : 1;
-        dmg = Math.max(1, roundInt(dmg * bm));
-        result.angelBaneReduced = true;
+        if (bm < 1) {
+          dmg = Math.max(1, roundInt(dmg * bm));
+          result.angelBaneReduced = true;
+        }
       }
     }
     // v0.14：帝国步兵分散——受伤后火力下降（攻方因子 0.5+0.5*hp/maxHp）；非范围攻击单次受伤上限（步兵目标）。
@@ -2191,7 +2193,7 @@
       dmg = Math.max(1, roundInt(dmg * bvi));
       result.bonusVsInfantry = bvi;
     }
-    var infCap = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
+    var infCap = (target.infantry && !weapon.ignoreInfantryCap) ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0; // v0.57：武器可标 ignoreInfantryCap（圣骑重武器对普通单位不再吃步兵上限）
     if (infCap) result.infantryCap = infCap;
     var dmgOpts = { ignoreShield: !!(weapon.ignoreShieldVsShip && target.ship), shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0 };
     // v0.53：穿盾只作用于直击的每段伤害（范围伤害仍按普通结算）；记录在结果里便于 UI/日志/审计。
@@ -2398,8 +2400,10 @@
     var pvAngelBaneReduced = false;
     if (weapon.angelBane && target.templateId !== 'apex_vanguard') {
       var pvMult = isNum(weapon.angelBane.nonAngelMult) ? weapon.angelBane.nonAngelMult : 1;
-      pvPerShot = Math.max(1, roundInt(pvPerShot * pvMult));
-      pvAngelBaneReduced = true;
+      if (pvMult < 1) {
+        pvPerShot = Math.max(1, roundInt(pvPerShot * pvMult));
+        pvAngelBaneReduced = true;
+      }
     }
     var pv = { ok: true, hitChance: _calcHitChance(state, unit, target, weapon),
       shots: Math.max(1, Math.floor(weapon.shots || 1)), perShot: pvPerShot,

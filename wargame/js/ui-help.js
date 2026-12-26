@@ -1575,6 +1575,17 @@
       '<p class="dim" style="font-size:11px">UI 同步：帮助 64 节；v0.56 已把当前单位卡（跳帮门槛、已清空/清空舰处置、帝国击沉清空舰不给 VP）、技能卡（跳帮、全速冲地、陨星之手（清空舰））、落点提示与 toast 同步；帮助的旧 v0.20 章节保留为历史。key <code>xinghai.content.v56</code>（旧 v55 及更早按旧档忽略/保留、不删除）。</p>'
     );
 
+    sec('v57', 'target', '六十五、v0.57：拟造圣骑改「通用重装」· 圣裁/圣盾 20/20 · 移除对非天使×0.25 · ignoreInfantryCap 全额 · 联动战区 4 台（阈值/与炮车配合）· key v57',
+      '<p><b>v0.57（拟造圣骑改版）</b>：拟造圣骑定位/描述改为<b>「通用重装」</b>（不再只做反天使专职）；<b>圣裁光矛</b> 伤害 28→<b>20</b>（命中 65、AP2、射程 <b>18</b>；地面有效射程 16）、<b>圣盾重锤</b> 伤害 27→<b>20</b>（命中 80、AP2、近战 1）；<code>angelBane</code> <b>移除 <code>nonAngelMult</code></b>——<b>对非天使目标不再 ×0.25 减伤</b>，改为全额伤害；<b>保留对天使命中 +20、圣印（命中天使 → 下次激活 AP−1，同轮最多 −2）</b>；两武器新增 <b><code>ignoreInfantryCap:true</code></b>——<b>对步兵 / 机器人不吃单次 5 / 12 上限，20 点全额打下去</b>（不再被步兵单次上限削成 5/12）；<b>联动战区圣骑 2→4 台</b>（战术 2 台不变）；可与<b>炮塔</b>等配合：圣骑压前线、<b>地面天使歼击炮车</b>等反天使火力补刀，不再只靠反天使专项。</p>' +
+      '<p><b>阈值与编成</b>：<b>4 台圣骑</b>的围猎光环（<b>radius 2 / 闪避 −15</b>，可叠加；v0.21 起即 2/15、v0.26 起保留）可覆盖更多前线位置，把天使/关键目标的闪避压低；但 v0.57 圣骑本体输出 20/20，需要与<b>地面天使歼击炮车</b>等反天使火力/轨道火力配合收割；<b>圣印</b>仍只对天使生效（命中天使的 AP−1 累积最多 −2），对非天使不触发命中 +20/圣印，只吃全额 20 伤害。</p>' +
+      '<table class="help-table"><thead><tr><th>项目</th><th>v0.57 当前</th><th>说明</th></tr></thead><tbody>' +
+      '<tr><td><b>拟造圣骑</b></td><td class="num">通用重装；圣裁 20/65 r18（地面有效 16）AP2；圣盾 20/80 近战 r1 AP2</td><td>role/desc 改为通用重装；联动战区 4 台、战术 2 台</td></tr>' +
+      '<tr><td><b>angelBane</b></td><td class="num">对天使命中 +20；圣印 AP−1（最多−2）；非天使不减伤</td><td>已删除 nonAngelMult ×0.25；对非天使全额 20</td></tr>' +
+      '<tr><td><b>ignoreInfantryCap</b></td><td class="num">两武器 true；对步兵/机器人 20 点全额</td><td>不再吃单次 5/12 上限</td></tr>' +
+      '</tbody></table>' +
+      '<p class="dim" style="font-size:11px">UI：angelBane 说明/trait/目标列表/武器卡按字段动态——无 nonAngelMult 不显示×0.25；ignoreInfantryCap 显示「无视步兵单次上限/全额」；帮助 65 节；key <code>xinghai.content.v57</code>（旧 v56 及更早按旧档）；v0.26 等历史章节保留（史实）。</p>'
+    );
+
     var nav = sections.map(function (s, i) {
       return '<a href="#help-sec-' + s.id + '" data-help-jump="' + s.id + '"><span class="hn-n">' + (i + 1 < 10 ? '0' : '') + (i + 1) + '</span>' + UI.icon(s.icon) + UI.esc(s.title.replace(/^[一二三四五六七八九十]+、/, '')) + '</a>';
     }).join('');

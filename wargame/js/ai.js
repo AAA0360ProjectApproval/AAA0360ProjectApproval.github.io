@@ -383,7 +383,7 @@
     if (weapon && weapon.bonusVsInfantry && target && target.infantry) {
       d = Math.max(1, Math.round(d * Math.max(1, Number(weapon.bonusVsInfantry))));
     }
-    // v0.26 圣裁：对非 Angel 目标伤害 ×nonAngelMult（至少 1）；对 Angel 全额
+    // v0.26/v0.57 圣裁：对非 Angel 只在 nonAngelMult<1 时减伤（v0.57 圣骑无此减伤；默认1）
     if (weapon && weapon.angelBane && target && target.templateId !== 'apex_vanguard') {
       var bm = isNum(weapon.angelBane.nonAngelMult) ? weapon.angelBane.nonAngelMult : 1;
       d = Math.max(1, Math.round(d * bm));
@@ -531,19 +531,7 @@
     }
     return val;
   }
-  // v0.26：圣骑追猎 Angel —— 到最近 apex_vanguard 的边缘距离（没有则 99）。
-  function nearestAngelDist(ctx, unit, x, y) {
-    var best = 99;
-    var myCells = unitCellsAt(unit, x, y);
-    for (var i = 0; i < ctx.enemies.length; i++) {
-      var e = ctx.enemies[i];
-      if (e.templateId !== 'apex_vanguard' || e.hp <= 0) continue;
-      var d = minDistBetweenCells(myCells, unitCellsNow(e));
-      if (d < best) best = d;
-    }
-    return best;
-  }
-  // v0.48：是否还有存活 hunter（Angel 优先近战斩；有 hunter 时抑制远程导弹偏好/跳帮别的舰）
+  // v0.48：是否还有存活的天使歼击舰（Angel 优先近战斩；有它时抑制远程导弹偏好/跳帮别的舰；v0.57 圣骑已另行处理）
   function hasAngelHunterAlive(ctx) {
     for (var i = 0; i < (ctx.enemies || []).length; i++) {
       var e = ctx.enemies[i];
@@ -551,13 +539,25 @@
     }
     return false;
   }
-  // v0.47：天使之羽追猎天使歼击舰（近战一刀 35 可秒 20/10；击沉 +1VP 拿分）。
+  // v0.57：圣骑是否真的威胁到天使的友军——移动10 + 光矛射程18 = 约 22 格内可以进入攻击，即视为威胁；更远的孤骑不吸引天使。
+  function paladinNearAlliesCount(ctx, pal, attackerUid) {
+    var n = 0;
+    for (var i = 0; i < (ctx.allies || []).length; i++) {
+      var a = ctx.allies[i];
+      if (!a || a.uid === attackerUid || a.uid === pal.uid || a.hp <= 0 || a.boarded) continue;
+      if (unitsMinDist(a, pal) <= 22) n++;
+    }
+    return n;
+  }
+  // v0.47/v0.57：天使之羽优先处理天使歼击舰与“已威胁友军”的拟造圣骑（近战一刀 35 可秒 hunter；孤立圣骑不算紧急目标）。
   function nearestAngelHunterDist(ctx, unit, x, y) {
     var best = 99;
     var myCells = unitCellsAt(unit, x, y);
     for (var i = 0; i < ctx.enemies.length; i++) {
       var e = ctx.enemies[i];
-      if (e.templateId !== 'concord_angel_hunter' || e.hp <= 0) continue;
+      if (e.templateId === 'concord_paladin') {
+        if (e.hp <= 0 || paladinNearAlliesCount(ctx, e, unit.uid) <= 0) continue;
+      } else if (e.templateId !== 'concord_angel_hunter' || e.hp <= 0) continue;
       var d = minDistBetweenCells(myCells, unitCellsNow(e));
       if (d < best) best = d;
     }
@@ -679,8 +679,8 @@
       return { shieldDamage: sh, hpDamage: hp, kills: hp >= target.hp, overdraw: false };
     }
     var dmg = attackerShotDamage(weapon, attacker, target);
-    var cap = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
-    if (cap) dmg = Math.min(dmg, cap); // v0.14 步兵单次受伤上限（先封顶再盾/甲）
+    var cap = (target.infantry && !weapon.ignoreInfantryCap) ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
+    if (cap) dmg = Math.min(dmg, cap); // v0.14 步兵单次受伤上限（先封顶再盾/甲）；v0.57 ignoreInfantryCap 武器不吃
     var ignoreSh = !!(weapon.ignoreShieldVsShip && target.ship); // v0.14 对舰无视护盾（护甲仍生效）
     var sh2 = ignoreSh ? 0 : Math.min(target.shield || 0, dmg);
     var hp2 = Math.min(target.hp, Math.max(0, dmg - sh2 - (target.armor || 0)));
@@ -693,7 +693,7 @@
     if (shots > 1 && !(weapon.missile && target.deflectMissiles) && !(weapon.angelKiller && target.orbitalReaction)) {
       var dmg = attackerShotDamage(weapon, attacker, target);
       // v0.38：多段对步兵逐发封顶（每发 min(伤害, cap)）；总期望可超过总 cap/可灭队（与引擎一致）。
-      var capM = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
+      var capM = (target.infantry && !weapon.ignoreInfantryCap) ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
       if (capM) dmg = Math.min(dmg, capM);
       var armor = target.armor || 0;
       var ignoreShM = !!(weapon.ignoreShieldVsShip && target.ship);
@@ -842,8 +842,7 @@
     var b = 0;
     if (attacker.side === 'concord') {
       if (weapon && weapon.angelKiller && target.orbitalReaction) b += 8;
-      // v0.56：拟造圣骑（angelBane 对非天使×0.25）优先打天使；否则 191 伤里大半打非天使只有 1/4
-      if (weapon && weapon.angelBane && target.orbitalReaction) b += 12;
+      // v0.57：圣骑不再因 angelBane 获得额外目标权重；按通用重装目标选择（圣裁只保留命中/圣印）
       // v0.11：Angel 靠近未破坏据点（≤3 格）→ 帝国应阻止/守点（断点 +3VP + 每轮失分）
       if (target.orbitalReaction && target.arenaId && ctx.state && ctx.state.arenas) {
         var tArena = ctx.state.arenas[target.arenaId];
@@ -870,6 +869,24 @@
       if (target.templateId === 'apex_fireboat') b += 5;
       // v0.45：妖灵被毁会原地变成铁壁（满状态）——不当作一次清空；目标优先级降低
       if (target.spawnOnDeath) b -= 8;
+      // v0.57：拟造圣骑不再只追天使；同场不足 4 台时不啃天使，优先打普通目标；4 台齐射才将其视为可威胁目标。
+      if (attacker.templateId === 'concord_paladin') {
+        var packN = 0;
+        for (var ppi = 0; ppi < (ctx.allies || []).length; ppi++) {
+          var pp = ctx.allies[ppi];
+          if (pp && pp.templateId === 'concord_paladin' && pp.hp > 0) packN++;
+        }
+        if (target.templateId === 'apex_vanguard') {
+          b += packN >= 4 ? 20 : -300; // 同场不足 4 台时别把回合浪费在打不动的天使身上
+        } else {
+          // 20 伤怕步兵逐发封顶 5：优先高价值、非步兵合成人；机器人/妖灵不是好目标
+          if (target.templateId === 'apex_mage') b += 38;
+          else if (target.templateId === 'apex_commander') b += 30;
+          else if (target.templateId === 'apex_bulwark') b += 20;
+          else if (target.templateId === 'apex_wraith') b -= 25;
+          else b += 12;
+        }
+      }
       return b;
     }
     if (attacker.side === 'apex') {
@@ -877,12 +894,17 @@
       var hasHunterAlive = hasAngelHunterAlive(ctx);
       // v0.56：已损失 HP 严格大于最大 HP×1/4 即可跳帮（等价于剩余 HP < 最大HP×3/4）；可夺目标不被 hunter 偏好完全压掉
       var boardableShip = !!(target.ship && target.side === 'concord' && target.hp > 0 && ((target.maxHp || 0) - target.hp) > (target.maxHp || 0) * 0.25 && !target.cleared);
+      // v0.57：拟造圣骑变成对友军的普遍威胁；天使必须先处理落在友军附近的圣骑，再考虑猎 hunter
+      if (attacker.orbitalReaction && target.templateId === 'concord_paladin') {
+        var palNearAllies = paladinNearAlliesCount(ctx, target, attacker.uid);
+        b += palNearAllies > 0 ? 30 + Math.min(3, palNearAllies) * 8 : 4; // 孤立圣骑只给基础分，不再压过 hunter/其他目标
+      }
       if (attacker.orbitalReaction && target.templateId === 'concord_angel_hunter') {
         b += (weapon && weapon.autoHit && (weapon.range || 1) <= 1) ? 40 : 14;
-      } else if (attacker.orbitalReaction && hasHunterAlive && !boardableShip) {
-        b -= 80; // 有 hunter 时别的目标大幅降权（低血可跳帮舰除外）
+      } else if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && target.templateId !== 'concord_paladin') {
+        b -= 80; // 有 hunter 时别的目标大幅降权（低血可跳帮舰、以及必须先处理的圣骑除外）
       }
-      if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && weapon && !(weapon.autoHit && (weapon.range || 1) <= 1)) {
+      if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && target.templateId !== 'concord_paladin' && weapon && !(weapon.autoHit && (weapon.range || 1) <= 1)) {
         b -= 40; // 远离导弹巢/便携炮击：hunter 还活着时 Angel 只接受近战（或先移动/转场）
       }
       if (attacker.orbitalReaction && boardableShip) b += 18; // v0.53：低血可夺舰优先级
@@ -922,25 +944,6 @@
         if (target.ship) b -= 10;
         if (target.attackDirs && target.attackDirs.length) b += 3; else b += 4;
         if (target.commandNode) b += 2;
-      }
-      if (attacker.templateId === 'concord_paladin') { // v0.26：圣骑只追猎 Angel（对普通 ×0.25 / 2AP）；有 Angel 存活时打别的权重极低
-        if (target.orbitalReaction) b += 18;
-        else {
-          var anyAngelP = false;
-          var stP = ctx.state;
-          if (stP && stP.arenas) {
-            for (var apAid in stP.arenas) {
-              if (!Object.prototype.hasOwnProperty.call(stP.arenas, apAid)) continue;
-              var apAr = stP.arenas[apAid];
-              for (var apUi = 0; apUi < apAr.units.length; apUi++) {
-                var apU = apAr.units[apUi];
-                if (apU.templateId === 'apex_vanguard' && apU.side === 'apex' && apU.hp > 0) { anyAngelP = true; break; }
-              }
-              if (anyAngelP) break;
-            }
-          }
-          if (anyAngelP) b -= 45;
-        }
       }
       if (target.side === 'concord' && target.orbitalDefense) b += 10; // 任何攻击者优先拆设施
       if (target.side === 'concord' && target.domain === 'space' && target.wreckOnDeath !== false) {
@@ -1276,7 +1279,7 @@
     else if (bestIndirect > best) ideal = Math.max(minIndirect + 1, Math.min(6, bestIndirect - 3));
     else ideal = Math.max(2, Math.min(5, best - 1));
     ideal += (0.5 - w.aggression) * (unit.side === 'apex' ? 1.4 : 1.8);
-    if (unit.templateId === 'concord_paladin') ideal = 1; // v0.21：圣骑提速后追击/围猎 Angel（贴身光环/重锤）
+    if (unit.templateId === 'concord_paladin') ideal = 2; // v0.57：贴到围猎光环半径 2 当通用重装，不再专职贴脸追天使
     // v0.35：炮塔工程师：有充能时靠到能放“下一轮可开火炮塔”的距离（敌人≤9 格 → 相邻格≤8 在炮塔射程内），
     // 放完（充能 0）就撤到靠后安全距离（约 14 格）；不为开火/放塔贴脸（不到近战距离）。
     if (isTurretSupport(unit)) {
@@ -1430,7 +1433,7 @@
       return (sp - sh0 - (target.armor || 0)) >= target.hp;
     }
     var dmg = attackerShotDamage(weapon, attacker, target); // v0.14 步兵火力因子
-    if (target.infantry) dmg = Math.min(dmg, target.infantryDamageCap != null ? target.infantryDamageCap : 12); // v0.14 步兵上限
+    if (target.infantry && !weapon.ignoreInfantryCap) dmg = Math.min(dmg, target.infantryDamageCap != null ? target.infantryDamageCap : 12); // v0.14 步兵上限；v0.57 ignoreInfantryCap 不吃
     if (ctx && weapon.laser) dmg = Math.round(dmg * (1 - terrainLaserResist(ctx.content, ctx.arena, target.x, target.y))); // v0.8 烟幕减伤
     var sh = (weapon.ignoreShieldVsShip && target.ship) ? 0 : Math.min(target.shield || 0, dmg); // v0.14 对舰无视护盾
     return (dmg - sh - (target.armor || 0)) >= target.hp;
@@ -1509,7 +1512,7 @@
     }
     var worth = worthOf(ctx, target);
     var dmg = attackerShotDamage(weapon, attacker, target); // v0.14 步兵火力因子
-    if (target.infantry) dmg = Math.min(dmg, target.infantryDamageCap != null ? target.infantryDamageCap : 12); // v0.14 步兵单次上限
+    if (target.infantry && !weapon.ignoreInfantryCap) dmg = Math.min(dmg, target.infantryDamageCap != null ? target.infantryDamageCap : 12); // v0.14 步兵单次上限；v0.57 ignoreInfantryCap 不吃
     if (weapon.laser) dmg = Math.round(dmg * (1 - terrainLaserResist(ctx.content, ctx.arena, target.x, target.y))); // v0.8 烟幕 −75%
     var sh = (weapon.ignoreShieldVsShip && target.ship) ? 0 : Math.min(target.shield || 0, dmg); // v0.14 对舰无视护盾
     var rem = dmg - sh;
@@ -1930,10 +1933,6 @@
     if (needBase) {
       var ideal = idealRangeFor(ctx, unit, w);
       var nearestUse = nearest;
-      if (unit.templateId === 'concord_paladin') {
-        var naP = nearestAngelDist(ctx, unit, x, y);
-        if (naP < 90) nearestUse = naP; // v0.26：圣骑追 Angel（不被普通合成人带跑）
-      }
       if (unit.templateId === 'apex_vanguard') {
         var nhP = nearestAngelHunterDist(ctx, unit, x, y);
         if (nhP < 90) nearestUse = nhP; // v0.47：天使优先去找天使歼击舰（近战秒杀拿 VP）
@@ -2053,10 +2052,6 @@
 
   function cheapScore(ctx, unit, x, y) {
     var nearest = nearestEnemyDist(ctx, unit, x, y);
-    if (unit.templateId === 'concord_paladin') {
-      var naC = nearestAngelDist(ctx, unit, x, y);
-      if (naC < 90) nearest = naC; // v0.26：圣骑追 Angel
-    }
     if (unit.templateId === 'apex_vanguard') {
       var nhC = nearestAngelHunterDist(ctx, unit, x, y);
       if (nhC < 90) nearest = nhC; // v0.47：天使追天使歼击舰
@@ -2716,7 +2711,7 @@
     var sw = safeSwitchInfo(state, unit);
     if (!sw) return null;
     var deep = !!unit.deepStrike;
-    var hunt = unit.templateId === 'concord_paladin'; // v0.26：圣骑追猎 Angel（可转域）
+    var hunt = false; // v0.57：圣骑不再跨域追猎天使；只在正常 idle/深打需求时转场
     var idle = isIdleForSwitch(state, ctx, unit, w);
     if (!idle && !deep && !hunt) return null; // v0.9：deepStrike（Angel）非空闲也评估跨层；v0.26 圣骑同理
     // v0.50：地面天使之羽先在地面打，不要开局 AP4 就 0 成本转场把整轮 4AP 浪费掉；
@@ -4454,7 +4449,7 @@
       // v0.6/v0.56：指挥车只求活下去：低优先（让护航/其它单位先动），不主动攻击/放技能。
       var isMissionCmd = u.templateId === 'concord_cmd';
       if (isMissionCmd) score -= 8;
-      if (u.templateId === 'concord_paladin') score += 8; // v0.21：圣骑先动贴身，给后续攻击压 Angel 闪避（光环）
+      if (u.templateId === 'concord_paladin') score += 8; // v0.21/v0.57：重装先动靠近，给后续攻击压敌方闪避（光环；不再专指天使）
       var pairs = isMissionCmd ? [] : actualAttackPairs(state, ctx, u);
       var atk = isMissionCmd ? 0 : sumPairs(pairs, u.ap, pairsDiscount(pairs));
       score += atk * 1.6;
