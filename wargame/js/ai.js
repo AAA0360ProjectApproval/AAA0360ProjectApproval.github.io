@@ -679,7 +679,7 @@
       return { shieldDamage: sh, hpDamage: hp, kills: hp >= target.hp, overdraw: false };
     }
     var dmg = attackerShotDamage(weapon, attacker, target);
-    var cap = (target.infantry && !weapon.ignoreInfantryCap) ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
+    var cap = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
     if (cap) dmg = Math.min(dmg, cap); // v0.14 步兵单次受伤上限（先封顶再盾/甲）；v0.57 ignoreInfantryCap 武器不吃
     var ignoreSh = !!(weapon.ignoreShieldVsShip && target.ship); // v0.14 对舰无视护盾（护甲仍生效）
     var sh2 = ignoreSh ? 0 : Math.min(target.shield || 0, dmg);
@@ -693,7 +693,7 @@
     if (shots > 1 && !(weapon.missile && target.deflectMissiles) && !(weapon.angelKiller && target.orbitalReaction)) {
       var dmg = attackerShotDamage(weapon, attacker, target);
       // v0.38：多段对步兵逐发封顶（每发 min(伤害, cap)）；总期望可超过总 cap/可灭队（与引擎一致）。
-      var capM = (target.infantry && !weapon.ignoreInfantryCap) ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
+      var capM = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
       if (capM) dmg = Math.min(dmg, capM);
       var armor = target.armor || 0;
       var ignoreShM = !!(weapon.ignoreShieldVsShip && target.ship);
@@ -883,6 +883,7 @@
           if (target.templateId === 'apex_mage') b += 38;
           else if (target.templateId === 'apex_commander') b += 30;
           else if (target.templateId === 'apex_bulwark') b += 20;
+          else if (target.templateId === 'apex_robot' || target.templateId === 'apex_scout_robot' || target.templateId === 'apex_support_robot') b -= 30;
           else if (target.templateId === 'apex_wraith') b -= 25;
           else b += 12;
         }
@@ -1149,6 +1150,11 @@
     if (side === 'apex') v += 0.4;
     return v;
   }
+  function isRobotUnit(unit, content) {
+    if (!unit) return false;
+    var t = content && content.units && content.units[unit.templateId];
+    return !!(unit.robot || (t && t.robot));
+  }
   function worthOf(ctx, unit) {
     if (ctx.worth[unit.uid] != null) return ctx.worth[unit.uid];
     var v = computeWorth(ctx.content, unit.side, unit.maxHp, unit.maxShield, unit.orbitPower, unit.weapons, unit.abilities, unit.role);
@@ -1159,6 +1165,7 @@
       for (var i = 0; i < ctx.objectives.length; i++) {
         var o = ctx.objectives[i];
         if (o.x === unit.x && o.y === unit.y) {
+          if (ctx.rules && ctx.rules.objectiveRobotsCanControl === false && isRobotUnit(unit, ctx.content)) continue; // v0.58：机器人不占点，别把它当守点单位
           var bonus = 2.2 * vpOfObj(o);
           if (o.id === ctx.myRouteObj || o.id === ctx.enemyRouteObj) bonus *= 1.4;
           v += bonus;
@@ -1202,6 +1209,7 @@
       var cnt = 0;
       for (var ai = 0; ai < allies.length; ai++) {
         if (allies[ai].mission) continue; // v0.6：临时任务单位不占据点
+        if (rules.objectiveRobotsCanControl === false && isRobotUnit(allies[ai], content)) continue; // v0.58：机器人不计入占点
         var acs = unitCellsNow(allies[ai]);
         for (var aci = 0; aci < acs.length; aci++) if (acs[aci].x === st.x && acs[aci].y === st.y) { cnt++; break; }
       }
@@ -1320,6 +1328,7 @@
 
   function objectiveScore(ctx, unit, x, y) {
     if (unit.mission || unit.templateId === 'concord_cmd') return 0; // v0.6/v0.56：临时任务/指挥车不占据点，优先保命
+    if (ctx.rules && ctx.rules.objectiveRobotsCanControl === false && isRobotUnit(unit, ctx.content)) return 0; // v0.58：机器人不能占点，别白跑
     var total = 0, w = ctx.w, objs = ctx.objectives;
     // 据点价值随“剩余回合”放大：越早占住，每轮滚出来的 VP 越多（与击杀同一价值尺度）。
     var maxR = (ctx.state.campaign && ctx.state.campaign.maxRounds) || 8;
@@ -1396,6 +1405,7 @@
   function objectiveHolderBonus(ctx, target) {
     var objs = ctx.objectives;
     if (!objs || !objs.length) return 0;
+    if (ctx.rules && ctx.rules.objectiveRobotsCanControl === false && isRobotUnit(target, ctx.content)) return 0; // v0.58：机器人不占点
     var cells = unitCellsNow(target);
     for (var i = 0; i < objs.length; i++) {
       var o = objs[i];
@@ -1433,7 +1443,7 @@
       return (sp - sh0 - (target.armor || 0)) >= target.hp;
     }
     var dmg = attackerShotDamage(weapon, attacker, target); // v0.14 步兵火力因子
-    if (target.infantry && !weapon.ignoreInfantryCap) dmg = Math.min(dmg, target.infantryDamageCap != null ? target.infantryDamageCap : 12); // v0.14 步兵上限；v0.57 ignoreInfantryCap 不吃
+    if (target.infantry) dmg = Math.min(dmg, target.infantryDamageCap != null ? target.infantryDamageCap : 12); // v0.14 步兵上限
     if (ctx && weapon.laser) dmg = Math.round(dmg * (1 - terrainLaserResist(ctx.content, ctx.arena, target.x, target.y))); // v0.8 烟幕减伤
     var sh = (weapon.ignoreShieldVsShip && target.ship) ? 0 : Math.min(target.shield || 0, dmg); // v0.14 对舰无视护盾
     return (dmg - sh - (target.armor || 0)) >= target.hp;
@@ -1512,7 +1522,7 @@
     }
     var worth = worthOf(ctx, target);
     var dmg = attackerShotDamage(weapon, attacker, target); // v0.14 步兵火力因子
-    if (target.infantry && !weapon.ignoreInfantryCap) dmg = Math.min(dmg, target.infantryDamageCap != null ? target.infantryDamageCap : 12); // v0.14 步兵单次上限；v0.57 ignoreInfantryCap 不吃
+    if (target.infantry) dmg = Math.min(dmg, target.infantryDamageCap != null ? target.infantryDamageCap : 12); // v0.14 步兵单次上限
     if (weapon.laser) dmg = Math.round(dmg * (1 - terrainLaserResist(ctx.content, ctx.arena, target.x, target.y))); // v0.8 烟幕 −75%
     var sh = (weapon.ignoreShieldVsShip && target.ship) ? 0 : Math.min(target.shield || 0, dmg); // v0.14 对舰无视护盾
     var rem = dmg - sh;
@@ -4504,7 +4514,7 @@
         }
       }
       var uCells = unitCellsNow(u);
-      if (!u.mission) {
+      if (!u.mission && !(ctx.rules && ctx.rules.objectiveRobotsCanControl === false && isRobotUnit(u, ctx.content))) {
         for (var oi = 0; oi < ctx.objectives.length; oi++) {
           var o = ctx.objectives[oi];
           var onO = false;

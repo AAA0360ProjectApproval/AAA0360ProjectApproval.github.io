@@ -1576,14 +1576,19 @@
     );
 
     sec('v57', 'target', '六十五、v0.57：拟造圣骑改「通用重装」· 圣裁/圣盾 20/20 · 移除对非天使×0.25 · ignoreInfantryCap 全额 · 联动战区 4 台（阈值/与炮车配合）· key v57',
-      '<p><b>v0.57（拟造圣骑改版）</b>：拟造圣骑定位/描述改为<b>「通用重装」</b>（不再只做反天使专职）；<b>圣裁光矛</b> 伤害 28→<b>20</b>（命中 65、AP2、射程 <b>18</b>；地面有效射程 16）、<b>圣盾重锤</b> 伤害 27→<b>20</b>（命中 80、AP2、近战 1）；<code>angelBane</code> <b>移除 <code>nonAngelMult</code></b>——<b>对非天使目标不再 ×0.25 减伤</b>，改为全额伤害；<b>保留对天使命中 +20、圣印（命中天使 → 下次激活 AP−1，同轮最多 −2）</b>；两武器新增 <b><code>ignoreInfantryCap:true</code></b>——<b>对步兵 / 机器人不吃单次 5 / 12 上限，20 点全额打下去</b>（不再被步兵单次上限削成 5/12）；<b>联动战区圣骑 2→4 台</b>（战术 2 台不变）；可与<b>炮塔</b>等配合：圣骑压前线、<b>地面天使歼击炮车</b>等反天使火力补刀，不再只靠反天使专项。</p>' +
+      '<p><b>v0.57（拟造圣骑改版）</b>：拟造圣骑定位/描述改为<b>「通用重装」</b>（不再只做反天使专职）；<b>圣裁光矛</b> 伤害 28→<b>20</b>（命中 65、AP2、射程 <b>18</b>；地面有效射程 16）、<b>圣盾重锤</b> 伤害 27→<b>20</b>（命中 80、AP2、近战 1）；<code>angelBane</code> <b>移除 <code>nonAngelMult</code></b>——<b>对非天使目标不再 ×0.25 减伤</b>，改为全额伤害；<b>保留对天使命中 +20、圣印（命中天使 → 下次激活 AP−1，同轮最多 −2）</b>；v0.57 曾给两武器加 <code>ignoreInfantryCap:true</code>；<b>v0.58 已撤销</b>——<b>步兵/机器人仍吃单次上限 5</b>（20 点伤害会被单次上限截到 5）；<b>联动战区圣骑 2→4 台</b>（战术 2 台不变）；可与<b>炮塔</b>等配合：圣骑压前线、<b>地面天使歼击炮车</b>等反天使火力补刀，不再只靠反天使专项。</p>' +
       '<p><b>阈值与编成</b>：<b>4 台圣骑</b>的围猎光环（<b>radius 2 / 闪避 −15</b>，可叠加；v0.21 起即 2/15、v0.26 起保留）可覆盖更多前线位置，把天使/关键目标的闪避压低；但 v0.57 圣骑本体输出 20/20，需要与<b>地面天使歼击炮车</b>等反天使火力/轨道火力配合收割；<b>圣印</b>仍只对天使生效（命中天使的 AP−1 累积最多 −2），对非天使不触发命中 +20/圣印，只吃全额 20 伤害。</p>' +
       '<table class="help-table"><thead><tr><th>项目</th><th>v0.57 当前</th><th>说明</th></tr></thead><tbody>' +
       '<tr><td><b>拟造圣骑</b></td><td class="num">通用重装；圣裁 20/65 r18（地面有效 16）AP2；圣盾 20/80 近战 r1 AP2</td><td>role/desc 改为通用重装；联动战区 4 台、战术 2 台</td></tr>' +
       '<tr><td><b>angelBane</b></td><td class="num">对天使命中 +20；圣印 AP−1（最多−2）；非天使不减伤</td><td>已删除 nonAngelMult ×0.25；对非天使全额 20</td></tr>' +
-      '<tr><td><b>ignoreInfantryCap</b></td><td class="num">两武器 true；对步兵/机器人 20 点全额</td><td>不再吃单次 5/12 上限</td></tr>' +
+      '<tr><td><b>ignoreInfantryCap</b></td><td class="num">v0.58 已撤销；步兵/机器人仍吃单次上限 5</td><td>v0.57 曾加，现已去掉</td></tr>' +
       '</tbody></table>' +
-      '<p class="dim" style="font-size:11px">UI：angelBane 说明/trait/目标列表/武器卡按字段动态——无 nonAngelMult 不显示×0.25；ignoreInfantryCap 显示「无视步兵单次上限/全额」；帮助 65 节；key <code>xinghai.content.v57</code>（旧 v56 及更早按旧档）；v0.26 等历史章节保留（史实）。</p>'
+      '<p class="dim" style="font-size:11px">UI：angelBane 说明/trait/目标列表/武器卡按字段动态——无 nonAngelMult 不显示×0.25；ignoreInfantryCap 已于 v0.58 撤销（不再显示「无视步兵单次上限/全额」）；帮助 65 节；key <code>xinghai.content.v57</code>（旧 v56 及更早按旧档）；v0.26 等历史章节保留（史实）。</p>'
+    );
+
+    sec('v58', 'flag', '六十六、v0.58：撤销 ignoreInfantryCap（步兵/机器人仍吃单次上限 5）· 联动新增 4 个 1VP 目标点（战区 2 / 战术 2）· 机器人不能控制/争夺目标点（objectiveRobotsCanControl=false）· 联动圣骑回退 2+2（战区 2 / 战术 2）· key v58',
+      '<p><b>v0.58</b>：<b>① 撤销 ignoreInfantryCap</b>——拟造圣骑圣裁光矛/圣盾重锤<b>不再无视步兵单次上限</b>；<b>步兵/机器人仍吃单次上限 5</b>（20 点伤害会被单次上限截到 5）；圣骑仍为 <b>20/20</b>、<b>无 nonAngelMult</b>（对非天使不减伤）、保留<b>对天使命中 +20 与圣印</b>。<b>② 联动新增 4 个 1VP 目标点</b>：战区<b>东侧补给站 (30,24)</b>、<b>东侧观测站 (28,7)</b>；战术<b>东侧哨站 (25,5)</b>、<b>东侧高地 (25,20)</b>（各 1 VP；占点仍按回合结束唯一一方占格结算）。<b>③ 机器人不能控制/争夺目标点</b>：<code>rules.objectiveRobotsCanControl=false</code>——<b>机器人（robot:true）不能控制/争夺目标点</b>（不占点、不参与争点；电脑 AI 也不再派机器人去占点）；据点仍需非机器人单位占领；机制在引擎/AI，UI 机器人卡 trait 同步提示。<b>④ 编成回退</b>：<b>v0.57 的联动战区圣骑 4 台已回退到 2 台</b>——联动<b>战区 2 台、战术 2 台</b>（回到原编成）；v0.57 历史章节中的「联动战区 4 台」保留为史实。<b>⑤</b> key <code>xinghai.content.v58</code>（旧 v57 及更早按旧档忽略、不删除）；v0.57 圣骑改版（20/20、无 nonAngelMult、圣印）保留，其 ignoreInfantryCap 说明为历史（已撤销）。</p>' +
+      '<p class="dim" style="font-size:11px">UI：拟造圣骑武器卡/trait 不再显示“无视步兵单次上限/20点全额”；机器人卡加「不能控制/争夺目标点（v0.58）」；帮助 66 节；v0.57 节保留史实并标注撤销；key v58。</p>'
     );
 
     var nav = sections.map(function (s, i) {

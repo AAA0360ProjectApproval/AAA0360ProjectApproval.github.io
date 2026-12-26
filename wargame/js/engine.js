@@ -722,12 +722,20 @@
     var vp = o.vp == null ? 1 : o.vp;
     return o.destroyed ? Math.max(1, Math.ceil(vp / 2)) : vp;
   }
+  function _isRobotUnit(state, u) {
+    if (!u) return false;
+    var t = state.content && state.content.units && state.content.units[u.templateId];
+    return !!(u.robot || (t && t.robot));
+  }
   function _objectiveController(state, arena, obj) {
     // v0.13：受损据点仍可占领；收益在结算时用 _objectiveVp。
+    // v0.58：rules.objectiveRobotsCanControl=false → 机器人不能控制或争夺目标点（不影响它们战斗）。
+    var skipRobots = !!(state.rules && state.rules.objectiveRobotsCanControl === false);
     var sides = {};
     for (var i = 0; i < arena.units.length; i++) {
       var u = arena.units[i];
       if (u.mission) continue; // 临时任务单位不占据点
+      if (skipRobots && _isRobotUnit(state, u)) continue;
       if (_unitCells(u).some(function (c) { return c.x === obj.x && c.y === obj.y; })) sides[u.side] = true;
     }
     var keys = Object.keys(sides);
@@ -2193,7 +2201,7 @@
       dmg = Math.max(1, roundInt(dmg * bvi));
       result.bonusVsInfantry = bvi;
     }
-    var infCap = (target.infantry && !weapon.ignoreInfantryCap) ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0; // v0.57：武器可标 ignoreInfantryCap（圣骑重武器对普通单位不再吃步兵上限）
+    var infCap = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
     if (infCap) result.infantryCap = infCap;
     var dmgOpts = { ignoreShield: !!(weapon.ignoreShieldVsShip && target.ship), shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0 };
     // v0.53：穿盾只作用于直击的每段伤害（范围伤害仍按普通结算）；记录在结果里便于 UI/日志/审计。

@@ -1,0 +1,126 @@
+/* ============================================================
+   星海推演 · 线上对战（房间码 1v1）
+   入口按钮 / 建房与加入弹窗 / 对局中顶部状态条
+   ============================================================ */
+
+.btn-online { border-color: rgba(246, 196, 83, .5); color: #ffe7b3; }
+.btn-online:hover { border-color: rgba(246, 196, 83, .9); color: #fff3d2; }
+
+/* ---------- 对局中的房间状态条 ---------- */
+#online-hud {
+  position: fixed; top: 66px; left: 50%; transform: translateX(-50%);
+  z-index: 9992; display: none; align-items: center; gap: 8px;
+  max-width: calc(100vw - 16px); padding: 4px 8px 4px 10px;
+  border-radius: 999px; border: 1px solid rgba(112, 162, 222, .38);
+  background: rgba(6, 16, 30, .94); box-shadow: 0 6px 24px rgba(0, 0, 0, .4);
+  color: #cfe2f7; font-size: 11px; line-height: 1.2; white-space: nowrap;
+}
+body.online-active #online-hud { display: flex; }
+#online-hud .oh-room { font-family: var(--mono); letter-spacing: .06em; color: #ffe08a; cursor: pointer; }
+#online-hud .oh-room:hover { color: #fff3d2; }
+#online-hud .oh-side { color: #9fb3c8; }
+#online-hud .oh-status { font-weight: 600; }
+#online-hud .oh-status.is-me { color: #7ef0b0; }
+#online-hud .oh-status.is-wait { color: #9fb3c8; font-weight: 500; }
+#online-hud .oh-status.is-end { color: #ffe08a; }
+#online-hud .oh-status.is-err { color: #ff9aa8; font-weight: 500; }
+#online-hud .oh-btn {
+  height: 22px; padding: 0 7px; border-radius: 6px; border: 1px solid rgba(112, 162, 222, .32);
+  background: rgba(12, 26, 46, .8); color: #cfe2f7; font: inherit; font-size: 10.5px; cursor: pointer;
+}
+#online-hud .oh-btn:hover { border-color: rgba(94, 231, 255, .6); color: #fff; }
+#online-hud .oh-btn[data-online-resign] { color: #ffb3bd; border-color: rgba(251, 113, 133, .4); }
+
+@media (max-width: 900px) {
+  #online-hud { top: 50px; font-size: 10px; gap: 5px; padding: 3px 6px 3px 8px; }
+  #online-hud .oh-btn { height: 20px; padding: 0 6px; font-size: 10px; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {
+  #online-hud { top: 46px; }
+}
+
+/* 线上对局时藏起会破坏同步的入口（引擎内容修改 / 普通新对局） */
+body.online-active .top-actions [data-action="new-game"],
+body.online-active .top-actions [data-action="open-editor"],
+body.online-active .top-actions [data-action="open-batch"],
+body.online-active [data-action="victory-new"] { display: none !important; }
+
+/* ---------- 建房 / 加入弹窗 ---------- */
+.online-modal { width: min(560px, 100%); }
+.online-modal .modal-body { display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.online-panel { padding: 18px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+.ol-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.ol-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ol-title .ic { width: 18px; height: 18px; color: var(--gold); align-self: center; }
+.ol-title b { font-size: 17px; letter-spacing: .06em; }
+.ol-title span { font-size: 10.5px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
+.ol-note { margin: 0; font-size: 11.5px; line-height: 1.75; color: var(--muted); }
+.ol-note b.c { color: #8fe6ff; }
+.ol-note b.a { color: #ffa3c8; }
+
+.ol-resume {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid rgba(246, 196, 83, .35); border-radius: 12px; background: rgba(60, 46, 14, .22);
+}
+.ol-resume-txt { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-2); }
+.ol-resume-txt b { font-family: var(--mono); font-size: 15px; letter-spacing: .12em; color: #ffe08a; }
+.ol-resume-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.ol-resume-btns .btn { height: 28px; font-size: 11.5px; padding: 0 10px; }
+
+.ol-sec { display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(5, 11, 22, .35); }
+.ol-sec-t { font-size: 10.5px; letter-spacing: .14em; color: var(--muted); }
+.ol-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.ol-field { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 150px; font-size: 11px; color: var(--muted); }
+.ol-field select.input { height: 34px; width: 100%; }
+.ol-sides { display: flex; gap: 6px; flex-wrap: wrap; }
+.ol-sides label {
+  display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 9px; background: rgba(5, 11, 22, .5);
+  color: var(--text-2); font-size: 11.5px; cursor: pointer;
+}
+.ol-sides label:has(input:checked) { border-color: rgba(246, 196, 83, .6); background: rgba(60, 46, 14, .35); color: #fff3d2; }
+.ol-sides input { accent-color: var(--gold); margin: 0; }
+.ol-btn { align-self: flex-start; height: 32px; font-size: 12px; padding: 0 14px; }
+.ol-join-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.ol-code-input {
+  flex: 1; min-width: 130px; height: 36px; font-family: var(--mono); font-size: 17px;
+  letter-spacing: .22em; text-transform: uppercase; text-align: center;
+}
+.ol-err {
+  font-size: 11.5px; line-height: 1.6; color: #ffb3bd; padding: 8px 10px;
+  border: 1px solid rgba(251, 113, 133, .4); border-radius: 9px; background: rgba(70, 18, 28, .35);
+}
+
+/* ---------- 等待对方加入 ---------- */
+.ol-wait { text-align: center; }
+.ol-wait .ol-head { text-align: left; }
+.ol-code {
+  font-family: var(--mono); font-size: 40px; font-weight: 700; letter-spacing: .2em; color: #ffe08a;
+  text-align: center; padding: 10px 6px; border: 1px dashed rgba(246, 196, 83, .45); border-radius: 14px;
+  background: rgba(60, 46, 14, .2); cursor: pointer; user-select: all;
+}
+.ol-wait-row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.ol-wait-row .btn { height: 32px; font-size: 12px; padding: 0 12px; }
+.ol-wait-hint { font-size: 11px; color: var(--muted); line-height: 1.6; text-align: left; }
+.ol-wait .ol-note { text-align: center; }
+.ol-wait-foot { display: flex; justify-content: center; }
+.ol-wait-foot .btn { height: 30px; font-size: 11.5px; }
+
+/* ---------- 手机横屏：紧凑 + 可滚动 ---------- */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1000px) {
+  .online-panel { padding: 10px 12px 12px; gap: 8px; }
+  .online-modal .modal-body { max-height: calc(100vh - 16px); }
+  .ol-title b { font-size: 14px; }
+  .ol-note { font-size: 10.5px; line-height: 1.6; }
+  .ol-sec { padding: 8px 9px; gap: 6px; }
+  .ol-field select.input, .ol-sides label, .ol-code-input { height: 30px; }
+  .ol-code-input { font-size: 14px; }
+  .ol-btn { height: 28px; font-size: 11px; padding: 0 10px; }
+  .ol-code { font-size: 30px; padding: 6px 4px; }
+  .ol-resume { padding: 7px 9px; }
+}
+@media (max-width: 720px) {
+  .ol-sides label { flex: 1; justify-content: center; }
+  .ol-row { flex-direction: column; align-items: stretch; }
+  .ol-btn { align-self: stretch; }
+}
