@@ -298,6 +298,11 @@
   };
   /** v0.8：AP 上限 = 模板 ap 覆盖（精英/舰船）优先，否则 baseAP；空中再扣 airApPenalty */
   UI.maxAPFor = function (G, u) {
+    /* v0.53：被跳帮清空、转为联合体控制的战舰，每回合最大 AP 固定按规则降到 1（与引擎 _maxAPFor 同口径）。 */
+    if (u && u.cleared) {
+      var cap = (G && G.rules && G.rules.capturedShipAP != null && isFinite(Number(G.rules.capturedShipAP))) ? Number(G.rules.capturedShipAP) : 1;
+      return Math.max(0, Math.floor(cap));
+    }
     var base = (G && G.rules && G.rules.baseAP != null && isFinite(Number(G.rules.baseAP))) ? Number(G.rules.baseAP) : 2;
     if (u && u.apOverride != null && isFinite(Number(u.apOverride))) base = Number(u.apOverride);
     if (u && u.domain === 'air') {
@@ -723,7 +728,15 @@
           var maxAlt = wp.maxAltitude != null ? Number(wp.maxAltitude) : 0;
           if (alt > maxAlt) return;
         }
+        /* v0.48 起引擎的射程不只是武器原始 range：还有兵种领域射程、帝国地面 ×0.9、精神干扰等。
+           警戒覆盖必须与引擎 _weaponCanHit 同口径，否则“红/斜线禁入区”会和可入场格对不上。 */
         var maxR = wp.range != null ? Number(wp.range) : 0;
+        if (W.getEffectiveWeaponRange) {
+          try {
+            var effR = Number(W.getEffectiveWeaponRange(G, w, wp));
+            if (isFinite(effR)) maxR = effR;
+          } catch (e) { /* 保持原始射程回退 */ }
+        }
         var minR = wp.minRange != null ? Number(wp.minRange) : 0;
         if (!(maxR > 0)) return;
         var melee = wp.melee === true || Number(wp.range) <= 1;
