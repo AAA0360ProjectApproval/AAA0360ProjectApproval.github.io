@@ -697,7 +697,7 @@
     // v0.51：跨场转场后的连续行动中，只有该转场单位可行动（防止提前/重复激活目的地其他单位）。
     if (state.actingUid) {
       var au = getUnit(state, state.actingUid);
-      if (!au || au.side !== side || au.done || au.boarded || au.autoTurret) return [];
+      if (!au || au.side !== side || au.done || au.boarded || au.autoTurret || au.orbitalDefense) return [];
       return (au.ap > 0 || (au.moveBonusAP || 0) > 0 || !au.moved || _hasFreeMove(state, au)) ? [au] : [];
     }
     var arena = getCurrentArena(state);
@@ -705,7 +705,8 @@
     // v0.26：AP0 但本回合尚未移动 → 仍可行动（0AP 技能/转向/结束；旧版“委以重任”等设计保留）。
     // v0.34：自动炮塔不进入行动队列（它会自动开火，不会主动行动）。
     // v0.35：开足马力的额外移动 AP 仍可移动（即使普通 AP=0）。
-    return arena.units.filter(function (u) { return u.side === side && !u.done && !u.boarded && !u.autoTurret && (u.ap > 0 || (u.moveBonusAP || 0) > 0 || !u.moved || _hasFreeMove(state, u)); });
+    // v0.59 热修：轨道防御设施是每回合先手自动开火的建筑，玩家无法操作，不能进入行动队列；否则只剩设施未 done 时会卡在当前方。
+    return arena.units.filter(function (u) { return u.side === side && !u.done && !u.boarded && !u.autoTurret && !u.orbitalDefense && (u.ap > 0 || (u.moveBonusAP || 0) > 0 || !u.moved || _hasFreeMove(state, u)); });
   }
   function getTerrain(state, arenaId, x, y) {
     var arena = state.arenas[arenaId];
@@ -4558,6 +4559,13 @@
     if (!state.winner && guard >= 5000) _setWinner(state, 'draw', '状态机无法推进');
   }
 
+  // v0.59 热修：读到旧状态时若当前方只剩自动设施（轨道防御设施）/没有可行动单位，自动推进到能行动的一方。
+  function ensureActive(state) {
+    if (!state || state.winner || state.actingUid) return state;
+    if (getReadyUnits(state, state.activeSide).length === 0) advanceTurn(state);
+    return state;
+  }
+
   // ---------------------------------------------------------------- 日志 / 克隆 / 其它
   function _log(state, text, extra) {
     if (state.quiet) return;
@@ -4643,6 +4651,7 @@
     canReinforce: canReinforce,
     reinforce: reinforce,
     checkVictory: checkVictory,
+    ensureActive: ensureActive,
     cloneState: cloneState,
     otherSide: otherSide,
     rand: rand,

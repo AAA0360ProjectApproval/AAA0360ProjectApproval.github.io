@@ -444,6 +444,8 @@
       G.winner = O.meta.winner;
       G.endReason = (O.meta.winner === O.side) ? '对方认输' : '我方认输';
     }
+    // v0.59 热修：旧状态里若当前方只剩轨道防御设施（无法操作），先自动推进到能行动的一方。
+    try { if (WG.ensureActive) WG.ensureActive(G); } catch (e) { console.error(e); }
     UI.stopAi();
     UI.state.game = G;
     UI.state.view = 'game';

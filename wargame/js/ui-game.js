@@ -1676,6 +1676,7 @@
     if (_ra) {
       _ra.units.forEach(function (u) {
         if (u.side !== side || u.done || u.boarded) return;
+        if (UI.isStructure && UI.isStructure(u)) return; // v0.59 热修：建筑设施不列入待命
         if ((Number(u.ap) || 0) > 0) return;
         /* v0.26：AP0 且本回合未移动（引擎未 done → 有 0AP 行动可做，如委以重任/0AP 转场）→ 列入待命 */
         if (u.moved === true) return;
