@@ -1470,6 +1470,11 @@
     }
     return total;
   }
+  // v0.55：交叉火力每 60° 的闪避惩罚（可配；默认 10 → 60°/10、120°/20、180°/30）。
+  function _crossfireStep(state) {
+    var n = state && state.rules ? state.rules.crossfireStepPenalty : null;
+    return isNum(n) ? Math.max(1, Number(n)) : 8;
+  }
   // v0.5 交叉火力：目标在两次行动之间被来自不同方向的攻击命中/掠过时，后续攻击按最大夹角降低其闪避。
   function _crossfirePenalty(state, attacker, target) {
     if (!target.attackDirs || !target.attackDirs.length) return 0;
@@ -1480,7 +1485,7 @@
       diff = Math.min(diff, 6 - diff);
       if (diff > maxStep) maxStep = diff;
     }
-    return maxStep * 8; // v0.8：60°/8、120°/16、180°/24 闪避惩罚
+    return maxStep * _crossfireStep(state); // v0.55：默认 10（8→10）；旧规则 8 仍可通过 rules.crossfireStepPenalty 配回
   }
   function _unitSameHex(a, b) {
     if (!a || !b) return false;
@@ -2240,7 +2245,8 @@
       supAdded = Math.max(0, sw - (target.suppressionResist || 0));
       // v0.8 交叉压制：按最大夹角档位额外 +1/+2/+3 层，不受 suppressionResist 抵减；让天使也能被交叉火力压住。
       // v0.30：交叉额外层数再 + crossfireSuppressionBonus（v0.30 内容设 1 → 60/120/180° 变为 +2/+3/+4；仍不受抗性抵减，叠到上限 5）。
-      var cfSupp = (state.rules.crossfireSuppression === false) ? 0 : Math.round((result.crossfirePenalty || 0) / 8);
+      // v0.55：交叉压制层数 = round(交叉闪避惩罚 / 交叉步长) + bonus；步长 10 时仍为 1/2/3 + bonus = +2/+3/+4。
+      var cfSupp = (state.rules.crossfireSuppression === false) ? 0 : Math.round((result.crossfirePenalty || 0) / _crossfireStep(state));
       if (cfSupp > 0) {
         cfSupp += Math.max(0, state.rules.crossfireSuppressionBonus != null ? state.rules.crossfireSuppressionBonus : 0);
         supAdded += cfSupp; result.crossfireSupp = cfSupp;

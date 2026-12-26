@@ -322,8 +322,10 @@
     }
     return true;
   }
+  // v0.55：交叉火力每步闪避惩罚（引擎 _crossfireStep 默认10；rules.crossfireStepPenalty 可配）——buildCtx 时同步
+  var CROSSFIRE_STEP = 10;
   // v0.5 交叉火力：目标 attackDirs 存方向索引 0..5（WG.directionBetween 同一套）；
-  // 本次方向与所有已有方向的最大夹角步数 × 6 加到有效闪避里（引擎 _crossfirePenalty）。
+  // 本次方向与所有已有方向的最大夹角步数 × CROSSFIRE_STEP 加到有效闪避里（引擎 _crossfirePenalty）。
   function crossfirePenaltyFor(target, atkX, atkY, targetX, targetY) {
     var dirs = target && target.attackDirs;
     if (!dirs || !dirs.length) return 0;
@@ -334,7 +336,7 @@
       diff = Math.min(diff, 6 - diff);
       if (diff > maxStep) maxStep = diff;
     }
-    return maxStep * 8; // v0.8：60°/8、120°/16、180°/24 闪避惩罚
+    return maxStep * CROSSFIRE_STEP; // v0.55：60°/10、120°/20、180°/30
   }
   // 围猎光环：攻击方阵营中带 evasionAura 的单位，对 (tx,ty) 处目标的有效闪避削减之和（多台可叠加）。
   // mover：若攻击方是“假设移动到 (mx,my) 的单位”，其自身光环按假设位置计算（用于落点估值）。
@@ -811,6 +813,29 @@
     }
     return best;
   }
+  // v0.55：帝国弱武器（单发≤12）先打空 attackDirs 的目标后，是否存在“未行动、同战场、单发≥20、能从不同方向打到该目标”的友军
+  function crossfireStrongAllySetup(ctx, attacker, target) {
+    if (!ctx.arena || target.arenaId !== ctx.arena.id) return false;
+    var atkDir = WG.directionBetween(attacker.x, attacker.y, target.x, target.y);
+    for (var i = 0; i < (ctx.allies || []).length; i++) {
+      var al = ctx.allies[i];
+      if (!al || al.uid === attacker.uid || al.done || al.hp <= 0 || al.arenaId !== target.arenaId) continue;
+      if (al.side !== attacker.side) continue;
+      var bestD = 0, bestR = 0;
+      for (var wi = 0; wi < (al.weapons || []).length; wi++) {
+        var wp = al.weapons[wi];
+        if (!wp || wp.overwatchOnly) continue;
+        if (!weaponUsable(al, wi, ctx.state)) continue;
+        var dmg = wp.damage || 0;
+        if (dmg > bestD) { bestD = dmg; bestR = effectiveRangeFor(ctx, al, wp); }
+      }
+      if (bestD < 20) continue;
+      if (WG.hexDistance(al.x, al.y, target.x, target.y) > bestR) continue;
+      if (WG.directionBetween(al.x, al.y, target.x, target.y) === atkDir) continue;
+      return true;
+    }
+    return false;
+  }
   // v0.8 目标权重：高萌优先压制/击毁带天使歼击炮的单位；摧毁天使 4 格内可坠舰的敌舰（拿舰骸标记）；帝国歼击炮优先打天使。
   function v08TargetBonus(ctx, attacker, target, weapon) {
     if (!target || !attacker) return 0;
@@ -829,6 +854,14 @@
             }
           }
         }
+      }
+      // v0.55：交叉火力目标权重（仅帝国侧）——强武器优先吃已拉好的交叉；弱武器先建立交叉
+      var cfV = crossfirePenaltyFor(target, attacker.x, attacker.y, target.x, target.y);
+      var wDmg = (weapon && weapon.damage) || 0;
+      if (target.attackDirs && target.attackDirs.length && cfV > 0) {
+        b += wDmg >= 20 ? cfV * 1.2 : cfV * 0.4; // 强武器吃交叉增量更多
+      } else if ((!target.attackDirs || !target.attackDirs.length) && wDmg > 0 && wDmg <= 12 && crossfireStrongAllySetup(ctx, attacker, target)) {
+        b += 8; // 弱武器先打出一侧 attackDirs，给强友军下一手吃交叉
       }
       // v0.45：妖灵被毁会原地变成铁壁（满状态）——不当作一次清空；目标优先级降低
       if (target.spawnOnDeath) b -= 8;
@@ -1133,6 +1166,8 @@
     var arena = (arenaId && state.arenas[arenaId]) ? state.arenas[arenaId] : WG.getCurrentArena(state);
     var content = state.content;
     var rules = state.rules;
+    // v0.55：与引擎 _crossfireStep 同源（rules.crossfireStepPenalty；缺省 10）
+    CROSSFIRE_STEP = (rules && rules.crossfireStepPenalty != null && Number(rules.crossfireStepPenalty) > 0) ? Number(rules.crossfireStepPenalty) : 10;
     var enemies = [], allies = [];
     for (var i = 0; i < arena.units.length; i++) {
       var u = arena.units[i];
@@ -1386,7 +1421,9 @@
   }
   // 交叉额外压制层数（与引擎 _applyAttack 同口径）：round(交叉闪避惩罚/8) + rules.crossfireSuppressionBonus（仅交叉>0 时加）。
   function crossfireSuppressionLayers(rules, cfPenalty) {
-    var n = Math.round((cfPenalty || 0) / 8);
+    // v0.55：与引擎同源；step 来自 rules（缺省当前 CROSSFIRE_STEP=10）
+    var step = (rules && rules.crossfireStepPenalty != null && Number(rules.crossfireStepPenalty) > 0) ? Number(rules.crossfireStepPenalty) : CROSSFIRE_STEP;
+    var n = Math.round((cfPenalty || 0) / step);
     if (n > 0) n += Math.max(0, (rules && rules.crossfireSuppressionBonus != null) ? Number(rules.crossfireSuppressionBonus) : 0);
     return n;
   }
@@ -4265,6 +4302,16 @@
         if (u.templateId === 'apex_robot') { // v0.20：机器人先出手制造交叉方向（不当输出）
           var rTgt = WG.getUnit(state, sorted[0].targetUid);
           score += 8 + ((rTgt && rTgt.attackDirs && rTgt.attackDirs.length) ? 0 : 5);
+        }
+        // v0.55：帝国出手顺序——弱武器先给无 attackDirs 的敌人拉交叉；强武器等交叉做好再吃增量
+        if (u.side === 'concord' && u.templateId !== 'concord_paladin') {
+          var pWp = u.weapons[sorted[0].wi] || {};
+          var pDmg = pWp.damage || 0;
+          var pTgt = WG.getUnit(state, sorted[0].targetUid);
+          var pHas = !!(pTgt && pTgt.attackDirs && pTgt.attackDirs.length);
+          if (pDmg > 0 && pDmg <= 12 && !pHas) score += 45;      // 弱武器先打空交叉目标（明显提前，压过强武器基础输出）
+          else if (pDmg >= 20 && pHas) score += 25;              // 强武器吃已有交叉
+          else if (pDmg >= 20 && !pHas) score -= 18;             // 强武器等交叉，不抢第一手
         }
       }
       var legal = isMissionCmd ? [] : WG.getLegalAbilities(state, u.uid);
