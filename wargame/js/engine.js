@@ -368,6 +368,7 @@
       spawnOnDeath: tpl.spawnOnDeath || null,
       spawnOnDeathLabel: tpl.spawnOnDeathLabel || null,
       spawnedOnDeath: false, // v0.51：死亡生成的新单位；移动落点若与它重叠，移动结束后就近挪开
+      switchedThisActivation: false, // v0.52：本次激活已经转场过（防 AI 0 成本来回转场卡进度；AI 侧读取）
 
       pilotSynth: !!tpl.pilotSynth,
       done: true
@@ -3657,6 +3658,7 @@
       destArena.units.push(unit);
     }
     unit.domain = toDomain;
+    unit.switchedThisActivation = true; // v0.52：本次激活已转场（AI 不再同一激活反复转场；结束/新阶段清零）
     // “从太空下降”：本轮由 space 降到 ground/air → 直到下一阶段开始前视为下降中（被专业防空当空中目标打）。
     if (from === 'space' && (toDomain === 'ground' || toDomain === 'air')) { unit.descending = true; unit.descendingRound = state.round; }
     else if (toDomain === 'space') { unit.descending = false; unit.descendingRound = -1; }
@@ -3748,6 +3750,7 @@
       unit.nextMeleeDiscount = 0; // v0.27：激活结束清零
       unit.turnPenalty = 0; // 转向命中惩罚只到本次激活结束
       unit.attackDirs = []; // 交叉火力周期：结束自己的激活即清零
+      unit.switchedThisActivation = false; // v0.52：激活结束清零
       // v0.35：开足马力的剩余额外移动 AP / 闪避加成随激活结束清零（不跨回合）。
       unit.moveBonusAP = 0; unit.moveBonusEvasion = 0;
       // v0.29：武器级永警戒（防空导弹）结束自己激活后重新装填（与战舰永警戒同口径）；普通 overwatch 不因此改变
@@ -4037,6 +4040,7 @@
       u.overwatch = u.autoTurret ? true : !!u.alwaysOverwatch; // 帝国战舰永远警戒（一轮一次，触发后本轮不再自动补）
       u.weaponUsed = u.weapons.map(function () { return false; });
       u.weaponOverwatchUsed = u.weapons.map(function () { return false; }); // v0.29：武器级永警戒（防空导弹）每阶段重新装填
+      u.switchedThisActivation = false; // v0.52：新阶段重新允许转场
       // v0.51：跨场转场后提前在目标阶段行动过 → 本回合该阶段真正开始时跳过（不重复激活）。
       if (u.skipPhaseRound) {
         Object.keys(u.skipPhaseRound).forEach(function (k) { if (u.skipPhaseRound[k] < state.round) delete u.skipPhaseRound[k]; });

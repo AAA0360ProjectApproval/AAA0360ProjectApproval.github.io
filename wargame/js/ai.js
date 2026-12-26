@@ -2047,19 +2047,21 @@
   // ================================================================ 寻路预测（与引擎 _dijkstra / _canPlaceUnit 同口径）
   // 目的：一次算完可达格、moveUnit 之后的朝向（last step dir）与路径（用于敌人警戒风险）。
   // 与 WG.getReachable 相比省掉一次重复的 Dijkstra。
+  function spawnGroundCollision(ctx, arena, x, y, unit) {
+    // v0.48：地面落点不要压在“会 spawn 地面单位”的敌方单位（妖灵，air）格上——移动途中 overwatch 击杀妖灵
+    // 会原地生成铁壁，与落地单位叠格（引擎移动校验在 spawn 之前）。仅用于选位，不改变 AG 可达预测。
+    if (!unit || unit.domain !== 'ground' || !arena) return false;
+    var gDst = unitCellsAt(unit, x, y);
+    for (var si = 0; si < arena.units.length; si++) {
+      var su = arena.units[si];
+      if (!su || su.uid === unit.uid || su.side === unit.side || su.hp <= 0 || !su.spawnOnDeath || su.domain === 'ground') continue;
+      var suc = unitCellsNow(su);
+      for (var sdi = 0; sdi < gDst.length; sdi++) for (var sci = 0; sci < suc.length; sci++) if (gDst[sdi].x === suc[sci].x && gDst[sdi].y === suc[sci].y) return true;
+    }
+    return false;
+  }
   function canPlaceAt(ctx, arena, x, y, unit, occ, mode, allowFriendly) {
     if (unit.ship && shipWreckBlockedAt(ctx, arena, x, y, unit)) return false; // v0.44：战舰不可停在/穿过舰骸
-    // v0.48 workaround：地面落点不要压在“会 spawn 地面单位”的敌方单位（妖灵，air）格上——
-    // 移动途中 overwatch 击杀妖灵会原地生成铁壁，与落地单位叠格（引擎移动校验在 spawn 之前）。
-    if (unit.domain === 'ground') {
-      var gDst = unitCellsAt(unit, x, y);
-      for (var si = 0; si < arena.units.length; si++) {
-        var su = arena.units[si];
-        if (!su || su.uid === unit.uid || su.side === unit.side || su.hp <= 0 || !su.spawnOnDeath || su.domain === 'ground') continue;
-        var suc = unitCellsNow(su);
-        for (var sdi = 0; sdi < gDst.length; sdi++) for (var sci = 0; sci < suc.length; sci++) if (gDst[sdi].x === suc[sci].x && gDst[sdi].y === suc[sci].y) return false;
-      }
-    }
     if (hasFootprintSupport(unit)) {
       // v0.7：同层一 hex 一单位（air/ground 可叠）；allowFriendly 仅用于 transit（终点仍 false）。
       return footprintPlaceOK(ctx, arena, x, y, unit, unit.domain, occ || buildOccupancy(arena, unit.uid), mode, allowFriendly);
@@ -2285,6 +2287,7 @@
     var cands = [];
     for (var i = 0; i < reach.length; i++) {
       var h = reach[i];
+      if (spawnGroundCollision(ctx, ctx.arena, h.x, h.y, unit)) continue; // v0.48：选位避开“击杀妖灵→原地铁壁”叠格（不改引擎可达集）
       var f = unit.facing;
       var k = cellKey(h.x, h.y);
       if (needArc && pred.prevDir[k] != null) f = pred.prevDir[k];
@@ -2625,6 +2628,8 @@
   function maybeDomainSwitch(state, ctx, unit, w, opts) {
     if (!isMultiDomain(unit)) return null;
     if (unit.mission) return null; // v0.6：临时任务单位（护航/拦截）留在遭遇战战场，不转场
+    // v0.52：同一次激活已经转场过 → 不再转场（防止 0AP 转场在轨道/战区/形态间来回往返卡进度；要转下一轮再转）
+    if (unit.switchedThisActivation) return null;
     // v0.46/0.51：被敌方轨道激光锁定 → 先用星跃断光束（不让转场抢走这个选择）
     if (beamThreatFor(ctx, unit) > 0) return null;
     if (typeof WG.getDomainSwitches !== 'function') return null;
