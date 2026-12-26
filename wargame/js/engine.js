@@ -327,6 +327,8 @@
       entangledBy: [],
       entangleShotRound: -1,
       entangleAccuracyBonus: isNum(tpl.entangleAccuracyBonus) ? Math.max(0, Number(tpl.entangleAccuracyBonus)) : 0,
+      // v0.51：若跨场转场提前在目标阶段行动，该阶段真正开始时跳过它（不重复激活）。
+      skipPhaseRound: {},
       infiltrator: !!tpl.infiltrator,
       passThroughEnemy: !!tpl.passThroughEnemy, // v0.27：可穿过同层敌方单位所在格（穿格移动力 ×enemyPassCostMult）
       infantry: !!tpl.infantry,
@@ -365,6 +367,8 @@
       noiseAura: (tpl.noiseAura && typeof tpl.noiseAura === 'object') ? JSON.parse(JSON.stringify(tpl.noiseAura)) : null,
       spawnOnDeath: tpl.spawnOnDeath || null,
       spawnOnDeathLabel: tpl.spawnOnDeathLabel || null,
+      spawnedOnDeath: false, // v0.51：死亡生成的新单位；移动落点若与它重叠，移动结束后就近挪开
+
       pilotSynth: !!tpl.pilotSynth,
       done: true
     };
@@ -601,7 +605,10 @@
       wreckCounter: 0,
       humanSides: (options.humanSides || []).slice(),
       doctrine: options.doctrine || (campaign.aiDoctrines || {}),
-      quiet: !!options.quiet
+      quiet: !!options.quiet,
+      // v0.51：跨战场转场不结束激活——转场单位可在目的地继续行动；结束后恢复原阶段顺序。
+      actingUid: null,
+      phaseReturn: null
     };
     // 地图字符表
     var legend = {};
@@ -672,6 +679,12 @@
   function getReadyUnits(state, side) {
     if (state.winner) return [];
     side = side || state.activeSide;
+    // v0.51：跨场转场后的连续行动中，只有该转场单位可行动（防止提前/重复激活目的地其他单位）。
+    if (state.actingUid) {
+      var au = getUnit(state, state.actingUid);
+      if (!au || au.side !== side || au.done || au.boarded || au.autoTurret) return [];
+      return (au.ap > 0 || (au.moveBonusAP || 0) > 0 || !au.moved || _hasFreeMove(state, au)) ? [au] : [];
+    }
     var arena = getCurrentArena(state);
     if (!arena) return [];
     // v0.26：AP0 但本回合尚未移动 → 仍可行动（0AP 技能/转向/结束；旧版“委以重任”等设计保留）。
@@ -1165,6 +1178,7 @@
     if (!unit) return { error: '单位不存在' };
     if (unit.boarded) return { error: '正在跳帮中，无法行动' };
     if (unit.autoTurret) return { error: '自动炮塔自动开火，不会主动行动' };
+    if (state.actingUid && state.actingUid !== uid) return { error: '当前是转场单位的连续行动，其他单位不能行动' };
     if (unit.arenaId !== state.phase) return { error: '只能操作当前阶段的战场' };
     if (unit.side !== state.activeSide) return { error: '还没轮到该方行动' };
     if (unit.done) return { error: '该单位本阶段已行动完毕' };
@@ -1842,7 +1856,7 @@
         }
         if (sPos) {
           var sUnit = _makeUnit(state, arena, unit.spawnOnDeath, { side: unit.side, x: sPos.x, y: sPos.y, facing: unit.facing, domain: 'ground' });
-          sUnit.done = true; sUnit.overwatch = false;
+          sUnit.done = true; sUnit.overwatch = false; sUnit.spawnedOnDeath = true;
           arena.units.push(sUnit);
           var sLabel = unit.spawnOnDeathLabel || sUnit.name;
           _log(state, '【妖灵】' + unit.name + ' 被击毁，' + (sPos.x === unit.x && sPos.y === unit.y ? '原地' : '就近') + '变成' + sLabel + '（' + sUnit.name + '）于 (' + sPos.x + ',' + sPos.y + ')', { type: 'wreck', side: unit.side });
@@ -3447,6 +3461,29 @@
       if (unit.hp <= 0) { survived = false; break; }
     }
     if (survived) {
+      // v0.51：移动途中警戒击杀触发的死亡生成（如妖灵→铁壁守卫）可能占住移动的终点/路径格；
+      // 移动结束后把这类新生成单位就近挪到合法空格，避免同层叠格。
+      var moverCells = _unitCells(unit);
+      for (var sui = 0; sui < arena.units.length; sui++) {
+        var spu = arena.units[sui];
+        if (!spu || spu === unit || !spu.spawnedOnDeath || spu.hp <= 0) continue;
+        if (spu.arenaId !== unit.arenaId) continue;
+        var spCells = _unitCells(spu);
+        var clash = spCells.some(function (c) { return moverCells.some(function (m) { return m.x === c.x && m.y === c.y; }); });
+        if (!clash) continue;
+        var spFp = spu.footprint || [[0, 0]];
+        var bestPos = null, bestD = 999;
+        for (var sy2 = 0; sy2 < arena.height; sy2++) for (var sx2 = 0; sx2 < arena.width; sx2++) {
+          var d2 = hexDistance(unit.x, unit.y, sx2, sy2);
+          if (d2 > 5 || d2 >= bestD) continue;
+          if (!_canPlaceUnit(state, arena, sx2, sy2, spu.side, spFp.length, spu.domain, spu.uid, spFp)) continue;
+          bestPos = { x: sx2, y: sy2 }; bestD = d2;
+        }
+        if (bestPos) {
+          spu.x = bestPos.x; spu.y = bestPos.y;
+          _log(state, '【占位】' + spu.name + ' 避开移动后的' + unit.name + '，就近落到 (' + bestPos.x + ',' + bestPos.y + ')', { type: 'info', side: spu.side });
+        }
+      }
       unit.facing = plan.dirs[plan.dirs.length - 1];
       if (unit.turret) _autoFaceTurret(state, unit); // 坦克炮塔：移动后自动转向（一发可杀/高威胁目标）
       // v0.26：移动消耗 AP（战舰前 N 次免费）；本回合可移动多次，moved 仅表示「本回合已移动」（重武器 steadyAim / 战机接近判定用）。
@@ -3649,16 +3686,38 @@
     }
     var result = { ok: true, unitUid: unit.uid, fromDomain: from, toDomain: toDomain, arenaId: unit.arenaId, x: unit.x, y: unit.y, cost: cost, arenaChanged: arenaChanged, transitOverwatch: transitOverwatch };
     if (arenaChanged) {
-      if (!checkVictory(state)) finishActivation(state, unit);
+      // v0.51：跨场转场不再结束激活。临时把阶段切到目标战场，让该单位在目的地继续用剩余 AP 行动；
+      // 激活结束/死亡时恢复原阶段（原阶段的其他单位继续，目的地阶段若尚未到则本回合跳过该单位）。
+      if (!state.phaseReturn) state.phaseReturn = { phase: state.phase, phaseIndex: state.phaseIndex };
+      var origIdx = state.phaseReturn.phaseIndex;
+      var destIdx = state.arenaOrder.indexOf(choice.arenaId);
+      if (destIdx > origIdx) {
+        unit.skipPhaseRound = unit.skipPhaseRound || {};
+        unit.skipPhaseRound[choice.arenaId] = state.round;
+      }
+      state.phase = choice.arenaId;
+      state.phaseIndex = destIdx;
+      state.actingUid = unit.uid;
+      postAction(state, unit);
     } else {
       postAction(state, unit);
     }
     return result;
   }
+  // v0.51：结束“转场后连续行动”时把阶段恢复到转场前的阶段。
+  function _clearActingPhase(state) {
+    if (state.phaseReturn) {
+      state.phase = state.phaseReturn.phase;
+      state.phaseIndex = state.phaseReturn.phaseIndex;
+      state.phaseReturn = null;
+    }
+    state.actingUid = null;
+  }
   function endActivation(state, uid) {
     if (state.winner) return { ok: true, winner: state.winner };
     var unit = getUnit(state, uid);
     if (!unit) return { ok: false, error: '单位不存在' };
+    if (state.actingUid && state.actingUid !== uid) return { ok: false, error: '当前是转场单位的连续行动，不能结束其他单位' };
     if (unit.arenaId !== state.phase) return { ok: false, error: '只能结束当前战场单位的行动' };
     if (unit.side !== state.activeSide) return { ok: false, error: '不是该方单位' };
     if (unit.done) return { ok: false, error: '该单位本阶段已行动完毕' };
@@ -3667,10 +3726,11 @@
   }
   function postAction(state, unit) {
     if (state.winner) return;
-    if (checkVictory(state)) return;
+    if (checkVictory(state)) { _clearActingPhase(state); return; }
     // v0.36：行动者被自己的范围伤害/反击打死（如灵能者星火术自伤）→ 交还行动权；否则最后一个单位自爆后
     // 会卡在“当前行动方没有可行动单位”的非终局状态。
     if (unit && unit.hp <= 0) {
+      _clearActingPhase(state);
       state.activeSide = otherSide(state.activeSide);
       advanceTurn(state);
       return;
@@ -3694,6 +3754,7 @@
       unit.weaponOverwatchUsed = (unit.weapons || []).map(function () { return false; });
       if (unit.alwaysOverwatch) unit.overwatch = true; // 帝国战舰：结束激活后自动重新警戒
     }
+    _clearActingPhase(state); // v0.51：跨场转场连续行动结束 → 恢复原阶段
     if (state.winner) return;
     state.activeSide = otherSide(state.activeSide);
     advanceTurn(state);
@@ -3976,6 +4037,11 @@
       u.overwatch = u.autoTurret ? true : !!u.alwaysOverwatch; // 帝国战舰永远警戒（一轮一次，触发后本轮不再自动补）
       u.weaponUsed = u.weapons.map(function () { return false; });
       u.weaponOverwatchUsed = u.weapons.map(function () { return false; }); // v0.29：武器级永警戒（防空导弹）每阶段重新装填
+      // v0.51：跨场转场后提前在目标阶段行动过 → 本回合该阶段真正开始时跳过（不重复激活）。
+      if (u.skipPhaseRound) {
+        Object.keys(u.skipPhaseRound).forEach(function (k) { if (u.skipPhaseRound[k] < state.round) delete u.skipPhaseRound[k]; });
+        if (u.skipPhaseRound[arena.id] === state.round) { u.ap = 0; u.done = true; }
+      }
       Object.keys(u.cooldowns).forEach(function (k) {
         if (u.cooldowns[k] > 0) u.cooldowns[k] = Math.max(0, u.cooldowns[k] - 1);
       });

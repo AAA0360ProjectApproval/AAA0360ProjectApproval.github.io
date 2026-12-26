@@ -2049,6 +2049,17 @@
   // 与 WG.getReachable 相比省掉一次重复的 Dijkstra。
   function canPlaceAt(ctx, arena, x, y, unit, occ, mode, allowFriendly) {
     if (unit.ship && shipWreckBlockedAt(ctx, arena, x, y, unit)) return false; // v0.44：战舰不可停在/穿过舰骸
+    // v0.48 workaround：地面落点不要压在“会 spawn 地面单位”的敌方单位（妖灵，air）格上——
+    // 移动途中 overwatch 击杀妖灵会原地生成铁壁，与落地单位叠格（引擎移动校验在 spawn 之前）。
+    if (unit.domain === 'ground') {
+      var gDst = unitCellsAt(unit, x, y);
+      for (var si = 0; si < arena.units.length; si++) {
+        var su = arena.units[si];
+        if (!su || su.uid === unit.uid || su.side === unit.side || su.hp <= 0 || !su.spawnOnDeath || su.domain === 'ground') continue;
+        var suc = unitCellsNow(su);
+        for (var sdi = 0; sdi < gDst.length; sdi++) for (var sci = 0; sci < suc.length; sci++) if (gDst[sdi].x === suc[sci].x && gDst[sdi].y === suc[sci].y) return false;
+      }
+    }
     if (hasFootprintSupport(unit)) {
       // v0.7：同层一 hex 一单位（air/ground 可叠）；allowFriendly 仅用于 transit（终点仍 false）。
       return footprintPlaceOK(ctx, arena, x, y, unit, unit.domain, occ || buildOccupancy(arena, unit.uid), mode, allowFriendly);
@@ -2614,6 +2625,8 @@
   function maybeDomainSwitch(state, ctx, unit, w, opts) {
     if (!isMultiDomain(unit)) return null;
     if (unit.mission) return null; // v0.6：临时任务单位（护航/拦截）留在遭遇战战场，不转场
+    // v0.46/0.51：被敌方轨道激光锁定 → 先用星跃断光束（不让转场抢走这个选择）
+    if (beamThreatFor(ctx, unit) > 0) return null;
     if (typeof WG.getDomainSwitches !== 'function') return null;
     var sw = safeSwitchInfo(state, unit);
     if (!sw) return null;
@@ -3975,6 +3988,8 @@
   // v0.48：工程师移动是否值得（只有部署/回收/占点/躲明显威胁/收益>1.5 才动）
   function engineerMoveUseful(ctx, unit, mv, curBase) {
     if (!mv) return false;
+    // 开足马力/额外移动 AP 生效中：这些 AP 本来只为移动，必须真实用掉（否则 buff 白开）
+    if ((unit.moveBonusAP || 0) > 0) return true;
     // v0.48：只有“移动本身”能到部署位（下一轮炮塔能打）/到回收位/占点/躲致命威胁才动；纯走位不耗AP
     if ((unit.charge || 0) > 0) {
       // 部署：移动到离敌≤8 的格子（下一轮可放炮塔）；不因“旁边有空格”就动
@@ -4041,7 +4056,7 @@
         var zOk0 = hasZeroCostAction(state, uid);
         if (!canMv0 && !zOk0) break;
       }
-      if (state.activeSide !== side || state.phase !== startArena) break;
+      if (state.activeSide !== side || (state.phase !== startArena && state.actingUid !== uid)) break; // v0.51：跨场转场后在目的地继续本激活
       var ctx = buildCtx(state, side, w);
       // 多领域：当前激活闲着时，克制地考虑转场（换形态/跨战场）；单领域单位不进入此分支。
       if (isMultiDomain(u) && switchTries < 2 && typeof WG.getDomainSwitches === 'function') {
@@ -4079,7 +4094,7 @@
           if (didSwitch) {
             if (state.winner) break;
             var uAfter = WG.getUnit(state, uid);
-            if (!uAfter || uAfter.done || uAfter.boarded || state.activeSide !== side || state.phase !== startArena) break;
+            if (!uAfter || uAfter.done || uAfter.boarded || state.activeSide !== side || (state.phase !== startArena && state.actingUid !== uid)) break;
             var miAfter = moveInfoOf(state, uid);
             if (!(uAfter.ap > 0 || (miAfter && miAfter.ok && miAfter.canAfford))) break;
             continue; // 同战场换形态：本次激活继续
@@ -4133,13 +4148,13 @@
     // v0.40/task-45：达到 maxActions 时直接停（不提前 endActivation），后续 act 可继续同一单位。
     var fin = WG.getUnit(state, uid);
     // v0.13：AP0 未移动仍可移动；若 AI 选择不再动（结束/没法动）要主动结束激活（否则会卡在 AP0 未 done）
-    if (!limitReached && !state.winner && fin && !fin.done && state.activeSide === side && state.phase === startArena) { // v0.26：AI 决定结束时主动结束激活（AP/免费移动用尽或不再动）
+    if (!limitReached && !state.winner && fin && !fin.done && state.activeSide === side && (state.phase === startArena || state.actingUid === uid)) { // v0.26：AI 决定结束时主动结束激活；v0.51 跨场转场后也可结束并恢复原阶段
       var er = WG.endActivation(state, uid);
       if (er && er.ok) { actions.push({ type: 'end' }); }
     }
     if (state.winner) summary.push('战斗结束');
     var after = WG.getUnit(state, uid);
-    var progressed = !!state.winner || !after || after.done || state.activeSide !== side || state.phase !== startArena || actions.length > 0;
+    var progressed = !!state.winner || !after || after.done || state.activeSide !== side || (state.phase !== startArena && state.actingUid !== uid) || actions.length > 0;
     return {
       ok: progressed, unitUid: uid, summary: summary.join(' → ') || '结束行动', actions: actions,
       error: progressed ? undefined : '无法结束激活'
