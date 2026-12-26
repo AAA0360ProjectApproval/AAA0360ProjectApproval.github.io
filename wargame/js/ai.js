@@ -837,26 +837,28 @@
     if (attacker.side === 'apex') {
       // v0.47/v0.48：Angel 优先靠近并近战斩 hunter（+1VP）；有 hunter 时不用一次性导弹巢/远程武器打别的目标
       var hasHunterAlive = hasAngelHunterAlive(ctx);
+      // v0.53：低血（<maxHp×1/4）可跳帮舰不再被 hunter 偏好完全压掉；给可夺目标额外权重
+      var boardableShip = !!(target.ship && target.side === 'concord' && target.hp > 0 && target.hp < (target.maxHp || 0) * 0.25 && !target.cleared);
       if (attacker.orbitalReaction && target.templateId === 'concord_angel_hunter') {
         b += (weapon && weapon.autoHit && (weapon.range || 1) <= 1) ? 40 : 14;
-      } else if (attacker.orbitalReaction && hasHunterAlive) {
-        b -= 80; // 有 hunter 时别的目标大幅降权（哪怕近战可打）：Angel 先去斩 hunter
+      } else if (attacker.orbitalReaction && hasHunterAlive && !boardableShip) {
+        b -= 80; // 有 hunter 时别的目标大幅降权（低血可跳帮舰除外）
       }
-      if (attacker.orbitalReaction && hasHunterAlive && weapon && !(weapon.autoHit && (weapon.range || 1) <= 1)) {
+      if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && weapon && !(weapon.autoHit && (weapon.range || 1) <= 1)) {
         b -= 40; // 远离导弹巢/便携炮击：hunter 还活着时 Angel 只接受近战（或先移动/转场）
       }
+      if (attacker.orbitalReaction && boardableShip) b += 18; // v0.53：低血可夺舰优先级
       // v0.45：反步兵武器优先打步兵；妖灵（反步兵平台）不当作反装甲单位去追非步兵
       if (weapon && weapon.bonusVsInfantry && target.infantry) b += 4;
       if (attacker.templateId === 'apex_wraith') b += target.infantry ? 4 : -3;
       if ((target.weapons || []).some(function (w) { return w.angelKiller; })) b += 7; // 优先压制载炮单位
       if (attacker.infiltrator && target.infantry) b += 6; // v0.12：合成人优先贴步兵（同格近战/自伤风险）
-      // v0.20 跳帮：Angel 近战打舰累计到 maxHp×1/4 后 2AP 跳帮（下回合必毁）
-      if (attacker.orbitalReaction && weapon && weapon.autoHit && (weapon.range || 1) <= 1 && target.ship && !target.boardedBy) {
-        var bNeed = Math.ceil((target.maxHp || 0) * 0.25);
-        var bHave = target.meleeDamage || 0;
-        var bDmg = Math.max(0, (weapon.damage || 0) - (target.armor || 0));
-        if (bHave < bNeed && bHave + bDmg >= bNeed) b += 6; // 这一刀够 1/4 → 立刻可跳帮
-        else if (bHave >= bNeed) b += 2; // 已够阈值：贴身跳帮
+      // v0.53 跳帮：不再看 meleeDamage 累计；只看“这一刀能否把舰打到当前 HP<maxHp×1/4”
+      if (attacker.orbitalReaction && weapon && weapon.autoHit && (weapon.range || 1) <= 1 && target.ship && target.side === 'concord' && !target.boardedBy) {
+        var bTh = (target.maxHp || 0) * 0.25;
+        var bDmg2 = Math.max(0, (weapon.damage || 0) - (target.armor || 0));
+        if (!((target.hp || 0) < bTh) && ((target.hp || 0) - bDmg2) < bTh) b += 6; // 这一刀打到 1/4 以下 → 下回合可跳帮
+        else if ((target.hp || 0) < bTh) b += 2; // 已低血：贴身优先跳帮
       }
       // v0.20 突击机器人：screen/交叉火力（制造方向），不指望输出/击杀 Angel
       if (attacker.templateId === 'apex_robot') {
@@ -1242,6 +1244,8 @@
     }
     // v0.36：天谴者这类只警戒的对地平台（近防炮 r3）靠后站；它靠轨道轰炸/激光支援，不需要贴脸
     if (onlyOverwatchPlatform(unit)) ideal = Math.max(ideal, 7);
+    // v0.54：妖灵单独设 5~6 格（射程7 + 高速 + 噪音光环；不贴陆巡近防炮/圣骑脸）
+    if (unit.templateId === 'apex_wraith') ideal = 5.5;
     return Math.max(1, ideal);
   }
 
@@ -1874,6 +1878,8 @@
       var coverScore = (!neutral && isGround) ? selfCover * (0.8 + 1.4 * w.caution) : 0;
       var cluster = clusterPenalty(ctx, unit, x, y);
       base = objectiveScore(ctx, unit, x, y) + idealScore + coverScore + cluster - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution));
+      // v0.53：清空舰只求尽快开到地图边缘撤离；越贴边越好（占格任一格触边即撤）
+      if (unit.cleared) base -= clearedEdgeDistAt(ctx, unit, x, y) * 30;
       // v0.40：天使靠近“原地残骸”（同战场，占格距离≤2）→ 更可能用陨星之手（1AP、需相邻残骸才能推；无 token）
       if (!neutral && unit.orbitalReaction && (unit.abilities || []).indexOf('apex_wreck_push') >= 0 && ctx.state && ctx.state.pendingWrecks) {
         var pws = ctx.state.pendingWrecks, nearWreck = 0;
@@ -2014,6 +2020,7 @@
       var nhS = nearestAngelHunterDist(ctx, unit, x, y);
       if (nhS < 90) s += Math.max(0, 20 - nhS) * 1.8; // v0.48：cheap 搜索也主动逼近 hunter
     }
+    if (unit.cleared) s -= clearedEdgeDistAt(ctx, unit, x, y) * 20; // v0.53：清空舰往边缘撤
     return s;
   }
 
@@ -2279,7 +2286,7 @@
   }
 
   // ================================================================ 候选落点
-  function bestMove(ctx, unit, apAfterMove) {
+  function bestMove(ctx, unit, apAfterMove, avoid) {
     var pred = predictReach(ctx, unit);
     var reach = pred.reach;
     if (!reach.length) return null;
@@ -2288,6 +2295,7 @@
     for (var i = 0; i < reach.length; i++) {
       var h = reach[i];
       if (spawnGroundCollision(ctx, ctx.arena, h.x, h.y, unit)) continue; // v0.48：选位避开“击杀妖灵→原地铁壁”叠格（不改引擎可达集）
+      if (avoid && avoid[cellKey(h.x, h.y)]) continue; // v0.54：工程师开马力/额外AP不折返回已走过的格
       var f = unit.facing;
       var k = cellKey(h.x, h.y);
       if (needArc && pred.prevDir[k] != null) f = pred.prevDir[k];
@@ -3401,14 +3409,18 @@
         if (need > reachNow + 1e-9 && need <= reachBoost + 1e-9) needReach = true;
       }
     } else if ((unit.charge || 0) > 0) {
-      // v0.35 反馈②：有充能但身边没有“下一轮可开火”的布置格 → 开马力前压到距敌≤9（相邻布置格距敌≤8）；
-      // 只要这一轮额外移动能走到（即使普通 AP 也够），就先开马力（+2 移动 AP 且闪避 +20），再移动/布置。
+      // v0.54：有充能但身边没有“下一轮可开火”的布置格 → 开马力前压到炮塔射程内（实际炮塔射程+1；range10→距敌≤11）
       var nearestE = 99;
       for (var ei2 = 0; ei2 < ctx.enemies.length; ei2++) {
         var dE = minDistBetweenCells(myCells, unitCellsNow(ctx.enemies[ei2]));
         if (dE < nearestE) nearestE = dE;
       }
-      var needE = Math.max(0, nearestE - 9);
+      var turretR = 8;
+      try {
+        var tTpl = ctx.content.units && ctx.content.units[(ab.turretUnit || 'apex_salvage_turret')];
+        if (tTpl && tTpl.weapons) for (var twi = 0; twi < tTpl.weapons.length; twi++) if ((tTpl.weapons[twi].range || 0) > turretR) turretR = tTpl.weapons[twi].range;
+      } catch (eTR) { /* ignore */ }
+      var needE = Math.max(0, nearestE - (turretR + 1));
       if (needE > 1e-9 && needE <= reachBoost + 1e-9) needReach = true;
     }
     // 目标 2：到舰骸旁（布置/回收）或据点（站上去）
@@ -3716,8 +3728,52 @@
   }
 
   // ================================================================ 行动选择
+  // v0.53：清空舰占格到地图边缘的最小距离（0=已贴边）
+  function clearedEdgeDistAt(ctx, unit, x, y) {
+    var cs = unitCellsAt(unit, x, y), md = 99;
+    for (var i = 0; i < cs.length; i++) {
+      var c = cs[i];
+      md = Math.min(md, c.x, c.y, ctx.arena.width - 1 - c.x, ctx.arena.height - 1 - c.y);
+    }
+    return md;
+  }
+  // v0.53：清空舰只向边缘移动（不对轰、不放技能）；引擎在触边移动后自动结算撤离
+  function clearedMoveAction(ctx, unit, state) {
+    var mi = moveInfoOf(state, unit);
+    if (!(mi && mi.ok && mi.canAfford)) return null;
+    var bonusPay = Math.min(unit.moveBonusAP || 0, mi.cost || 0);
+    var mv = bestMove(ctx, unit, unit.ap - ((mi.cost || 0) - bonusPay));
+    if (mv && (mv.x !== unit.x || mv.y !== unit.y)) return { type: 'move', x: mv.x, y: mv.y, value: mv.value };
+    return null;
+  }
   function chooseAction(state, ctx, unit) {
     var w = ctx.w, ap = unit.ap, rules = ctx.rules;
+    // v0.53：清空舰（cleared，归跳帮方控制）不再对轰/放技能：优先向最近地图边缘撤离（拿 captureBonusVP）
+    if (unit.cleared) return clearedMoveAction(ctx, unit, state);
+    // v0.54：Angel AP 够（≥2）且邻接低血可夺舰（HP<1/4）→ 优先跳帮（不让 hunter 击杀抢走；跳帮立即拿 VP）
+    if (unit.orbitalReaction && (unit.abilities || []).indexOf('apex_board') >= 0 && ap >= 2 && typeof WG.getLegalAbilities === 'function') {
+      try {
+        var legB = (WG.getLegalAbilities(state, unit.uid) || []).filter(function (x) { return x && x.ok && x.id === 'apex_board'; })[0];
+        if (legB) {
+          var btsB = WG.getAbilityTargets(state, unit.uid, 'apex_board') || [];
+          var bestB = null, bestBScore = -Infinity;
+          for (var biB = 0; biB < btsB.length; biB++) {
+            var tb = btsB[biB], sb = WG.getUnit(state, tb.targetUid);
+            if (!sb || sb.hp <= 0 || sb.cleared || sb.boardedBy) continue;
+            var edgeB = 99, csB = unitCellsNow(sb);
+            for (var ciB = 0; ciB < csB.length; ciB++) {
+              var cB = csB[ciB];
+              edgeB = Math.min(edgeB, cB.x, cB.y, ctx.arena.width - 1 - cB.x, ctx.arena.height - 1 - cB.y);
+            }
+            var scB = (sb.shipKillVP || 0) * 4 + (sb.captureBonusVP || 0) * 3 + (edgeB <= 1 ? 8 : (edgeB <= 3 ? 5 : (edgeB <= 6 ? 2 : 0)));
+            if (scB > bestBScore) { bestBScore = scB; bestB = { tb: tb, sb: sb }; }
+          }
+          if (bestB) {
+            return { type: 'ability', abilityId: 'apex_board', ab: ctx.content.abilities.apex_board, target: { arenaId: unit.arenaId, x: bestB.tb.x, y: bestB.tb.y, targetUid: bestB.tb.targetUid }, value: 1000, label: (ctx.content.abilities.apex_board || {}).name || '跳帮' };
+          }
+        }
+      } catch (eBrd) { /* ignore */ }
+    }
     var curEval = evalHex(ctx, unit, unit.x, unit.y, unit.facing, 0, true);
     var curBase = curEval.base;
     var nowPairs = actualAttackPairs(state, ctx, unit);
@@ -3853,11 +3909,22 @@
         for (var bti = 0; bti < bts.length; bti++) {
           var bt = bts[bti];
           var bShip = WG.getUnit(state, bt.targetUid);
-          if (!bShip || bShip.hp <= 0 || bShip.boardedBy) continue;
-          // v0.48：还有 hunter 时 Angel 不先跳帮别的舰（优先近战斩 hunter 拿 +1VP）
-          if (unit.orbitalReaction && hasAngelHunterAlive(ctx) && bShip.templateId !== 'concord_angel_hunter') continue;
+          if (!bShip || bShip.hp <= 0 || bShip.boardedBy || bShip.cleared) continue;
+          // v0.53 跳帮重做：引擎只给“邻近且当前 HP<maxHp×1/4”的敌舰；成功后该舰转 apex/cleared、
+          // 立即按 shipKillVP 给 VP；贴边撤离还拿 captureBonusVP。不再“下回合必毁/不可选中/meleeDamage 门槛”。
           var bWorth = worthOf(ctx, bShip);
-          var vBoard = (bShip.hp + (bShip.shield || 0) * 0.3 + 1.6) * bWorth * 0.92 + 2; // 剩余舰体(含盾折价)+击毁奖励；下回合必毁折现；Angel 不可选中
+          var bVP = vpWorthFor(ctx);
+          // 离边近（占格任一格到地图边缘的最小距离）：越近越容易拿 captureBonusVP
+          var bEdge = 99, bCells = unitCellsNow(bShip);
+          for (var bci = 0; bci < bCells.length; bci++) {
+            var bc0 = bCells[bci];
+            bEdge = Math.min(bEdge, bc0.x, bc0.y, ctx.arena.width - 1 - bc0.x, ctx.arena.height - 1 - bc0.y);
+          }
+          var escChance = bEdge <= 1 ? 1 : (bEdge <= 3 ? 0.75 : (bEdge <= 6 ? 0.45 : 0.2));
+          var killVP = (bShip.shipKillVP || 0) * bVP;
+          var capVP = (bShip.captureBonusVP || 0) * bVP;
+          // 立即船VP + 撤离奖励机会 + 该舰剩余战力/占位（现在归我方，仍可打）+ 近边优先
+          var vBoard = killVP + capVP * escChance + (bShip.hp + (bShip.shield || 0) * 0.3 + 1.6) * bWorth * 0.35 + (bEdge <= 3 ? 6 : 0);
           var vB = curBase + vBoard + sumPairs(nowPairs, ap - apCost, 0);
           if (vB > bestVal + 1e-6) {
             bestVal = vB;
@@ -3936,7 +4003,16 @@
         var mvCost = miC.cost || 0;
         // v0.35：移动优先扣 moveBonusAP（只用于移动）；移动后正常 AP = ap − (cost − 额外AP支付部分)
         var bonusPay = Math.min(unit.moveBonusAP || 0, mvCost);
-        var mv = bestMove(ctx, unit, ap - (mvCost - bonusPay)); // 移动后剩余 AP
+        // v0.54：工程师开马力时记录已走过的格，后续额外AP只向前推进、不回折；boost 结束即清空
+        var engAvoid = null;
+        if (isTurretSupport(unit)) {
+          if ((unit.moveBonusAP || 0) > 0) {
+            if (!unit._aiBoostVisited) unit._aiBoostVisited = {};
+            unit._aiBoostVisited[cellKey(unit.x, unit.y)] = true;
+            engAvoid = unit._aiBoostVisited;
+          } else { delete unit._aiBoostVisited; }
+        }
+        var mv = bestMove(ctx, unit, ap - (mvCost - bonusPay), engAvoid); // 移动后剩余 AP
         // v0.48：工程师（炮塔支援）不要无意义移动空耗移动AP；无实际收益（部署/回收/占点/躲威胁/阈值）就留在原地
         if (mv && isTurretSupport(unit) && !engineerMoveUseful(ctx, unit, mv, curBase)) mv = null;
         if (mv) {

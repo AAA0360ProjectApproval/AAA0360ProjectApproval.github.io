@@ -52,6 +52,11 @@
   }
   function _domainAdjacent(a, b) { return Math.abs(DOMAIN_ORDER[a] - DOMAIN_ORDER[b]) === 1; }
   function _maxAPFor(state, unit) {
+    // v0.53：被跳帮清空、转为联合体控制的战舰，每回合最大 AP 固定按规则降到 1（不再走原舰的 AP/指挥惩罚）。
+    if (unit && unit.cleared) {
+      var cap = state && state.rules && isNum(state.rules.capturedShipAP) ? state.rules.capturedShipAP : 1;
+      return Math.max(0, Math.floor(cap));
+    }
     // v0.8：精英模板可带 ap（如 Angel/圣骑/统领=3；v0.27 起 Angel=4）；其余走 baseAP（2）。空中仍扣 airApPenalty。
     var base = state.rules.baseAP;
     if (unit && isNum(unit.apOverride)) base = unit.apOverride;
@@ -344,10 +349,17 @@
       awayFrom: {},
       moveStart: null,
       // v0.20 跳帮：舰累计 Angel 近战 HP 伤害；Angel boarded 时不可选中；下回合舰毁。
+      // v0.53：跳帮改为“清空并俘获”——旧的 meleeDamage/boarded 仅保留用于旧剧本兼容；
+      // 新跳帮让战舰 cleared=true、转归跳帮方控制（AP 固定 1），天使随即脱离（不再 boarded）。
       meleeDamage: 0,
       boarded: false,
       boardedShipUid: null,
       boardedBy: null,
+      cleared: false,
+      capturedBy: null,
+      capturedRound: -1,
+      captureBonusVP: isNum(tpl.captureBonusVP) ? Math.max(0, Math.floor(tpl.captureBonusVP)) : 0,
+      originalSide: tpl.side || null,
       moved: false,
       moveCount: 0,
       shipFreeMovesUsed: 0,
@@ -598,8 +610,8 @@
       endReason: '',
       log: [],
       stats: {
-        concord: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, commandNodesLost: 0, dispatches: 0 },
-        apex: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, flagshipLost: 0, interceptions: 0 },
+        concord: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, commandNodesLost: 0, dispatches: 0, capturedShips: 0, escapedShips: 0, captureVP: 0 },
+        apex: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, flagshipLost: 0, interceptions: 0, capturedShips: 0, escapedShips: 0, captureVP: 0 },
         autoWrecks: 0
       },
       uidCounter: 0,
@@ -1721,15 +1733,26 @@
   }
   function _damageUnit(state, target, amount, killerSide, opts) {
     var dmg = Math.max(0, roundInt(amount || 0));
+    // v0.53：穿盾（shieldPierce）——武器伤害的一部分绕过护盾，直接进入 HP；护甲只结算一次。
+    // 例：裂星重雷 40 伤、穿盾 25% → 10 点走 HP 通道（再减护甲），另 30 点先扣护盾，护盾不够的部分也并入 HP 通道。
+    var pierce = 0;
+    var ignore = !!(opts && opts.ignoreShield);
+    if (ignore) pierce = dmg;
+    else if (opts && opts.shieldPierce != null) {
+      var sp = Number(opts.shieldPierce);
+      if (isFinite(sp) && sp > 0) pierce = Math.min(dmg, Math.max(0, Math.round(dmg * Math.min(1, sp))));
+    }
+    var guardDmg = dmg - pierce;
     // v0.14：Angel 近战对战舰无视护盾（伤害直接进 HP，护盾保留）。
-    var absorbed = (opts && opts.ignoreShield) ? 0 : Math.min(target.shield || 0, dmg);
+    var absorbed = ignore ? 0 : Math.min(target.shield || 0, guardDmg);
     target.shield = Math.max(0, (target.shield || 0) - absorbed);
-    var remain = dmg - absorbed;
-    var hpLoss = Math.min(target.hp, Math.max(0, remain - (target.armor || 0)));
+    var remain = guardDmg - absorbed;
+    var hpBeforeArmor = pierce + remain;
+    var hpLoss = Math.min(target.hp, Math.max(0, hpBeforeArmor - (target.armor || 0)));
     target.hp = Math.max(0, target.hp - hpLoss);
     var killed = target.hp <= 0;
     if (killed) _destroyUnit(state, target, killerSide);
-    return { damage: dmg, shieldDamage: absorbed, hpDamage: hpLoss, killed: killed };
+    return { damage: dmg, shieldDamage: absorbed, hpDamage: hpLoss, killed: killed, shieldPierced: pierce > 0 ? Math.min(pierce, hpBeforeArmor) : 0 };
   }
   function _destroyUnit(state, unit, killerSide) {
     var arena = state.arenas[unit.arenaId];
@@ -2057,6 +2080,7 @@
       selfHit: false, friendlyFire: false, collateral: false,
       steadyAimBonus: (attacker.steadyAim && !attacker.moved) ? attacker.steadyAim : 0,
       angelBaneReduced: false, angelBaneBonus: 0, angelHuntApPenalty: 0,
+      shieldPierce: 0,
       adjacentRangedPenalty: _adjacentRangedPenalty(state, attacker, target, weapon)
     };
     if (weapon.cooldown) attacker.weaponCooldown[weaponIndex] = state.round + weapon.cooldown; // v0.8 发射后下一轮禁射
@@ -2153,7 +2177,9 @@
     }
     var infCap = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
     if (infCap) result.infantryCap = infCap;
-    var dmgOpts = { ignoreShield: !!(weapon.ignoreShieldVsShip && target.ship) };
+    var dmgOpts = { ignoreShield: !!(weapon.ignoreShieldVsShip && target.ship), shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0 };
+    // v0.53：穿盾只作用于直击的每段伤害（范围伤害仍按普通结算）；记录在结果里便于 UI/日志/审计。
+    if (weapon.shieldPierce != null && Number(weapon.shieldPierce) > 0) result.shieldPierce = Math.max(0, Math.min(1, Number(weapon.shieldPierce)));
     var d;
     if (multi) {
       var rawSum = 0, shSum = 0, hpSum = 0, killedAny = false;
@@ -2228,6 +2254,7 @@
       (multi ? ('多段命中 ' + target.name + '（' + perShot + '；命中 ' + chance + '%，掷 ' + rolls.join('/') + '）') : ('命中 ' + target.name + '（' + chance + '%，掷 ' + roll + '）')) + '：';
     if (d.shieldDamage > 0) txt += '护盾-' + d.shieldDamage + ' ';
     if (d.hpDamage > 0) txt += 'HP-' + d.hpDamage + ' ';
+    if (weapon.shieldPierce > 0) txt += '【穿盾 ' + Math.round(Math.min(1, Number(weapon.shieldPierce)) * 100) + '%】';
     if (result.angelBaneReduced) txt += '【圣裁：非天使目标伤害×' + ((weapon.angelBane && weapon.angelBane.nonAngelMult != null) ? weapon.angelBane.nonAngelMult : 0.25) + '】';
     if (result.angelHuntApPenalty > 0) txt += '【圣印：' + target.name + ' 下次激活 AP-' + result.angelHuntApPenalty + '（累计 -' + (target.angelHuntPenalty || result.angelHuntApPenalty) + '）】';
     if (result.overload) txt += '【护盾过载】';
@@ -2307,6 +2334,7 @@
         hitChance: _calcHitChance(state, unit, t, weapon),
         damage: weapon.damage || 0,
         shots: Math.max(1, Math.floor(weapon.shots || 1)),
+        shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0,
         totalDamage: (weapon.damage || 0) * Math.max(1, Math.floor(weapon.shots || 1)),
         distance: hexDistance(unit.x, unit.y, t.x, t.y),
         apCost: apCost,
@@ -2364,6 +2392,7 @@
       angelBaneBonus: (weapon.angelBane && target.templateId === 'apex_vanguard') ? (weapon.angelBane.accuracyBonus || 0) : 0,
       angelApPenalty: (weapon.angelBane && target.templateId === 'apex_vanguard') ? (weapon.angelBane.apPenalty || 0) : 0,
       apCost: acPv.cost, baseApCost: acPv.baseCost, meleeDiscount: acPv.discount,
+      shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0,
       adjacentRangedPenalty: _adjacentRangedPenalty(state, unit, target, weapon) };
     if (weapon.angelKiller && target.orbitalReaction) {
       var sh = target.shield || 0;
@@ -2682,7 +2711,7 @@
     if (ab.requiresOrbitalControl && getOrbitalControl(state).side !== unit.side) return { ok: false, reason: '没有轨道控制权' };
     if (ab.requiresOrbitalControl && unit.side === 'concord' && getCommandStatus(state).orbitalDisabled) return { ok: false, reason: '轨道指挥节点已损失，帝国轨道技能不可用' };
     if (ab.effect === 'boardShip') {
-      if (!_boardTargets(state, unit, ab).length) return { ok: false, reason: '没有可跳帮的战舰（需临近，且已累计 Angel 近战伤害 ≥ 舰最大HP的 1/4）' };
+      if (!_boardTargets(state, unit, ab).length) return { ok: false, reason: '没有可跳帮的战舰（需临近，且该舰剩余 HP 低于最大HP的 1/4）' };
     }
     if (ab.effect === 'sabotage') {
       var sArena = state.arenas[unit.arenaId];
@@ -2761,12 +2790,159 @@
     var range = ab.range != null ? ab.range : 1;
     var th = ab.threshold != null ? ab.threshold : 0.25;
     arena.units.forEach(function (u) {
-      if (u.side === unit.side || !u.ship || u.hp <= 0 || u.boardedBy) return;
+      if (u.side === unit.side || !u.ship || u.hp <= 0 || u.boardedBy || u.cleared) return;
       if (_unitMinDistance(unit, u) > range) return;
-      if ((u.meleeDamage || 0) < Math.ceil((u.maxHp || 0) * th)) return;
+      // v0.53：不再看“天使累计近战伤害”，改看目标当前剩余 HP；可由任何单位打成残血。
+      // “小于最大HP的 1/4”按严格小于判断（如巡洋舰最大100 → 剩余≤24 可跳帮，25 不可）。
+      if (!(u.hp < (u.maxHp || 0) * th)) return;
       out.push({ arenaId: unit.arenaId, x: u.x, y: u.y, targetUid: u.uid, targetName: u.name });
     });
     return out;
+  }
+  // ---------------------------------------------------------------- v0.53 跳帮清空 / 俘获撤离
+  function _captureEdgeCell(arena, unit) {
+    if (!arena || !unit) return null;
+    var cells = _unitCells(unit);
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i];
+      if (c.x === 0 || c.y === 0 || c.x === arena.width - 1 || c.y === arena.height - 1) return { x: c.x, y: c.y };
+    }
+    return null;
+  }
+  // 某个落点（锚点）放下该舰后，其占格是否已碰到地图边缘（AI 找撤离点用）。
+  function captureEscapeAt(state, uid, x, y) {
+    var unit = getUnit(state, uid);
+    if (!unit || !unit.cleared) return false;
+    var arena = state.arenas[unit.arenaId];
+    if (!arena || !isNum(x) || !isNum(y)) return false;
+    var cells = _cellsAt(x, y, unit.footprint || [[0, 0]]);
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i];
+      if (c.x < 0 || c.y < 0 || c.x >= arena.width || c.y >= arena.height) return false;
+      if (c.x === 0 || c.y === 0 || c.x === arena.width - 1 || c.y === arena.height - 1) return true;
+    }
+    return false;
+  }
+  // 给 AI/UI 的清空舰撤离信息：当前是否已贴边、撤离奖励、所有“贴边且合法”的锚点（按距离排序）。
+  function getCaptureExitInfo(state, uid) {
+    var unit = getUnit(state, uid);
+    if (!unit || !unit.cleared) return { ok: false, cleared: false, error: '该舰未被清空' };
+    var arena = state.arenas[unit.arenaId];
+    if (!arena) return { ok: false, cleared: true, error: '战场不存在' };
+    var edgeCell = _captureEdgeCell(arena, unit);
+    var edgeTargets = [];
+    var fp = unit.footprint || [[0, 0]];
+    for (var y = 0; y < arena.height; y++) {
+      for (var x = 0; x < arena.width; x++) {
+        if (!captureEscapeAt(state, uid, x, y)) continue;
+        // 只回锚点；是否可达由 AI 用 getReachable 过滤（这里不强制占位合法，便于它判断“已贴边”）。
+        edgeTargets.push({ x: x, y: y, distance: hexDistance(unit.x, unit.y, x, y) });
+      }
+    }
+    edgeTargets.sort(function (a, b) { return a.distance - b.distance || a.y - b.y || a.x - b.x; });
+    var nearest = edgeTargets.length ? edgeTargets[0] : null;
+    return {
+      ok: true, cleared: true, canEscapeNow: !!edgeCell, edgeCell: edgeCell,
+      bonusVP: Math.max(0, Math.floor(unit.captureBonusVP || 0)),
+      ap: unit.ap, arenaId: unit.arenaId,
+      nearestEdge: nearest ? { x: nearest.x, y: nearest.y } : null,
+      distance: nearest ? nearest.distance : null,
+      edgeTargets: edgeTargets.slice(0, 24)
+    };
+  }
+  // 清空舰占格碰到地图边缘 → 脱离战场、被控制方夺走，加撤离奖励 VP（不按击毁/损失结算）。
+  function _escapeCapturedShip(state, unit, edgeCell) {
+    var arena = state.arenas[unit.arenaId];
+    if (!arena || !unit || !unit.cleared || unit.hp <= 0) return null;
+    var side = unit.side;
+    var bonus = Math.max(0, Math.floor(unit.captureBonusVP || 0));
+    var idx = arena.units.indexOf(unit);
+    if (idx >= 0) arena.units.splice(idx, 1);
+    _clearEntangledByUnit(state, unit.uid);
+    unit.escaped = true;
+    unit.done = true;
+    unit.ap = 0;
+    unit.boarded = false;
+    unit.boardedShipUid = null;
+    var stats = state.stats[side] || (state.stats[side] = {});
+    stats.escapedShips = (stats.escapedShips || 0) + 1;
+    stats.captureVP = (stats.captureVP || 0) + bonus;
+    if (bonus > 0) {
+      state.vp[side] = (state.vp[side] || 0) + bonus;
+      stats.vp = (stats.vp || 0) + bonus;
+    }
+    _log(state, '【撤离】被清空的「' + unit.name + '」驶到地图边缘 (' + edgeCell.x + ',' + edgeCell.y + ')，脱离战场、被' + (SIDE_NAMES[side] || '') + '夺走' + (bonus > 0 ? '，撤离奖励 VP+' + bonus : '') + '（当前 VP ' + state.vp.concord + ':' + state.vp.apex + '）', { type: 'vp', side: side });
+    return { ok: true, arenaId: unit.arenaId, shipUid: unit.uid, shipName: unit.name, side: side, edgeCell: { x: edgeCell.x, y: edgeCell.y }, bonusVP: bonus };
+  }
+  function _checkCaptureEscape(state, unit) {
+    if (!unit || !unit.cleared || unit.hp <= 0) return null;
+    var arena = state.arenas[unit.arenaId];
+    if (!arena) return null;
+    var edge = _captureEdgeCell(arena, unit);
+    if (!edge) return null;
+    return _escapeCapturedShip(state, unit, edge);
+  }
+  // 把跳帮天使放回起跳位置；万一被占，就近找合法空格（正常情况下原格必然空着）。
+  function _releaseAngelAfterBoarding(state, unit, arena, origin) {
+    var placed = null;
+    if (origin && _canPlaceUnit(state, arena, origin.x, origin.y, unit.side, unit.size, unit.domain, unit.uid, unit.footprint, !!unit.infiltrator)) placed = { x: origin.x, y: origin.y };
+    if (!placed) {
+      var best = null, bestD = 999;
+      for (var y = 0; y < arena.height; y++) for (var x = 0; x < arena.width; x++) {
+        var d = origin ? hexDistance(origin.x, origin.y, x, y) : hexDistance(unit.x, unit.y, x, y);
+        if (d >= bestD || d > 6) continue;
+        if (!_canPlaceUnit(state, arena, x, y, unit.side, unit.size, unit.domain, unit.uid, unit.footprint, !!unit.infiltrator)) continue;
+        best = { x: x, y: y }; bestD = d;
+      }
+      placed = best;
+    }
+    if (placed) { unit.x = placed.x; unit.y = placed.y; }
+    unit.boarded = false; unit.boardedShipUid = null;
+    return placed;
+  }
+  // 跳帮成功：舰只被清空并转归跳帮方；天使脱离；立即给按击沉的 VP；贴边则立即撤离。
+  function _captureShipByBoarding(state, unit, ship, ab, origin) {
+    var side = unit.side;
+    var arena = state.arenas[ship.arenaId];
+    var capVP = Math.max(0, Math.floor(ship.shipKillVP || 0));
+    var from = origin ? { x: origin.x, y: origin.y } : { x: unit.x, y: unit.y };
+    // 解除旧的跳帮保护状态（新规则不再使用 boarded/boardedBy 把舰变成不可选中）。
+    ship.boardedBy = null;
+    ship.cleared = true;
+    ship.capturedBy = side;
+    ship.capturedRound = state.round;
+    ship.side = side;
+    // 被清空当阶段不再行动：done=true 时 ap 必须为 0（状态不变量）；下一阶段 startPhase 再按 capturedShipAP 给 1。
+    ship.ap = 0;
+    ship.done = true; // 本阶段剩余时间不再行动（战舰每阶段首次激活；转场/状态重置由 startPhase 处理）
+    ship.overwatch = false;
+    ship.moved = false;
+    ship.moveCount = 0;
+    ship.shipFreeMovesUsed = 0;
+    ship.weaponUsed = (ship.weapons || []).map(function () { return false; });
+    ship.weaponOverwatchUsed = (ship.weapons || []).map(function () { return false; });
+    ship.nextApPenalty = 0;
+    ship.hp = Math.min(ship.hp, ship.maxHp);
+    var placed = _releaseAngelAfterBoarding(state, unit, arena, from);
+    unit.ap = 0;
+    unit.done = true;
+    // 指挥节点随舰被夺 → 帝国对应层失去指挥链（与击沉同等结算；标记记一次，避免重复）。
+    if (ship.commandNode && !ship.commandNodeCapturedLogged) {
+      ship.commandNodeCapturedLogged = true;
+      state.stats.concord.commandNodesLost = (state.stats.concord.commandNodesLost || 0) + 1;
+      _log(state, '【指挥节点损失】' + ship.name + ' 被跳帮清空并转为' + SIDE_NAMES[side] + '控制，' + (PHASE_NAMES[arena.type] || arena.type) + '层指挥链中断（惩罚见指挥链面板）', { type: 'destruction', side: 'concord' });
+    }
+    var stats = state.stats[side] || (state.stats[side] = {});
+    stats.capturedShips = (stats.capturedShips || 0) + 1;
+    stats.captureVP = (stats.captureVP || 0) + capVP;
+    if (capVP > 0) {
+      state.vp[side] = (state.vp[side] || 0) + capVP;
+      stats.vp = (stats.vp || 0) + capVP;
+    }
+    _log(state, '【跳帮】' + unit.name + ' 突入「' + ship.name + '」内部（剩余 HP ' + ship.hp + ' < 最大HP ' + ship.maxHp + ' 的1/4）：舰被清空，转为' + SIDE_NAMES[side] + '控制（每回合 AP 1，保留移动力）；' + unit.name + ' 脱离，回到 (' + unit.x + ',' + unit.y + ')' + (placed ? '' : '（附近无落点，位置保持）'), { type: 'attack', side: side });
+    if (capVP > 0) _log(state, '【战果】' + SIDE_NAMES[side] + ' 跳帮清空「' + ship.name + '」，按击沉 VP+' + capVP + '（当前 VP ' + state.vp.concord + ':' + state.vp.apex + '）', { type: 'vp', side: side });
+    var esc = _checkCaptureEscape(state, ship);
+    return { vp: capVP, escaped: esc, shipName: ship.name, releasedAt: placed };
   }
   function _abilityTargetLegal(state, unit, ab, target) {
     if (ab.target === 'self') return true;
@@ -3242,19 +3418,24 @@
       result.reactions = tick.reactions || [];
       if (ab.requiresOrbitalControl) state.stats[unit.side].orbitalLasers += 1;
     } else if (ab.effect === 'boardShip') {
-      // v0.20 跳帮：2AP，进入已累计近战 ≥1/4 最大HP 的邻近战舰；Angel 不可选中，下回合舰毁。
+      // v0.53 跳帮：2AP，进入“剩余 HP < 最大HP×1/4”的邻近敌方战舰；不再要求天使累计近战伤害。
+      // 舰被清空并转归天使一方（AP 固定 1），天使脱离并结束激活；立即按击沉给 VP；贴边则立即撤离加 VP。
       var bShip = arena.units.filter(function (u) { return u.uid === target.targetUid; })[0];
-      if (!bShip || bShip.side === unit.side || !bShip.ship || bShip.hp <= 0) return { ok: false, error: '目标不是可跳帮的舰' };
+      if (!bShip || bShip.side === unit.side || !bShip.ship || bShip.hp <= 0 || bShip.cleared) return { ok: false, error: '目标不是可跳帮的舰' };
       if (bShip.boardedBy) return { ok: false, error: '该舰已被跳帮' };
       var bTh = ab.threshold != null ? ab.threshold : 0.25;
-      if ((bShip.meleeDamage || 0) < Math.ceil((bShip.maxHp || 0) * bTh)) return { ok: false, error: '近战伤害尚未累计到该舰最大HP的 1/4' };
+      if (!(bShip.hp < (bShip.maxHp || 0) * bTh)) return { ok: false, error: '目标剩余 HP 必须低于其最大HP的 1/4（当前 ' + bShip.hp + '/' + bShip.maxHp + '）' };
       if (_unitMinDistance(unit, bShip) > (ab.range != null ? ab.range : 1)) return { ok: false, error: '不在跳帮距离内' };
-      bShip.boardedBy = unit.uid;
-      unit.boarded = true; unit.boardedShipUid = bShip.uid;
-      unit.x = bShip.x; unit.y = bShip.y; unit.ap = 0; unit.done = true;
-      result.targetUid = bShip.uid; result.boarded = true; result.shipName = bShip.name;
-      _log(state, '【跳帮】' + unit.name + ' 突入「' + bShip.name + '」内部（近战累计 ' + (bShip.meleeDamage || 0) + ' ≥ ' + Math.ceil((bShip.maxHp || 0) * bTh) + '）：不受外来攻击；下回合开始时该舰直接击毁', { type: 'attack', side: unit.side });
+      var bOrigin = { x: unit.x, y: unit.y };
+      var cap = _captureShipByBoarding(state, unit, bShip, ab, bOrigin);
+      result.targetUid = bShip.uid; result.boarded = true; result.captured = true; result.cleared = true; result.shipName = cap.shipName;
+      result.captureVP = cap.vp; result.escaped = cap.escaped || null; result.captureEscape = cap.escaped || null;
+      result.captureBonusVP = cap.escaped ? cap.escaped.bonusVP : 0;
+      result.releasedAt = cap.releasedAt || null;
+      var bWon = checkVictory(state);
       finishActivation(state, unit);
+      result.winner = state.winner || null;
+      if (bWon) result.victory = true;
     } else if (ab.effect === 'evasionBuff') {
       // v0.28「过载机动」：2AP，闪避 +evasionBonus（55→95），持续到施放轮 +durationRounds 结束（当轮余下 + 下一轮整轮）。
       var eb = ab.evasionBonus != null ? Number(ab.evasionBonus) : 40;
@@ -3509,6 +3690,15 @@
         });
       }
       var res = { ok: true, unitUid: unit.uid, from: from, to: { x: x, y: y }, facing: unit.facing, cost: plan.cost, enemyPassCells: plan.enemyPassCells || 0, apCost: apCost - usedBonus, bonusApCost: usedBonus, moveBonusAPLeft: unit.moveBonusAP || 0, free: freeMove, ap: unit.ap, moveCount: unit.moveCount, nextMeleeDiscount: unit.nextMeleeDiscount };
+      // v0.53：清空舰被开到地图边缘（占格碰边）→ 立即撤离、被控制方夺走并加撤离奖励；本次激活结束。
+      var capEsc = _checkCaptureEscape(state, unit);
+      if (capEsc) {
+        res.escaped = true; res.captureEscape = capEsc; res.captureBonusVP = capEsc.bonusVP;
+        var capWon = checkVictory(state);
+        finishActivation(state, unit);
+        res.winner = state.winner || null; if (capWon) res.victory = true;
+        return res;
+      }
       postAction(state, unit);
       return res;
     }
@@ -3940,25 +4130,9 @@
     });
   }
   function _resolveBoarding(state) {
-    // v0.20：上回合跳帮的舰，在本回合开始时直接击毁；Angel 释放（由 _destroyUnit 处理）。
-    if (state.winner) return;
-    var ships = [];
-    state.arenaOrder.forEach(function (aid) {
-      var ar = state.arenas[aid];
-      if (!ar) return;
-      ar.units.forEach(function (u) { if (u.boardedBy && u.hp > 0) ships.push(u); });
-    });
-    ships.forEach(function (ship) {
-      if (state.winner || ship.hp <= 0 || !ship.boardedBy) return;
-      var angel = null;
-      state.arenaOrder.forEach(function (aid) {
-        var ar = state.arenas[aid];
-        if (!ar) return;
-        ar.units.forEach(function (u) { if (u.uid === ship.boardedBy) angel = u; });
-      });
-      _log(state, '【跳帮】' + (angel ? angel.name : '天使之羽') + ' 从内部引爆「' + ship.name + '」：下回合开始时该舰直接击毁', { type: 'wreck', side: angel ? angel.side : 'apex' });
-      _destroyUnit(state, ship, angel ? angel.side : 'apex');
-    });
+    // v0.53：跳帮改为即时清空俘获（_captureShipByBoarding），不再在下一回合自动击毁被跳帮舰。
+    // 旧 v0.20 的“下回合舰毁 → 天使脱出 → 免费星陨”流程已废弃；保留空函数仅防旧调用。
+    void state;
   }
   function _launchCarriers(state, arena) {
     // v0.21：航母在轨道阶段开始时释放机库里的太空战机；3 格内己方战机每轮维修 carrierRepair HP。
@@ -4050,6 +4224,11 @@
         if (u.cooldowns[k] > 0) u.cooldowns[k] = Math.max(0, u.cooldowns[k] - 1);
       });
     });
+    // v0.53：万一有清空舰在阶段开始时已贴着地图边缘（如被效果挪动/旧状态），同样让它撤离。
+    arena.units.slice().forEach(function (u) {
+      if (u && u.cleared && u.hp > 0) _checkCaptureEscape(state, u);
+    });
+    if (checkVictory(state)) return;
     // v0.21：轨道阶段开始 → 航母释放舰载机 / 维修（在单位重置之后、正式行动之前）。
     if (arena.type === 'orbit') _launchCarriers(state, arena);
     state.activeSide = arena.initiative === 'concord' ? 'concord' : 'apex';
@@ -4204,6 +4383,9 @@
     getUnitMove: _unitMoveOf,
     getUnitEvasion: _unitEvasionForDisplay,
     getMoveInfo: getMoveInfo,
+    // v0.53：清空舰撤离信息（AI/UI 用）
+    getCaptureExitInfo: getCaptureExitInfo,
+    captureEscapeAt: captureEscapeAt,
     directionBetween: directionBetween,
     getReadyUnits: getReadyUnits,
     getTerrain: getTerrain,

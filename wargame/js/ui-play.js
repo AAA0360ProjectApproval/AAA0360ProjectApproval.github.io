@@ -455,7 +455,7 @@
           if (UI.fxQueue) UI.fxQueue.push({ type: 'ability', ab: ab, result: res, cx: cxFx, cy: cyFx, arenaId: tab, victims: pvFx ? pvFx.units : [] });
           if (ab.effect === 'boardShip') {
             var bShipN = res.shipName || ((WG.getUnit(G, res.targetUid) || {}).name) || '敌舰';
-            opts = { toast: '跳帮：' + UI.unitDisplayName(d.sel) + ' 突入「' + bShipN + '」内部（近战累计已达 1/4 阈值）→ 不受外来攻击/不可选中；下回合开始该舰直接击毁；若提前被毁立即脱出；结束本次激活', toastType: 'warn', duration: 4600 };
+            opts = { toast: '跳帮：' + UI.unitDisplayName(d.sel) + ' 突入「' + bShipN + '」（剩余 HP 已低于最大HP×1/4）→ 该舰清空、转联合体控制（每回合 AP1；保留 HP/盾/武器/移动力；不毁不产舰骸）；立刻按击沉给 VP；Angel 结束激活并脱离；占格贴边即撤离并额外 VP', toastType: 'warn', duration: 5000 };
           } else if (ab.effect === 'orbitalLaser') {
             opts = { toast: (ab.name || '技能') + '：已锁定目标，命中 ' + (res.affected || 0) + ' 个单位（无差别，含友军）', toastType: 'warn' };
           } else if (ab.effect === 'strike') {
