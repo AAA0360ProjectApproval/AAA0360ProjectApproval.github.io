@@ -246,7 +246,7 @@
 
   UI.startAbility = function (id) {
     var G = UI.state.game, d = UI.state.derived || {};
-    if (!G || !d.sel || !d.actionable) return;
+    if (!G || !d.sel) return;
     if (UI.state.mode && UI.state.mode.kind === 'ability' && UI.state.mode.abilityId === id) {
       UI.cancelMode(); return;
     }
@@ -255,6 +255,8 @@
     if (!a) return;
     if (!a.ok) { UI.toast(a.reason || '当前无法使用该技能', 'warn'); return; }
     var ab = a.ability || {};
+    /* v0.56：回合外技能（清空舰的“陨星之手（清空舰）”：0 AP / 1 CP）即使本阶段已行动完毕也可发动。 */
+    if (!d.actionable && !ab.outOfTurn) return;
     if (ab.targetArena !== 'anyGround' && UI.state.tab !== d.sel.arenaId) UI.state.tab = d.sel.arenaId;
     if (ab.effect === 'heal' || ab.target === 'self') {
       var res;
@@ -455,7 +457,7 @@
           if (UI.fxQueue) UI.fxQueue.push({ type: 'ability', ab: ab, result: res, cx: cxFx, cy: cyFx, arenaId: tab, victims: pvFx ? pvFx.units : [] });
           if (ab.effect === 'boardShip') {
             var bShipN = res.shipName || ((WG.getUnit(G, res.targetUid) || {}).name) || '敌舰';
-            opts = { toast: '跳帮：' + UI.unitDisplayName(d.sel) + ' 突入「' + bShipN + '」（剩余 HP 已低于最大HP×1/4）→ 该舰清空、转联合体控制（每回合 AP1；保留 HP/盾/武器/移动力；不毁不产舰骸）；立刻按击沉给 VP；Angel 结束激活并脱离；占格贴边即撤离并额外 VP', toastType: 'warn', duration: 5000 };
+            opts = { toast: '跳帮：' + UI.unitDisplayName(d.sel) + ' 从破损装甲突入「' + bShipN + '」（已损失 HP 高于最大HP×1/4）→ 该舰清空、转联合体控制（每回合 AP1；保留 HP/盾/武器/移动力；不毁不产舰骸）；立刻按击沉给 VP；Angel 结束激活并脱离；占格贴边即撤离并额外 VP；帝国击沉清空舰不给 VP', toastType: 'warn', duration: 5000 };
           } else if (ab.effect === 'orbitalLaser') {
             opts = { toast: (ab.name || '技能') + '：已锁定目标，命中 ' + (res.affected || 0) + ' 个单位（无差别，含友军）', toastType: 'warn' };
           } else if (ab.effect === 'strike') {
@@ -475,6 +477,8 @@
           } else if (ab.effect === 'wreckPush') {
             if (ab.requiresWreckToken) opts = { toast: (ab.name || '陨星之手') + '：舰骸砸落！' + (res.affected != null ? '命中 ' + res.affected + ' 个单位' : '') + '（消耗 1 枚舰骸标记；生成舰骸地形）', toastType: 'warn', duration: 3200 };
             else if (ab.requiresWreckAdjacent) opts = { toast: (ab.name || '陨星之手') + '：舰骸砸落！' + (res.affected != null ? '命中 ' + res.affected + ' 个单位' : '') + '（1 AP；残骸从原地消失并砸向目标；生成舰骸地形）', toastType: 'warn', duration: 3200 };
+          } else if (ab.effect === 'clearedShipStrike') {
+            opts = { toast: (res.clearedShipThrow ? '陨星之手（清空舰）：附近天使把清空舰砸向地面' : '全速冲地：清空舰冲向地面') + '！' + (res.affected != null ? '命中 ' + res.affected + ' 个单位（无差别，含友军）' : '未波及单位') + '（生成舰骸地形；战舰被消耗、不产舰骸、不给帝国 VP）', toastType: 'warn', duration: 4200 };
           } else if (ab.effect === 'markTarget') {
             var mkU = res && res.targetUid != null ? WG.getUnit(G, res.targetUid) : null;
             opts = { toast: (ab.name || '目标标记') + '：' + ((mkU && UI.unitDisplayName(mkU)) || '目标') + ' 被标记 · 高萌攻击 +' + (ab.markBonus != null ? ab.markBonus : 10) + ' 命中（至第 ' + (res.markedUntilRound != null ? res.markedUntilRound : (G.round + (ab.durationRounds != null ? ab.durationRounds : 1))) + ' 轮结束；不叠层）', toastType: 'warn', duration: 3600 };

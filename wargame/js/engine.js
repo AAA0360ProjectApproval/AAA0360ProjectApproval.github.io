@@ -610,8 +610,8 @@
       endReason: '',
       log: [],
       stats: {
-        concord: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, commandNodesLost: 0, dispatches: 0, capturedShips: 0, escapedShips: 0, captureVP: 0 },
-        apex: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, flagshipLost: 0, interceptions: 0, capturedShips: 0, escapedShips: 0, captureVP: 0 },
+        concord: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, commandNodesLost: 0, dispatches: 0, capturedShips: 0, escapedShips: 0, captureVP: 0, clearedShipStrikes: 0 },
+        apex: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, flagshipLost: 0, interceptions: 0, capturedShips: 0, escapedShips: 0, captureVP: 0, clearedShipStrikes: 0 },
         autoWrecks: 0
       },
       uidCounter: 0,
@@ -1198,6 +1198,16 @@
     // v0.26：移动耗 AP；仅战舰每回合前 shipFreeMoves 次移动免费。AP 用尽但本回合尚未移动 → 仍可做 0AP 行动（如委以重任/0AP 转场/转向）；已移动且 AP 用尽（无免费舰移）→ 激活结束。
     if (unit.ap <= 0 && unit.moved && !(unit.moveBonusAP > 0) && !_hasFreeMove(state, unit)) return { error: '该单位没有行动点' };
     return { unit: unit };
+  }
+  // v0.56：已经结束激活的单位仍可发动的特殊技能（目前只有清空舰的“陨星之手（清空舰）”：0 AP / 1 CP）。
+  function _outOfTurnActor(state, uid, abilityId) {
+    var unit = getUnit(state, uid);
+    if (!unit) return null;
+    var ab = state.content.abilities && state.content.abilities[abilityId];
+    if (!ab || !ab.outOfTurn) return null;
+    if (state.winner || unit.boarded) return null;
+    if (state.activeSide !== unit.side || state.phase !== unit.arenaId) return null;
+    return unit;
   }
   // v0.26 移动 AP：非舰每次 1 AP；战舰每回合前 N 次免费（默认 1），之后每次 1 AP。
   function _moveAPCost(state, unit) {
@@ -1809,7 +1819,8 @@
       }
     }
     // v0.37：高价值舰船击沉 VP（巡洋舰 3 / 航母 2 / 天谴者 1）；给击沉方；同方/自爆/无 killer 不给。
-    var shipVP = isNum(unit.shipKillVP) ? Math.max(0, Math.floor(unit.shipKillVP)) : 0;
+    // v0.56：击沉已被清空、转联合体控制的战舰不给 VP（帝国只是及时止损）；跳帮当场按击沉的 VP 已在清空时结算。
+    var shipVP = (!unit.cleared && isNum(unit.shipKillVP)) ? Math.max(0, Math.floor(unit.shipKillVP)) : 0;
     if (shipVP > 0 && killerSide && killerSide !== unit.side && state.stats[killerSide]) {
       addVP(killerSide, shipVP, '击沉「' + unit.name + '」');
     }
@@ -2717,7 +2728,17 @@
     if (ab.requiresOrbitalControl && getOrbitalControl(state).side !== unit.side) return { ok: false, reason: '没有轨道控制权' };
     if (ab.requiresOrbitalControl && unit.side === 'concord' && getCommandStatus(state).orbitalDisabled) return { ok: false, reason: '轨道指挥节点已损失，帝国轨道技能不可用' };
     if (ab.effect === 'boardShip') {
-      if (!_boardTargets(state, unit, ab).length) return { ok: false, reason: '没有可跳帮的战舰（需临近，且该舰剩余 HP 低于最大HP的 1/4）' };
+      if (!_boardTargets(state, unit, ab).length) return { ok: false, reason: '没有可跳帮的战舰（需临近，且该舰已损失 HP 高于最大HP的 1/4）' };
+    }
+    if (ab.effect === 'clearedShipStrike') {
+      if (!unit.cleared) return { ok: false, reason: '只有被清空的战舰可以发动' };
+      if (state.activeSide !== unit.side || state.phase !== unit.arenaId) return { ok: false, reason: '只能在本方行动阶段使用' };
+      if (ab.requiresAngel) {
+        if ((unit.ap || 0) > 0) return { ok: false, reason: '本舰还有 AP，需先耗尽 AP 才能借陨星之手（可先移动或用 AP）' };
+        if (!_adjacentAngelForClearedShip(state, unit, ab)) return { ok: false, reason: '同战场 1 格内没有可协助的天使之羽（已结束激活也可以）' };
+      } else if ((unit.ap || 0) < 1) {
+        return { ok: false, reason: '本舰已经没有 AP，可改用“陨星之手（清空舰）”（1 CP，需同战场相邻天使）' };
+      }
     }
     if (ab.effect === 'sabotage') {
       var sArena = state.arenas[unit.arenaId];
@@ -2778,6 +2799,20 @@
       return { id: id, ability: ab, ok: !!chk.ok, reason: chk.reason || '', cooldown: chk.cooldown || 0 };
     });
   }
+  // v0.56：给“已结束激活”的清空舰列出 0 AP 特殊技能（UI 用来在卡上启用按钮）。
+  function getOutOfTurnAbilities(state, uid) {
+    var unit = getUnit(state, uid);
+    if (!unit || state.winner || unit.boarded) return [];
+    if (state.activeSide !== unit.side || state.phase !== unit.arenaId) return [];
+    var out = [];
+    (unit.abilities || []).forEach(function (id) {
+      var ab = state.content.abilities && state.content.abilities[id];
+      if (!ab || !ab.outOfTurn) return;
+      var chk = _abilityCheck(state, unit, id);
+      out.push({ id: id, ability: ab, ok: !!chk.ok, reason: chk.reason || '', cooldown: chk.cooldown || 0 });
+    });
+    return out;
+  }
   function _abilityRange(ab) { return ab.range != null ? ab.range : 99; }
   function _targetArenaIdsFor(state, unit, ab) {
     if (ab.targetArena === 'anyGround') {
@@ -2798,9 +2833,9 @@
     arena.units.forEach(function (u) {
       if (u.side === unit.side || !u.ship || u.hp <= 0 || u.boardedBy || u.cleared) return;
       if (_unitMinDistance(unit, u) > range) return;
-      // v0.53：不再看“天使累计近战伤害”，改看目标当前剩余 HP；可由任何单位打成残血。
-      // “小于最大HP的 1/4”按严格小于判断（如巡洋舰最大100 → 剩余≤24 可跳帮，25 不可）。
-      if (!(u.hp < (u.maxHp || 0) * th)) return;
+      // v0.56：失去的 HP 严格大于最大 HP 的 1/4 即可跳帮（从破损装甲钻入）；不再看“剩余 HP 低于 1/4”，也不再要求天使累计近战伤害。
+      // 例：巡洋舰最大 100 → 已损失 26（剩余 74）可跳帮；已损失 25（剩余 75）不可。
+      if (!(((u.maxHp || 0) - (u.hp || 0)) > (u.maxHp || 0) * th)) return;
       out.push({ arenaId: unit.arenaId, x: u.x, y: u.y, targetUid: u.uid, targetName: u.name });
     });
     return out;
@@ -2906,6 +2941,25 @@
     unit.boarded = false; unit.boardedShipUid = null;
     return placed;
   }
+  // v0.56：被清空舰可以请同战场 1 格内的天使（已结束激活也可以）用陨星之手把它砸向地面；返回最近的一名。
+  function _adjacentAngelForClearedShip(state, ship, ab) {
+    var arena = state.arenas[ship.arenaId];
+    if (!arena) return null;
+    var range = ab && ab.angelRange != null ? Number(ab.angelRange) : 1;
+    var best = null, bestD = 99;
+    (arena.units || []).forEach(function (u) {
+      if (u.uid === ship.uid || u.side !== ship.side || u.templateId !== 'apex_vanguard' || u.hp <= 0 || u.boarded) return;
+      var d = _unitMinDistance(ship, u);
+      if (d <= range && d < bestD) { best = u; bestD = d; }
+    });
+    return best;
+  }
+  // 清空舰的两个特殊处置：主动冲地 / 1 CP 借天使的陨星之手。只在清空时临时挂到舰上，不改单位模板。
+  function _grantClearedShipActions(ship) {
+    var ids = ['apex_cleared_ship_dive', 'apex_cleared_ship_throw'];
+    ship.abilities = (ship.abilities || []).slice();
+    ids.forEach(function (aid) { if (ship.abilities.indexOf(aid) < 0) ship.abilities.push(aid); });
+  }
   // 跳帮成功：舰只被清空并转归跳帮方；天使脱离；立即给按击沉的 VP；贴边则立即撤离。
   function _captureShipByBoarding(state, unit, ship, ab, origin) {
     var side = unit.side;
@@ -2929,6 +2983,7 @@
     ship.weaponOverwatchUsed = (ship.weapons || []).map(function () { return false; });
     ship.nextApPenalty = 0;
     ship.hp = Math.min(ship.hp, ship.maxHp);
+    _grantClearedShipActions(ship);
     var placed = _releaseAngelAfterBoarding(state, unit, arena, from);
     unit.ap = 0;
     unit.done = true;
@@ -2945,7 +3000,7 @@
       state.vp[side] = (state.vp[side] || 0) + capVP;
       stats.vp = (stats.vp || 0) + capVP;
     }
-    _log(state, '【跳帮】' + unit.name + ' 突入「' + ship.name + '」内部（剩余 HP ' + ship.hp + ' < 最大HP ' + ship.maxHp + ' 的1/4）：舰被清空，转为' + SIDE_NAMES[side] + '控制（每回合 AP 1，保留移动力）；' + unit.name + ' 脱离，回到 (' + unit.x + ',' + unit.y + ')' + (placed ? '' : '（附近无落点，位置保持）'), { type: 'attack', side: side });
+    _log(state, '【跳帮】' + unit.name + ' 从破损装甲突入「' + ship.name + '」内部（已损失 HP ' + Math.max(0, (ship.maxHp || 0) - (ship.hp || 0)) + ' > 最大HP ' + ship.maxHp + ' 的1/4）：舰被清空，转为' + SIDE_NAMES[side] + '控制（每回合 AP 1，保留移动力）；' + unit.name + ' 脱离，回到 (' + unit.x + ',' + unit.y + ')' + (placed ? '' : '（附近无落点，位置保持）'), { type: 'attack', side: side });
     if (capVP > 0) _log(state, '【战果】' + SIDE_NAMES[side] + ' 跳帮清空「' + ship.name + '」，按击沉 VP+' + capVP + '（当前 VP ' + state.vp.concord + ':' + state.vp.apex + '）', { type: 'vp', side: side });
     var esc = _checkCaptureEscape(state, ship);
     return { vp: capVP, escaped: esc, shipName: ship.name, releasedAt: placed };
@@ -2996,7 +3051,11 @@
   }
   function getAbilityTargets(state, uid, abilityId) {
     var got = _isActiveUnit(state, uid);
-    if (got.error) return [];
+    if (got.error) {
+      var ouT = _outOfTurnActor(state, uid, abilityId);
+      if (!ouT) return [];
+      got = { unit: ouT };
+    }
     var unit = got.unit;
     var ab = state.content.abilities && state.content.abilities[abilityId];
     if (!ab) return [];
@@ -3270,7 +3329,11 @@
   }
   function useAbility(state, uid, abilityId, target) {
     var got = _isActiveUnit(state, uid);
-    if (got.error) return { ok: false, error: got.error };
+    if (got.error) {
+      var ouA = _outOfTurnActor(state, uid, abilityId);
+      if (!ouA) return { ok: false, error: got.error };
+      got = { unit: ouA };
+    }
     var unit = got.unit;
     var ab = state.content.abilities && state.content.abilities[abilityId];
     if (!ab) return { ok: false, error: '未知技能' };
@@ -3294,6 +3357,7 @@
     var arena = state.arenas[unit.arenaId];
     var cx = unit.x, cy = unit.y;
     var result = { ok: true, abilityId: abilityId, effect: ab.effect };
+    var clearedStrikeWasDone = false;
     if (ab.effect === 'markTarget') {
       var mu = getUnit(state, target.targetUid);
       if (!mu) return { ok: false, error: '标记目标不存在' };
@@ -3430,7 +3494,7 @@
       if (!bShip || bShip.side === unit.side || !bShip.ship || bShip.hp <= 0 || bShip.cleared) return { ok: false, error: '目标不是可跳帮的舰' };
       if (bShip.boardedBy) return { ok: false, error: '该舰已被跳帮' };
       var bTh = ab.threshold != null ? ab.threshold : 0.25;
-      if (!(bShip.hp < (bShip.maxHp || 0) * bTh)) return { ok: false, error: '目标剩余 HP 必须低于其最大HP的 1/4（当前 ' + bShip.hp + '/' + bShip.maxHp + '）' };
+      if (!(((bShip.maxHp || 0) - (bShip.hp || 0)) > (bShip.maxHp || 0) * bTh)) return { ok: false, error: '目标已损失 HP 必须高于其最大HP的 1/4（当前已损失 ' + Math.max(0, (bShip.maxHp || 0) - (bShip.hp || 0)) + '/' + bShip.maxHp + '）' };
       if (_unitMinDistance(unit, bShip) > (ab.range != null ? ab.range : 1)) return { ok: false, error: '不在跳帮距离内' };
       var bOrigin = { x: unit.x, y: unit.y };
       var cap = _captureShipByBoarding(state, unit, bShip, ab, bOrigin);
@@ -3602,6 +3666,43 @@
       result.wreckId = wreck.id;
       result.wreckName = wreck.name;
       result.affected = imp && imp.affected != null ? imp.affected : (result.affected || 0);
+    } else if (ab.effect === 'clearedShipStrike') {
+      var csArenaId = target.arenaId || '';
+      var csArena = state.arenas[csArenaId];
+      if (!csArena || csArena.type === 'orbit' || csArena.type === 'space') return { ok: false, error: '只能砸向地面战场' };
+      var csAngel = ab.requiresAngel ? _adjacentAngelForClearedShip(state, unit, ab) : null;
+      if (ab.requiresAngel && !csAngel) return { ok: false, error: '同战场 1 格内没有可协助的天使之羽' };
+      clearedStrikeWasDone = !!unit.done;
+      var csFrom = state.arenas[unit.arenaId];
+      if (csFrom) { var csI = csFrom.units.indexOf(unit); if (csI >= 0) csFrom.units.splice(csI, 1); }
+      _clearEntangledByUnit(state, unit.uid);
+      unit.spentAsClearedShip = true; unit.spentAsClearedShipRound = state.round;
+      var csSide = unit.side;
+      var csSt = state.stats[csSide] || (state.stats[csSide] = {});
+      csSt.losses = (csSt.losses || 0) + 1;
+      csSt.clearedShipStrikes = (csSt.clearedShipStrikes || 0) + 1;
+      var csLabel = ab.requiresAngel
+        ? '【清空舰】附近天使之羽用陨星之手把被清空的「' + unit.name + '」'
+        : '【清空舰】被清空的「' + unit.name + '」全速冲地';
+      var csImp = _resolveWreckImpact(state, unit, csArenaId, target.x, target.y, {
+        affects: ab.affects || 'all',
+        casterSide: csSide, killerSide: csSide,
+        damage: ab.damage != null ? ab.damage : 40,
+        damageByDistance: ab.damageByDistance || null,
+        directRadius: ab.directRadius != null ? ab.directRadius : 1,
+        impactRadius: ab.impactRadius != null ? ab.impactRadius : 3,
+        terrainRadius: ab.terrainRadius != null ? ab.terrainRadius : 2,
+        terrain: ab.terrain || 'wreck',
+        label: csLabel
+      });
+      result.clearedShipStrike = true;
+      result.clearedShipDive = !ab.requiresAngel;
+      result.clearedShipThrow = !!ab.requiresAngel;
+      result.shipUid = unit.uid; result.shipName = unit.name;
+      result.targetArenaId = csArenaId; result.target = { x: target.x, y: target.y };
+      result.affected = csImp && csImp.affected != null ? csImp.affected : 0;
+      result.clearedShipLoss = 1; result.noKillVP = true;
+      if (ab.requiresAngel) _log(state, '【清空舰】' + (csAngel ? csAngel.name : '附近的天使之羽') + ' 释放陨星之手，把已无 AP 的被清空战舰「' + unit.name + '」砸向 ' + (csArena.name || csArenaId), { type: 'ability', side: csSide });
     } else {
       return { ok: false, error: '未知技能效果：' + ab.effect };
     }
@@ -3613,6 +3714,13 @@
     unit.roundUses[abilityId] = (unit.roundUses[abilityId] || 0) + 1; // v0.36：每回合使用次数累计
     if (unit.hp <= 0) {
       if (!checkVictory(state)) { state.activeSide = otherSide(state.activeSide); advanceTurn(state); }
+      return result;
+    }
+    // v0.56：清空舰冲地/被砸地后已经离开战场；若它本回合还没结束激活，则补结束；已结束的清空舰（1 CP 借陨星之手）不动行动权。
+    if (ab.effect === 'clearedShipStrike') {
+      unit.done = true;
+      postAction(state, unit);
+      if (!state.winner && !clearedStrikeWasDone) finishActivation(state, unit);
       return result;
     }
     postAction(state, unit);
@@ -4413,6 +4521,7 @@
     // v0.30：供测试/调试读轨道反应步数（与 _orbitalReactionSteps 同口径：有效闪避 − 压制×suppressionPenalty − 围猎光环，每 10 点 1 步、上限 3）
     orbitalReactionSteps: function (state, uid) { var u = getUnit(state, uid); return u ? _orbitalReactionSteps(state, u) : 0; },
     getLegalAbilities: getLegalAbilities,
+    getOutOfTurnAbilities: getOutOfTurnAbilities,
     getAbilityTargets: getAbilityTargets,
     moveUnit: moveUnit,
     rotateUnit: rotateUnit,

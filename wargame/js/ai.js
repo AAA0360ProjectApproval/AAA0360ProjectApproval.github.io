@@ -842,6 +842,8 @@
     var b = 0;
     if (attacker.side === 'concord') {
       if (weapon && weapon.angelKiller && target.orbitalReaction) b += 8;
+      // v0.56：拟造圣骑（angelBane 对非天使×0.25）优先打天使；否则 191 伤里大半打非天使只有 1/4
+      if (weapon && weapon.angelBane && target.orbitalReaction) b += 12;
       // v0.11：Angel 靠近未破坏据点（≤3 格）→ 帝国应阻止/守点（断点 +3VP + 每轮失分）
       if (target.orbitalReaction && target.arenaId && ctx.state && ctx.state.arenas) {
         var tArena = ctx.state.arenas[target.arenaId];
@@ -863,6 +865,9 @@
       } else if ((!target.attackDirs || !target.attackDirs.length) && wDmg > 0 && wDmg <= 12 && crossfireStrongAllySetup(ctx, attacker, target)) {
         b += 8; // 弱武器先打出一侧 attackDirs，给强友军下一手吃交叉
       }
+      // v0.56：优先压制高输出支援单位（灵能者 2454 伤、裂星炮船 3349 伤）——帝国不能只挨打
+      if (target.templateId === 'apex_mage') b += 8;
+      if (target.templateId === 'apex_fireboat') b += 5;
       // v0.45：妖灵被毁会原地变成铁壁（满状态）——不当作一次清空；目标优先级降低
       if (target.spawnOnDeath) b -= 8;
       return b;
@@ -870,8 +875,8 @@
     if (attacker.side === 'apex') {
       // v0.47/v0.48：Angel 优先靠近并近战斩 hunter（+1VP）；有 hunter 时不用一次性导弹巢/远程武器打别的目标
       var hasHunterAlive = hasAngelHunterAlive(ctx);
-      // v0.53：低血（<maxHp×1/4）可跳帮舰不再被 hunter 偏好完全压掉；给可夺目标额外权重
-      var boardableShip = !!(target.ship && target.side === 'concord' && target.hp > 0 && target.hp < (target.maxHp || 0) * 0.25 && !target.cleared);
+      // v0.56：已损失 HP 严格大于最大 HP×1/4 即可跳帮（等价于剩余 HP < 最大HP×3/4）；可夺目标不被 hunter 偏好完全压掉
+      var boardableShip = !!(target.ship && target.side === 'concord' && target.hp > 0 && ((target.maxHp || 0) - target.hp) > (target.maxHp || 0) * 0.25 && !target.cleared);
       if (attacker.orbitalReaction && target.templateId === 'concord_angel_hunter') {
         b += (weapon && weapon.autoHit && (weapon.range || 1) <= 1) ? 40 : 14;
       } else if (attacker.orbitalReaction && hasHunterAlive && !boardableShip) {
@@ -886,12 +891,13 @@
       if (attacker.templateId === 'apex_wraith') b += target.infantry ? 4 : -3;
       if ((target.weapons || []).some(function (w) { return w.angelKiller; })) b += 7; // 优先压制载炮单位
       if (attacker.infiltrator && target.infantry) b += 6; // v0.12：合成人优先贴步兵（同格近战/自伤风险）
-      // v0.53 跳帮：不再看 meleeDamage 累计；只看“这一刀能否把舰打到当前 HP<maxHp×1/4”
+      // v0.56 跳帮：不再看 meleeDamage 累计；只看“已损失 HP 是否严格大于最大HP×1/4”（等价剩余 HP < 最大HP×3/4）
       if (attacker.orbitalReaction && weapon && weapon.autoHit && (weapon.range || 1) <= 1 && target.ship && target.side === 'concord' && !target.boardedBy) {
-        var bTh = (target.maxHp || 0) * 0.25;
+        var bMax2 = (target.maxHp || 0), bTh = bMax2 * 0.25;
         var bDmg2 = Math.max(0, (weapon.damage || 0) - (target.armor || 0));
-        if (!((target.hp || 0) < bTh) && ((target.hp || 0) - bDmg2) < bTh) b += 6; // 这一刀打到 1/4 以下 → 下回合可跳帮
-        else if ((target.hp || 0) < bTh) b += 2; // 已低血：贴身优先跳帮
+        var bLostNow = bMax2 - (target.hp || 0), bLostAfter = bMax2 - ((target.hp || 0) - bDmg2);
+        if (!(bLostNow > bTh) && bLostAfter > bTh) b += 6; // 这一刀把损失打过 1/4 → 下回合可跳帮
+        else if (bLostNow > bTh) b += 2; // 已达标：贴身优先跳帮
       }
       // v0.20 突击机器人：screen/交叉火力（制造方向），不指望输出/击杀 Angel
       if (attacker.templateId === 'apex_robot') {
@@ -1281,6 +1287,20 @@
     if (onlyOverwatchPlatform(unit)) ideal = Math.max(ideal, 7);
     // v0.54：妖灵单独设 5~6 格（射程7 + 高速 + 噪音光环；不贴陆巡近防炮/圣骑脸）
     if (unit.templateId === 'apex_wraith') ideal = 5.5;
+    // v0.56：天谴者退到敌裂星炮船射程外（≥27）保命+用轨道技能；护卫舰一旦已损失>25% HP（可被跳帮）也退，
+    // 避免 13/20 被天使跳帮清空。巡洋/航母仍按原理想距离作战（全舰队后撤会丢据点，r3 已证 0 胜）。
+    if (unit.side === 'concord' && (unit.templateId === 'concord_harbinger' || unit.templateId === 'concord_carrier' || (unit.templateId === 'concord_frigate' && unit.hp < (unit.maxHp || 1) * 0.75))) {
+      var eMaxShipR = 0;
+      for (var eiR = 0; eiR < ctx.enemies.length; eiR++) {
+        var eR = ctx.enemies[eiR];
+        if (!eR || eR.hp <= 0) continue;
+        for (var wiR = 0; wiR < (eR.weapons || []).length; wiR++) {
+          var wrR = effectiveRangeFor(ctx, eR, eR.weapons[wiR]);
+          if (wrR > eMaxShipR) eMaxShipR = wrR;
+        }
+      }
+      if (eMaxShipR >= 26) ideal = Math.max(ideal, eMaxShipR + 1);
+    }
     return Math.max(1, ideal);
   }
 
@@ -1296,7 +1316,7 @@
   }
 
   function objectiveScore(ctx, unit, x, y) {
-    if (unit.mission) return 0; // v0.6：临时任务单位不占据点
+    if (unit.mission || unit.templateId === 'concord_cmd') return 0; // v0.6/v0.56：临时任务/指挥车不占据点，优先保命
     var total = 0, w = ctx.w, objs = ctx.objectives;
     // 据点价值随“剩余回合”放大：越早占住，每轮滚出来的 VP 越多（与击杀同一价值尺度）。
     var maxR = (ctx.state.campaign && ctx.state.campaign.maxRounds) || 8;
@@ -1313,7 +1333,16 @@
       // v0.5：任一 cell 在据点上即控制；否则按 footprint 最小格距（决定逼近价值）。
       var onObj = cellsAtObjective(myCells, o.x, o.y);
       var d = onObj ? 0 : cellsMinDistToHex(myCells, o.x, o.y);
-      if (d > 12) continue;
+      var orbitShipC = unit.ship && ctx.arena.type === 'orbit' && unit.side === 'concord';
+      // v0.56：帝国轨道舰不能只在外围绕圈——深空中继（3VP/轮）在 12 格外也要有吸引力，否则永远不进场
+      if (d > 12) {
+        if (!orbitShipC) continue;
+        var farNeed = o.controller === ctx.side ? 0.18 : (o.controller === 'contested' ? 0.9 : 1.0);
+        if (o.id === 'relay' && o.controller !== ctx.side) farNeed *= 1.8;
+        var vFar = OBJ_SCALE * vpOfObj(o) * farNeed * w.objective * horizon * objUrgency(ctx);
+        total += vFar * (0.75 / (0.75 + 0.18 * d));
+        continue;
+      }
       var isMyRoute = o.id === ctx.myRouteObj;
       var isEnemyRoute = o.id === ctx.enemyRouteObj;
       var need;
@@ -1910,11 +1939,17 @@
         if (nhP < 90) nearestUse = nhP; // v0.47：天使优先去找天使歼击舰（近战秒杀拿 VP）
       }
       var idealScore = nearestUse < 90 ? -Math.abs(nearestUse - ideal) * (1.0 + 1.2 * w.kite) : 0;
-      // v0.6：临时指挥车（mission）不追敌，越远越安全（配合“逃到安全处”而非“贴脸开火”）。
-      if (unit.mission && unit.templateId === 'concord_cmd') idealScore = nearest < 90 ? Math.min(8, nearest) * 0.9 : 0;
+      // v0.6/v0.56：指挥车（含非临时指挥车）不追敌，越远越安全；优先保指挥节点。
+      if (unit.templateId === 'concord_cmd') idealScore = nearest < 90 ? Math.min(8, nearest) * 0.9 : 0;
       var coverScore = (!neutral && isGround) ? selfCover * (0.8 + 1.4 * w.caution) : 0;
       var cluster = clusterPenalty(ctx, unit, x, y);
       base = objectiveScore(ctx, unit, x, y) + idealScore + coverScore + cluster - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution));
+      // v0.56：帝国轨道舰抢深空中继时，不能因为“怕裂星炮船”一直躲在 27 格外；中继 3VP/轮，压回部分威胁畏惧
+      if (!neutral && unit.side === 'concord' && unit.ship && ctx.arena.type === 'orbit') {
+        var relayC = null;
+        for (var roi = 0; roi < (ctx.objectives || []).length; roi++) if (ctx.objectives[roi] && ctx.objectives[roi].id === 'relay') { relayC = ctx.objectives[roi]; break; }
+        if (relayC && relayC.controller !== 'concord') base += Math.min(14, threat * 0.7);
+      }
       // v0.53：清空舰只求尽快开到地图边缘撤离；越贴边越好（占格任一格触边即撤）
       if (unit.cleared) base -= clearedEdgeDistAt(ctx, unit, x, y) * 30;
       // v0.40：天使靠近“原地残骸”（同战场，占格距离≤2）→ 更可能用陨星之手（1AP、需相邻残骸才能推；无 token）
@@ -2730,7 +2765,26 @@
         var hr = evalCrossOption(state, ctx, unit, w, sOptsH[hi]);
         if (hr && (!bestSH || hr.value > bestSH.value + 1e-9)) bestSH = hr;
       }
-      if (bestSH && bestSH.value >= 14 && (!opts || opts.bestVal == null || bestSH.value > opts.bestVal + 4)) {
+      // v0.56：轨道有天使且帝国未失制轨 → 圣骑优先逐级上天追猎（哪怕地面还有普通目标可打）；
+      // 之前要求 value≥14 且 > 当前最佳+4，导致 100 出场 53 阵亡却几乎不上天。
+      var palHuntOrbit = false;
+      if (bestSH && bestSH.target && bestSH.target.arenaId) {
+        var palTA = state.arenas[bestSH.target.arenaId];
+        if (palTA) {
+          for (var pai = 0; pai < palTA.units.length; pai++) {
+            var pau = palTA.units[pai];
+            if (pau && pau.side !== unit.side && pau.hp > 0 && pau.orbitalReaction) { palHuntOrbit = true; break; }
+          }
+        }
+      }
+      var palCanHunt = palHuntOrbit;
+      try {
+        if (typeof WG.getOrbitalControl === 'function') {
+          var ocP = WG.getOrbitalControl(state);
+          if (ocP && ocP.side && ocP.side !== unit.side) palCanHunt = false; // 敌控轨时不硬闯
+        }
+      } catch (eOC) { /* ignore */ }
+      if (bestSH && ((bestSH.value >= 14 && (!opts || opts.bestVal == null || bestSH.value > opts.bestVal + 4)) || (palCanHunt && bestSH.value > 0))) {
         return { steps: [{ toDomain: 'air', target: null, cross: false }, { toDomain: 'space', target: bestSH.target, cross: true }], value: bestSH.value };
       }
     }
@@ -3228,6 +3282,43 @@
       wreckId: wreck.id,
       free: freeUse
     };
+  }
+  // v0.56：清空舰的“全速冲地 / 陨星之手（清空舰）”不需要舰骸；落点估值与星陨之手相同（40/40/24/12、半径3、无差别），
+  // 中心必须落在敌方占格（和星陨之手的 AI 口径一致），避免炸空地。1 CP 砸舰若以后由 AI 使用，也复用这个估值。
+  function bestClearedShipStrike(ctx, unit, ab) {
+    var state = ctx.state;
+    var radius = ab.impactRadius != null ? ab.impactRadius : 3;
+    var dmg = ab.damage != null ? ab.damage : 40;
+    var affects = ab.affects || 'all';
+    var hitEnemies = affects === 'enemies' || affects === 'all';
+    var hitAllies = affects === 'allies' || affects === 'all';
+    var dmgByDist = (Array.isArray(ab.damageByDistance) && ab.damageByDistance.length) ? ab.damageByDistance : null;
+    var arenaIds = groundArenaIds(state);
+    if (!arenaIds.length) return null;
+    var best = null;
+    for (var ai = 0; ai < arenaIds.length; ai++) {
+      var aid = arenaIds[ai], arena = state.arenas[aid];
+      if (!arena) continue;
+      for (var y = 0; y < arena.height; y++) {
+        for (var x = 0; x < arena.width; x++) {
+          var val = 0, centerEnemy = false;
+          for (var ui = 0; ui < arena.units.length; ui++) {
+            var u = arena.units[ui];
+            if (!u || u.hp <= 0) continue;
+            var md = cellsMinDistToHex(unitCellsNow(u), x, y);
+            if (md > radius) continue;
+            var isEnemy = u.side !== unit.side;
+            if (isEnemy ? !hitEnemies : !hitAllies) continue;
+            if (md === 0 && isEnemy) centerEnemy = true;
+            var dmgU = dmgByDist ? (dmgByDist[Math.min(md, dmgByDist.length - 1)] || 0) : dmg;
+            val += strikeDamageValue(ctx, u, dmgU, isEnemy ? 1 : -1.6);
+          }
+          if (centerEnemy && val > 0 && (!best || val > best.value + 1e-9)) best = { value: val, arenaId: aid, x: x, y: y };
+        }
+      }
+    }
+    if (!best) return null;
+    return { value: best.value, target: { arenaId: best.arenaId, x: best.x, y: best.y } };
   }
 
   // ---- 烟幕（apex_smoke：strike 0 伤 + addTerrain smoke）：不按“伤害技能”估值，单独算“挡激光”的价值。
@@ -3786,7 +3877,28 @@
   function chooseAction(state, ctx, unit) {
     var w = ctx.w, ap = unit.ap, rules = ctx.rules;
     // v0.53：清空舰（cleared，归跳帮方控制）不再对轰/放技能：优先向最近地图边缘撤离（拿 captureBonusVP）
-    if (unit.cleared) return clearedMoveAction(ctx, unit, state);
+    // v0.56：撤离概率很小时（本回合两步移动也够不到边），改用 1 AP“全速冲地”把舰砸向地面敌军；否则继续撤离。
+    if (unit.cleared) {
+      var diveAb = ctx.content.abilities && ctx.content.abilities.apex_cleared_ship_dive;
+      if (diveAb && typeof WG.getLegalAbilities === 'function') {
+        try {
+          var legD = (WG.getLegalAbilities(state, unit.uid) || []).filter(function (x) { return x && x.ok && x.id === 'apex_cleared_ship_dive'; })[0];
+          if (legD) {
+            var infoD = (typeof WG.getCaptureExitInfo === 'function') ? WG.getCaptureExitInfo(state, unit.uid) : null;
+            var shipMove = Number(unit.move) || 0;
+            // 清空舰每回合有 1 次免费首移 + 1 AP 移动；两步都够不到边才算“撤离概率很小”。
+            var canEscapeThisRound = !!(infoD && infoD.ok && infoD.distance != null && infoD.distance <= Math.max(1, shipMove) * 2);
+            if (!canEscapeThisRound) {
+              var evD = bestClearedShipStrike(ctx, unit, diveAb);
+              if (evD && evD.value > 0) {
+                return { type: 'ability', abilityId: 'apex_cleared_ship_dive', ab: diveAb, target: evD.target, value: evD.value, label: diveAb.name || '全速冲地' };
+              }
+            }
+          }
+        } catch (eDive) { /* ignore */ }
+      }
+      return clearedMoveAction(ctx, unit, state);
+    }
     // v0.54：Angel AP 够（≥2）且邻接低血可夺舰（HP<1/4）→ 优先跳帮（不让 hunter 击杀抢走；跳帮立即拿 VP）
     if (unit.orbitalReaction && (unit.abilities || []).indexOf('apex_board') >= 0 && ap >= 2 && typeof WG.getLegalAbilities === 'function') {
       try {
@@ -3814,8 +3926,8 @@
     var curEval = evalHex(ctx, unit, unit.x, unit.y, unit.facing, 0, true);
     var curBase = curEval.base;
     var nowPairs = actualAttackPairs(state, ctx, unit);
-    // v0.6：临时指挥车（mission）只求存活：不主动开火/放技能/警戒，只用移动远离敌人（见 evalHex 的 idealScore）。
-    var isMissionCmd = !!(unit.mission && unit.templateId === 'concord_cmd');
+    // v0.6/v0.56：指挥车（含非临时指挥车）只求存活：不主动开火/放技能/警戒，只用移动远离敌人（见 evalHex 的 idealScore）。
+    var isMissionCmd = unit.templateId === 'concord_cmd';
     // v0.27：当前可享的移动后近战折扣（若刚移动过）驱动第一击成本。
     var nowDiscount = isMissionCmd ? 0 : pairsDiscount(nowPairs);
     var attackVal = isMissionCmd ? 0 : sumPairs(nowPairs, ap, nowDiscount);
@@ -4108,7 +4220,7 @@
     if (!mv) return false;
     // 开足马力/额外移动 AP 生效中：这些 AP 本来只为移动，必须真实用掉（否则 buff 白开）
     if ((unit.moveBonusAP || 0) > 0) return true;
-    // v0.48：只有“移动本身”能到部署位（下一轮炮塔能打）/到回收位/占点/躲致命威胁才动；纯走位不耗AP
+    // v0.48：只有“移动本身”能到部署位（下一轮炮塔能打）/占点/躲致命威胁才动；纯走位不耗AP
     if ((unit.charge || 0) > 0) {
       // 部署：移动到离敌≤8 的格子（下一轮可放炮塔）；不因“旁边有空格”就动
       for (var ed = 0; ed < ctx.enemies.length; ed++) {
@@ -4151,6 +4263,45 @@
   }
 
   // ================================================================ 执行一次激活
+  // v0.56：清空舰 0 AP 时用 1 CP 借同战场相邻天使的“陨星之手（清空舰）”砸向地面（0 AP、不占当前激活）。
+  function maybeClearedShipThrow(state, side, w) {
+    if (!state || state.winner) return null;
+    if (typeof WG.getOutOfTurnAbilities !== 'function') return null;
+    if (((state.cp && state.cp[side]) || 0) < 1) return null;
+    var ab = state.content.abilities && state.content.abilities.apex_cleared_ship_throw;
+    if (!ab) return null;
+    var ctx = null;
+    for (var ai = 0; ai < state.arenaOrder.length; ai++) {
+      var aid = state.arenaOrder[ai], arena = state.arenas[aid];
+      if (!arena || aid !== state.phase) continue;
+      for (var ui = 0; ui < arena.units.length; ui++) {
+        var ship = arena.units[ui];
+        if (!ship || !ship.cleared || ship.side !== side || ship.hp <= 0 || (ship.ap || 0) > 0) continue;
+        // v0.56：靠边/本回合两步能撤离的先保撤离（captureBonusVP），不立刻 1CP 砸掉；只有撤离无望才用
+        var cinfo = null;
+        try { if (typeof WG.getCaptureExitInfo === 'function') cinfo = WG.getCaptureExitInfo(state, ship.uid); } catch (eCI) { cinfo = null; }
+        if (cinfo && cinfo.ok) {
+          if (cinfo.canEscapeNow) continue;
+          var twoStep = Math.max(1, Number(ship.move) || 0) * 2;
+          if (cinfo.distance != null && cinfo.distance <= twoStep) continue;
+        }
+        var outs = [];
+        try { outs = WG.getOutOfTurnAbilities(state, ship.uid) || []; } catch (e0) { outs = []; }
+        var leg = null;
+        for (var oi = 0; oi < outs.length; oi++) if (outs[oi] && outs[oi].id === 'apex_cleared_ship_throw' && outs[oi].ok) { leg = outs[oi]; break; }
+        if (!leg) continue;
+        if (!ctx) ctx = buildCtx(state, side, w);
+        var ev = bestClearedShipStrike(ctx, ship, ab);
+        if (!ev || !(ev.value > 0)) continue;
+        var th = 6;
+        try { th = Math.max(6, abilityThreshold(ctx, ab)); } catch (e1) { th = 6; }
+        if (ev.value < th) continue;
+        return { shipUid: ship.uid, target: ev.target, value: ev.value, ab: ab };
+      }
+    }
+    return null;
+  }
+
   function runActivation(state, side, uid, w, actOpts) {
     var maxActions = (actOpts && isNum(actOpts.maxActions) && actOpts.maxActions >= 1) ? Math.floor(actOpts.maxActions) : null; // v0.40/task-45：演示用逐动作
     var limitReached = false;
@@ -4165,6 +4316,21 @@
     var switchTries = 0;
     while (guard++ < 24) {
       if (state.winner) break;
+      // v0.56：0 AP 清空舰 + 相邻天使 + 1CP → 先借陨星之手砸地（不占当前单位激活；outOfTurn）
+      var outThrow = maybeClearedShipThrow(state, side, w);
+      if (outThrow) {
+        var ores = WG.useAbility(state, outThrow.shipUid, 'apex_cleared_ship_throw', outThrow.target);
+        if (ores && ores.ok) {
+          actions.push({
+            type: 'ability', abilityId: 'apex_cleared_ship_throw', arenaId: outThrow.target.arenaId,
+            x: outThrow.target.x, y: outThrow.target.y, affected: ores.affected, clearedShipStrike: true, clearedShipThrow: true,
+            shipUid: outThrow.shipUid, shipName: ores.shipName || undefined, targetArenaId: ores.targetArenaId || outThrow.target.arenaId
+          });
+          summary.push('清空舰·借陨星之手');
+          continue;
+        }
+        break;
+      }
       var u = WG.getUnit(state, uid);
       if (!u || u.done || u.boarded) break; // v0.20：跳帮后 Angel 不可操作
       var miLoop = moveInfoOf(state, uid);
@@ -4233,7 +4399,7 @@
       } else if (choice.type === 'ability') {
         res = WG.useAbility(state, uid, choice.abilityId, choice.target);
         if (res && res.ok) {
-          actions.push({ type: 'ability', abilityId: choice.abilityId, arenaId: (choice.target && choice.target.arenaId) || state.phase, affected: res.affected, healed: res.healed, shieldRestored: res.shieldRestored, friendlyFire: !!res.friendlyFire, laser: !!res.laser, beamId: res.beamId || null, reactions: (res.reactions && res.reactions.length) ? res.reactions.length : 0, x: choice.target && choice.target.x, y: choice.target && choice.target.y, objectiveId: choice.target && choice.target.objectiveId, objectiveVp: res.objectiveVp != null ? res.objectiveVp : undefined, vpGained: res.vpGained != null ? res.vpGained : undefined, apGain: res.apGain, boarded: !!res.boarded, targetUid: res.targetUid || (choice.target && choice.target.targetUid) || undefined, shipName: res.shipName || undefined });
+          actions.push({ type: 'ability', abilityId: choice.abilityId, arenaId: (choice.target && choice.target.arenaId) || state.phase, affected: res.affected, healed: res.healed, shieldRestored: res.shieldRestored, friendlyFire: !!res.friendlyFire, laser: !!res.laser, beamId: res.beamId || null, reactions: (res.reactions && res.reactions.length) ? res.reactions.length : 0, x: choice.target && choice.target.x, y: choice.target && choice.target.y, objectiveId: choice.target && choice.target.objectiveId, objectiveVp: res.objectiveVp != null ? res.objectiveVp : undefined, vpGained: res.vpGained != null ? res.vpGained : undefined, apGain: res.apGain, boarded: !!res.boarded, targetUid: res.targetUid || (choice.target && choice.target.targetUid) || undefined, shipName: res.shipName || undefined, clearedShipStrike: !!res.clearedShipStrike, clearedShipDive: !!res.clearedShipDive, clearedShipThrow: !!res.clearedShipThrow });
           label = (choice.label || choice.abilityId) + (res.affected != null ? '×' + res.affected : '');
         }
       } else if (choice.type === 'move') {
@@ -4285,8 +4451,8 @@
     for (var i = 0; i < ready.length; i++) {
       var u = ready[i];
       var score = 0;
-      // v0.6：临时指挥车（mission）只求活下去：低优先（让护航/其它单位先动），不主动攻击/放技能。
-      var isMissionCmd = !!(u.mission && u.templateId === 'concord_cmd');
+      // v0.6/v0.56：指挥车只求活下去：低优先（让护航/其它单位先动），不主动攻击/放技能。
+      var isMissionCmd = u.templateId === 'concord_cmd';
       if (isMissionCmd) score -= 8;
       if (u.templateId === 'concord_paladin') score += 8; // v0.21：圣骑先动贴身，给后续攻击压 Angel 闪避（光环）
       var pairs = isMissionCmd ? [] : actualAttackPairs(state, ctx, u);
@@ -4332,6 +4498,8 @@
           score += 12;
         } else if (ab.effect === 'boardShip') {
           score += 16;
+        } else if (ab.effect === 'markTarget') {
+          score += 9; // v0.56：侦察机器人先手标记，帮后续火力集火
         } else if (ab.effect === 'restoreAP') {
           score += 7;
         } else if (ab.effect === 'blink') {
@@ -4488,7 +4656,20 @@
     }
     // 2) 选一个己方未行动单位
     var ready = WG.getReadyUnits(state, side);
-    if (!ready.length) return { ok: false, unitUid: null, error: '没有可行动单位' };
+    if (!ready.length) {
+      // v0.56：本阶段已无可激活单位时，仍可让 AP0 清空舰用 1CP 借相邻天使砸地（outOfTurn），避免错过时机
+      var outT = maybeClearedShipThrow(state, side, w);
+      if (outT) {
+        var oresA = WG.useAbility(state, outT.shipUid, 'apex_cleared_ship_throw', outT.target);
+        if (oresA && oresA.ok) {
+          return {
+            ok: true, unitUid: outT.shipUid, kind: 'clearedThrow', summary: '清空舰·借陨星之手',
+            actions: [{ type: 'ability', abilityId: 'apex_cleared_ship_throw', arenaId: outT.target.arenaId, x: outT.target.x, y: outT.target.y, affected: oresA.affected, clearedShipStrike: true, clearedShipThrow: true, shipUid: outT.shipUid, shipName: oresA.shipName || undefined, targetArenaId: oresA.targetArenaId || outT.target.arenaId }]
+          };
+        }
+      }
+      return { ok: false, unitUid: null, error: '没有可行动单位' };
+    }
     var ctx = buildCtx(state, side, w);
     var unit = null;
     // v0.40/task-45：上次 maxActions 停在半途的单位优先继续（同一单位），保持“移动→攻击→技能”的连贯逐动作演示。
