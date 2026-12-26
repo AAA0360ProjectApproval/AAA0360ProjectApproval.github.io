@@ -219,7 +219,7 @@
     if (!tpl) throw new Error('未知单位模板：' + type);
     var side = opts.side || tpl.side;
     if (!side) throw new Error('单位模板缺少 side：' + type);
-    if (tpl.side && tpl.side !== side) throw new Error('单位模板 ' + type + ' 属于 ' + tpl.side + '，不能用于 ' + side);
+    if (tpl.side && tpl.side !== side && !opts.allowForeignSide) throw new Error('单位模板 ' + type + ' 属于 ' + tpl.side + '，不能用于 ' + side);
     var domains = _domainsOf(tpl);
     var domain = (opts.domain && domains.indexOf(opts.domain) >= 0) ? opts.domain : _defaultDomainForArena(tpl, arena);
     if (domains.indexOf(domain) < 0) throw new Error('单位 ' + type + ' 的默认领域不在 domains 中');
@@ -600,6 +600,8 @@
         apex: ((scenario.reserves && scenario.reserves.apex) || []).slice()
       },
       reinforceUsed: { concord: 0, apex: 0 },
+      supportApplied: false,
+      capturedEscaped: [],
       pendingWrecks: [],
       layerCleared: {},
       beams: [],
@@ -610,8 +612,8 @@
       endReason: '',
       log: [],
       stats: {
-        concord: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, commandNodesLost: 0, dispatches: 0, capturedShips: 0, escapedShips: 0, captureVP: 0, clearedShipStrikes: 0 },
-        apex: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, flagshipLost: 0, interceptions: 0, capturedShips: 0, escapedShips: 0, captureVP: 0, clearedShipStrikes: 0 },
+        concord: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, commandNodesLost: 0, dispatches: 0, capturedShips: 0, escapedShips: 0, captureVP: 0, clearedShipStrikes: 0, angelKills: 0 },
+        apex: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, flagshipLost: 0, interceptions: 0, capturedShips: 0, escapedShips: 0, captureVP: 0, clearedShipStrikes: 0, angelKills: 0 },
         autoWrecks: 0
       },
       uidCounter: 0,
@@ -1803,7 +1805,10 @@
     var idx = arena.units.indexOf(unit);
     if (idx >= 0) arena.units.splice(idx, 1);
     state.stats[unit.side].losses += 1;
-    if (killerSide && state.stats[killerSide]) state.stats[killerSide].kills += 1;
+    if (killerSide && state.stats[killerSide]) {
+      state.stats[killerSide].kills += 1;
+      if (unit.templateId === 'apex_vanguard') state.stats[killerSide].angelKills = (state.stats[killerSide].angelKills || 0) + 1; // v0.59：供第5回合支援按击杀天使数加强
+    }
     _log(state, SIDE_NAMES[unit.side] + '「' + unit.name + '」被击毁', { type: 'destruction', side: unit.side });
     // v0.10 战果 VP/CP：帝国杀 Angel +1VP、杀普通合成人 +1CP；Apex 杀帝国指挥单位 +1VP、清空一层 +VP。
     var vpRule = state.rules.vp || {};
@@ -2918,6 +2923,10 @@
     unit.boarded = false;
     unit.boardedShipUid = null;
     var stats = state.stats[side] || (state.stats[side] = {});
+    if (unit.templateId && (!state.content.units[unit.templateId] || state.content.units[unit.templateId].side !== side)) {
+      state.capturedEscaped = state.capturedEscaped || [];
+      state.capturedEscaped.push({ templateId: unit.templateId, name: unit.name, escapedRound: state.round }); // v0.59：撤离的缴获舰，第5回合后由高萌后勤修好返回
+    }
     stats.escapedShips = (stats.escapedShips || 0) + 1;
     stats.captureVP = (stats.captureVP || 0) + bonus;
     if (bonus > 0) {
@@ -4379,9 +4388,14 @@
       return true;
     }
     var target = state.campaign.vpToWin;
+    var margin = isNum(state.campaign.vpMargin) ? Math.max(0, Math.floor(state.campaign.vpMargin)) : 0;
     if (isNum(target)) {
       var c = state.vp.concord >= target, a = state.vp.apex >= target;
-      if (c || a) {
+      if (margin > 0) {
+        // v0.59：满目标点后还要领先对手至少 margin 点才算赢；未达领先则继续打。
+        if (c && state.vp.concord - state.vp.apex >= margin) { _setWinner(state, 'concord', '胜利点达标且领先不少于' + margin); return true; }
+        if (a && state.vp.apex - state.vp.concord >= margin) { _setWinner(state, 'apex', '胜利点达标且领先不少于' + margin); return true; }
+      } else if (c || a) {
         if (c && a) {
           if (state.vp.concord === state.vp.apex) _setWinner(state, 'draw', '双方同时达到胜利点');
           else _setWinner(state, state.vp.concord > state.vp.apex ? 'concord' : 'apex', '胜利点达标');
@@ -4407,6 +4421,87 @@
     if (winner === 'draw') _log(state, '对局结束：平局——' + (reason || ''), { type: 'victory' });
     else _log(state, '对局结束：' + SIDE_NAMES[winner] + ' 获胜——' + (reason || '') + '（VP ' + state.vp.concord + ':' + state.vp.apex + '）', { type: 'victory', side: winner });
   }
+  // v0.59：第5回合结束无胜者时的强力支援。
+  function _supportNearPoint(arena, side) {
+    var es = (arena.entry && arena.entry[side]) || [];
+    if (es.length) {
+      var sx = 0, sy = 0;
+      es.forEach(function (e) { sx += e[0]; sy += e[1]; });
+      return { x: Math.round(sx / es.length), y: Math.round(sy / es.length), maxDist: 10 };
+    }
+    if (arena.type === 'orbit') return { x: side === 'concord' ? arena.width - 2 : 1, y: Math.floor(arena.height / 2), maxDist: 12 };
+    return { x: side === 'concord' ? arena.width - 2 : 1, y: Math.floor(arena.height / 2), maxDist: 12 };
+  }
+  function _supportArenaFor(state, side, type) {
+    if (type === 'concord_paladin' || type === 'apex_vanguard') return state.arenas.theater || state.arenas[state.arenaOrder[0]];
+    return state.arenas.orbit || state.arenas[state.arenaOrder[0]];
+  }
+  function _spawnSupportUnit(state, side, type, allowForeign) {
+    var tpl = state.content.units[type];
+    if (!tpl) return null;
+    var arena = _supportArenaFor(state, side, type);
+    if (!arena) return null;
+    var domains = _domainsOf(tpl);
+    var domain = _defaultDomainForArena(tpl, arena);
+    if (domains.indexOf(domain) < 0 || !_arenaAcceptsDomain(arena, domain)) return null;
+    var fp = _templateFootprint(tpl);
+    var near = _supportNearPoint(arena, side);
+    var pos = _findMissionAnchor(state, arena, side, fp, domain, near);
+    if (!pos) pos = _findMissionAnchor(state, arena, side, fp, domain, null);
+    if (!pos) return null;
+    var cx = Math.floor((arena.width - 1) / 2), cy = Math.floor((arena.height - 1) / 2);
+    var facing = directionBetween(pos.x, pos.y, cx, cy);
+    var u = _makeUnit(state, arena, type, { side: side, x: pos.x, y: pos.y, facing: facing, domain: domain, allowForeignSide: !!allowForeign });
+    u.supportArrival = true;
+    arena.units.push(u);
+    return u;
+  }
+  function _applySupport(state) {
+    var sup = state.campaign && state.campaign.support;
+    if (!sup || state.supportApplied) return false;
+    var after = isNum(sup.afterRound) ? sup.afterRound : 5;
+    if (state.round < after) return false;
+    state.supportApplied = true;
+    var kills = (state.stats.concord && state.stats.concord.angelKills) || 0;
+    var made = { concord: [], apex: [] };
+    function addWave(side, def, per) {
+      if (!def) return;
+      var types = Object.keys(def);
+      // 大型舰先放，减少大 footprint 被小单位挤掉的可能。
+      types.sort(function (a, b) {
+        var ta = state.content.units[a] || {}, tb = state.content.units[b] || {};
+        return (tb.size || 0) - (ta.size || 0);
+      });
+      types.forEach(function (type) {
+        var n = Math.max(0, Math.floor(Number(def[type]) || 0));
+        var extra = per && per[type] != null ? Math.max(0, Math.floor(Number(per[type]) || 0)) * kills : 0;
+        var total = n + extra;
+        for (var i = 0; i < total; i++) {
+          var u = _spawnSupportUnit(state, side, type, false);
+          if (u) made[side].push({ type: type, name: u.name, x: u.x, y: u.y, arenaId: u.arenaId });
+          else _log(state, '【支援】' + SIDE_NAMES[side] + ' 的 ' + ((state.content.units[type] && state.content.units[type].name) || type) + ' 没有合法落点，未部署', { type: 'reinforce', side: side });
+        }
+      });
+    }
+    addWave('concord', sup.concord && sup.concord.base, sup.concord && sup.concord.perAngelKill);
+    addWave('apex', sup.apex && sup.apex.base, sup.apex && sup.apex.perAngelKill);
+    if (sup.recoveredCapturedShips && state.capturedEscaped && state.capturedEscaped.length) {
+      state.capturedEscaped.forEach(function (rec) {
+        var u = _spawnSupportUnit(state, 'apex', rec.templateId, true);
+        if (u) {
+          u.recoveredCapturedShip = true;
+          made.apex.push({ type: rec.templateId, name: u.name, x: u.x, y: u.y, arenaId: u.arenaId, recovered: true });
+          _log(state, '【支援·修复返场】高萌后勤修好此前撤离的「' + (rec.name || u.name) + '」，以帝国原单位数值回到' + (PHASE_NAMES[u.arenaId] || u.arenaId) + '战场', { type: 'reinforce', side: 'apex' });
+        } else {
+          _log(state, '【支援·修复返场】「' + (rec.name || rec.templateId) + '」没有合法落点，未能返回', { type: 'reinforce', side: 'apex' });
+        }
+      });
+    }
+    var cs = made.concord.map(function (x) { return x.name; });
+    var as = made.apex.map(function (x) { return x.name + (x.recovered ? '（修复返场）' : ''); });
+    _log(state, '【支援】第' + after + '回合结束仍未分胜负；黑棱获得：' + (cs.length ? cs.join('、') : '无') + '；高萌获得：' + (as.length ? as.join('、') : '无') + '（此前击杀天使之羽 ' + kills + ' 次；撤离缴获舰 ' + ((state.capturedEscaped || []).length) + ' 艘）', { type: 'reinforce' });
+    return true;
+  }
   function endRound(state) {
     // v0.40：残骸留在原地，不再回合末自动坠落（只在被天使从旁推走时砸向地面）。
     if (checkVictory(state)) return false;
@@ -4424,6 +4519,8 @@
     });
     _log(state, '第' + state.round + '轮结束，比分 ' + SIDE_NAMES.concord + ' ' + state.vp.concord + ' : ' + state.vp.apex + ' ' + SIDE_NAMES.apex, { type: 'vp' });
     if (checkVictory(state, true)) return false;
+    // v0.59：第5回合结束且未分胜负 → 双方强力支援（只触发一次）。
+    if (state.campaign && state.campaign.support && !state.supportApplied && state.round >= (isNum(state.campaign.support.afterRound) ? state.campaign.support.afterRound : 5)) _applySupport(state);
     // 维持
     state.arenaOrder.forEach(function (aid) {
       state.arenas[aid].units.forEach(function (u) {
@@ -4519,6 +4616,7 @@
     getHexOccupancy: getHexOccupancy,
     getObjectiveStatuses: getObjectiveStatuses,
     getVP: getVP,
+    applySupport: function (state) { return _applySupport(state); }, // v0.59 支援（测试/调试；正常由第5回合末自动触发）
     getOrbitalControl: getOrbitalControl,
     getPendingWrecks: getPendingWrecks,
     getReserves: getReserves,

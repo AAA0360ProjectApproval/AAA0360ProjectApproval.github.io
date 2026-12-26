@@ -1586,9 +1586,22 @@
       '<p class="dim" style="font-size:11px">UI：angelBane 说明/trait/目标列表/武器卡按字段动态——无 nonAngelMult 不显示×0.25；ignoreInfantryCap 已于 v0.58 撤销（不再显示「无视步兵单次上限/全额」）；帮助 65 节；key <code>xinghai.content.v57</code>（旧 v56 及更早按旧档）；v0.26 等历史章节保留（史实）。</p>'
     );
 
-    sec('v58', 'flag', '六十六、v0.58：撤销 ignoreInfantryCap（步兵/机器人仍吃单次上限 5）· 联动新增 4 个 1VP 目标点（战区 2 / 战术 2）· 机器人不能控制/争夺目标点（objectiveRobotsCanControl=false）· 联动圣骑回退 2+2（战区 2 / 战术 2）· key v58',
+    sec('v58', 'flag', '六十六、v0.58（历史）：撤销 ignoreInfantryCap（步兵/机器人仍吃单次上限 5）· 联动新增 4 个 1VP 目标点（战区 2 / 战术 2）· 机器人不能控制/争夺目标点（objectiveRobotsCanControl=false）· 联动圣骑回退 2+2（战区 2 / 战术 2）· key v58',
+      '<p class="help-callout"><b>v0.59 已更新</b>：联动胜利改为 <b>VP ≥ 10 且领先 ≥ 5</b>；第 5 回合结束无胜者触发<b>双方支援（仅一次）</b>；详情见「六十七、v0.59」。</p>' +
       '<p><b>v0.58</b>：<b>① 撤销 ignoreInfantryCap</b>——拟造圣骑圣裁光矛/圣盾重锤<b>不再无视步兵单次上限</b>；<b>步兵/机器人仍吃单次上限 5</b>（20 点伤害会被单次上限截到 5）；圣骑仍为 <b>20/20</b>、<b>无 nonAngelMult</b>（对非天使不减伤）、保留<b>对天使命中 +20 与圣印</b>。<b>② 联动新增 4 个 1VP 目标点</b>：战区<b>东侧补给站 (30,24)</b>、<b>东侧观测站 (28,7)</b>；战术<b>东侧哨站 (25,5)</b>、<b>东侧高地 (25,20)</b>（各 1 VP；占点仍按回合结束唯一一方占格结算）。<b>③ 机器人不能控制/争夺目标点</b>：<code>rules.objectiveRobotsCanControl=false</code>——<b>机器人（robot:true）不能控制/争夺目标点</b>（不占点、不参与争点；电脑 AI 也不再派机器人去占点）；据点仍需非机器人单位占领；机制在引擎/AI，UI 机器人卡 trait 同步提示。<b>④ 编成回退</b>：<b>v0.57 的联动战区圣骑 4 台已回退到 2 台</b>——联动<b>战区 2 台、战术 2 台</b>（回到原编成）；v0.57 历史章节中的「联动战区 4 台」保留为史实。<b>⑤</b> key <code>xinghai.content.v58</code>（旧 v57 及更早按旧档忽略、不删除）；v0.57 圣骑改版（20/20、无 nonAngelMult、圣印）保留，其 ignoreInfantryCap 说明为历史（已撤销）。</p>' +
       '<p class="dim" style="font-size:11px">UI：拟造圣骑武器卡/trait 不再显示“无视步兵单次上限/20点全额”；机器人卡加「不能控制/争夺目标点（v0.58）」；帮助 66 节；v0.57 节保留史实并标注撤销；key v58。</p>'
+    );
+
+    sec('v59', 'flag', '六十七、v0.59：联动胜利条件 VP≥10 且领先≥5（回合上限 10）· 第 5 回合结束无胜者双方支援（仅一次）· 击杀天使追加护卫/圣骑 · 撤离缴获舰修好返回 · key v59',
+      '<p><b>v0.59（联动胜利条件 / 双方支援）</b>：<b>① 胜利条件</b>：联动改为<b>己方胜利点 ≥ 10 且领先对手 ≥ 5</b> 才算赢（<code>campaign.vpToWin=10</code>、<code>campaign.vpMargin=5</code>；回合上限仍为 10）。<b>达到上限（第 10 回合结束）仍未满足时，仍按原回合上限规则结算</b>（VP 高者胜、相同平局）。<b>② 第 5 回合结束无胜者 → 双方支援（只触发一次）</b>：<b>帝国</b>基础 <b>3 护卫舰 + 2 拟造圣骑 + 1 巡洋舰</b>，此前<b>每击杀 1 个天使之羽额外 +1 护卫舰 +1 拟造圣骑</b>；<b>高萌</b>基础 <b>2 天使之羽 + 8 裂星炮舰</b>；此前<b>跳帮并从边缘成功撤离的缴获舰</b>由高萌后勤修好返回，<b>使用帝国原单位数值</b>（如巡洋舰 100/60，不削弱）。支援<b>只触发一次</b>；战斗日志显示【支援】。</p>' +
+      '<p><b>支援触发</b>：第 5 回合结束（<code>support.afterRound=5</code>）且尚无胜者时自动结算：帝国按 base + perAngelKill 追加；高萌 base + 修好的撤离缴获舰；部署到各战场合规落点，日志【支援】。已在第 5 回合前获胜（VP≥10 且领先≥5）则不会触发。</p>' +
+      '<table class="help-table"><thead><tr><th>项目</th><th>v0.59 当前</th><th>说明</th></tr></thead><tbody>' +
+      '<tr><td><b>联动胜利</b></td><td class="num">VP ≥ 10 且领先 ≥ 5；回合上限 10</td><td>到上限未满足仍按原回合上限规则（VP 高者胜/平局）</td></tr>' +
+      '<tr><td><b>帝国支援</b></td><td class="num">3 护卫舰 + 2 拟造圣骑 + 1 巡洋舰；每击杀 1 天使 +1 护卫舰 +1 圣骑</td><td>第 5 回合结束无胜者；仅一次</td></tr>' +
+      '<tr><td><b>高萌支援</b></td><td class="num">2 天使之羽 + 8 裂星炮舰 + 修好的撤离缴获舰</td><td>缴获舰用帝国原值（如巡洋舰 100/60，不削弱）</td></tr>' +
+      '<tr><td><b>日志</b></td><td class="num">【支援】</td><td>触发/部署/无合法落点均有日志</td></tr>' +
+      '</tbody></table>' +
+      '<p class="dim" style="font-size:11px">UI：想定卡显示「VP 获胜 · 且领先 5」与支援摘要；帮助 67 节；key <code>xinghai.content.v59</code>（旧 v58 及更早按旧档）；v0.58 节保留史实。</p>'
     );
 
     var nav = sections.map(function (s, i) {
