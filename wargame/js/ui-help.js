@@ -1628,7 +1628,8 @@
       '<p class="dim" style="font-size:11px">UI：单位卡自动显示驱逐舰面板/武器/永警戒；重型鱼雷行显示导弹/弹药/溅射/抵近射击；目标列「抵近 +30（已生效/未生效）」；编辑器武器表单可编辑抵近射程/命中加成（留空不写空字段）；帮助 69 节；key <code>xinghai.content.v61</code>（旧 v60 及更早按旧档）；v0.60 节保留史实。</p>'
     );
 
-    sec('v62', 'move', '七十、v0.62：联动战区 2 个机动步兵班改散兵线站位（(26,10)→(21,15) 中央指挥枢纽；(28,18)→(30,24) 东侧补给站）· AI c1 平衡（4seed 48/32、seed26 12/8、AngelKills 70→66）· 无新单位/技能/数值 · key v62',
+    sec('v62', 'move', '七十、v0.62（历史）：联动战区 2 个机动步兵班改散兵线站位（(26,10)→(21,15) 中央指挥枢纽；(28,18)→(30,24) 东侧补给站）· AI c1 平衡（4seed 48/32、seed26 12/8、AngelKills 70→66）· 无新单位/技能/数值 · key v62',
+      '<p class="help-callout"><b>v0.63 已更新</b>：新增想定「联动 · 异界交汇」（<code>crossover</code>）支持<b>选择双方阵营</b>；新增阵营<b>天堂航空</b>（2 单位 2 技能）；联动 = 与别的世界观交汇，不是三线联动。详见「七十一、v0.63」。</p>' +
       '<p><b>v0.62（联动散兵线站位 / AI 平衡）</b>：<b>① 联动战区 2 个机动步兵班站位调整</b>：<code>(26,10) → (21,15)</code>（中央指挥枢纽 / hub）、<code>(28,18) → (30,24)</code>（东侧补给站 / mid_depot）——两个班改为<b>散兵线/前置占点</b>站位，更靠近中央与东侧目标，便于帝国步兵提前建立占点与交叉支援；除此之外<b>无新单位、无新技能、无数值改动</b>（units 34 / abilities 26 / 想定 5 不变）。<b>② AI 采用 c1 平衡（第三轮定稿）</b>：4 seed 合计 <b>48 / 32</b>；seed26 <b>12 / 8</b>；<b>AngelKills 70→66</b>（80 局）；步枪兵占点率 <b>86.3%</b>（站位调整后步兵占点/占线表现更稳定；具体数据为平衡测试摘要）；<b>历史对照</b>：Round 2 的 cand4 为 4 seed <b>49 / 31</b>（已由 c1 取代）。<b>③ 旧规则全部保留</b>：v0.61 帝国驱逐舰/重型鱼雷（2 发、导弹可被刀劈、抵近 40%→70% 基础、最终按闪避/舰船+10 结算）、通用自动抵近、合成人近战不限次数（机器人纠缠仍单次）、重盾冲撞击退 2 格等。</p>' +
       '<table class="help-table"><thead><tr><th>项目</th><th>v0.62 当前</th><th>说明</th></tr></thead><tbody>' +
       '<tr><td><b>联动战区步兵班</b></td><td class="num">(21,15) 中央指挥枢纽 / (30,24) 东侧补给站</td><td>原 (26,10) / (28,18)；散兵线前置占点；仅站位改动</td></tr>' +
@@ -1636,6 +1637,30 @@
       '<tr><td><b>编成/内容</b></td><td class="num">units 34 / abilities 26 / 想定 5</td><td>与 v0.61 相同；无新单位/技能/数值</td></tr>' +
       '</tbody></table>' +
       '<p class="dim" style="font-size:11px">UI：新对局弹窗只显示想定基本信息（不再显示长想定描述和双方长简报），切换想定/对局方式/AI 风格/胜利点档位时保持当前滚动位置；首页/旧档/编辑器旧版提示 v0.62 摘要；帮助 70 节；key <code>xinghai.content.v62</code>（旧 v61 及更早按旧档）；v0.61 节保留史实。</p>'
+    );
+
+    sec('v63', 'layers', '七十一、v0.63（历史）：想定「联动 · 异界交汇」双方阵营选择（黑棱/高萌/天堂航空）· 新阵营天堂航空（2 单位 2 技能）· 联动=异界交汇 · key v63',
+      '<p class="help-callout"><b>v0.64 已更新</b>：新阵营<b>天堂铁路</b>（railway；铁道兵 / 安妮 / 8号、35号、52号）；crossover 双方阵营可选 <b>4 方</b>；详见「七十二、v0.64」。</p>' +
+      '<p><b>v0.63（双方阵营选择 / 天堂航空）</b>：<b>① 新想定「联动 · 异界交汇」</b>（<code>crossover</code>，战术单战场 <code>crossroads</code>，24×16）：这里的<b>联动 = 与别的世界观交汇</b>（不是三条战线的联动）；接入方式是在想定里新增<b>「选择双方阵营」</b>——新对局中会显示两个阵营选择器，从<b>黑棱帝国 / 高萌联合体 / 天堂航空</b>中为左右两方各选一个，默认 <b>天堂航空（左 · A） vs 黑棱帝国（右 · B）</b>；<b>不能选相同阵营</b>（点到对方已占用的阵营会自动交换左右）。<b>② 人机</b>：标题「我方阵营（左 · A · 你）」与「敌方阵营（右 · B · AI）」，玩家执 A；<b>热座</b>：「左侧阵营 / 右侧阵营」，双方都由你操作；<b>观战</b>：A / B 两行 AI 风格，双方 AI 操作；AI 风格行也按此显示。<b>③ 信息与呈现</b>：想定卡的回合 / VP / 起始 CP / 预备队按当前选择的两方显示；对局内顶栏 VP/CP、行动方药丸、双方名称、预备队、轨道制权、据点控制标签/颜色、日志、胜利结算全部按双方（<code>state.sides</code>）泛化；<b>天堂航空</b>（短名「天堂」）使用琥珀金主题（<code>#f59e0b / #fde68a</code>），与黑棱蓝、高萌粉区分。<b>④ 指挥链</b>：天堂航空不设指挥链；<code>heaven vs concord</code> 仍显示帝国指挥链；<code>heaven vs apex</code> 无黑棱帝国 → 显示「本局无指挥链」（高萌不设指挥链、无旗舰损失）。<b>⑤ 编成</b>：<code>units 36 / abilities 28 / 想定 6</code>；新单位 <code>heaven_aviator</code>、<code>heaven_fengzhongru</code>，新技能 <code>heaven_blink</code>、<code>heaven_teleport_shot</code>；无预备队。<b>⑥ 其他</b>：编辑器阵营分组/单位阵营下拉加入天堂航空；场景概览按三方显示起始 CP / AI 默认风格 / 单位计数 / 预备队；<b>批次与在线</b>仍为旧双方逻辑，批次下拉已排除带 <code>factionSelect</code> 的想定（在线部分由站点另行处理）；固定想定（其余 5 个）保持原有单方选择与 <code>data-ng-side</code> 行为。</p>' +
+      '<table class="help-table"><thead><tr><th>项目</th><th>v0.63 当前</th><th>说明</th></tr></thead><tbody>' +
+      '<tr><td><b>新想定</b></td><td class="num">crossover · 联动 · 异界交汇 · tactical · crossroads 24×16</td><td>factionSelect options: concord/apex/heaven；default: [heaven, concord]；单战场、无预备队</td></tr>' +
+      '<tr><td><b>天堂航空</b></td><td class="num">heaven · 天堂航空（短名 天堂）· 琥珀金</td><td>heaven_aviator / heaven_fengzhongru；heaven_blink / heaven_teleport_shot；不设指挥链</td></tr>' +
+      '<tr><td><b>选择器</b></td><td class="num">data-ng-faction=a/b + data-faction-value；拒绝镜像（自动交换）</td><td>AI：我方 A / 敌方 B；热座：左 A / 右 B；观战：A/B 两行 AI 风格；固定想定仍 data-ng-side</td></tr>' +
+      '<tr><td><b>内容规模</b></td><td class="num">units 36 / abilities 28 / 想定 6</td><td>相对 v0.62：+2 单位、+2 技能、+1 想定</td></tr>' +
+      '<tr><td><b>批次 / 在线</b></td><td class="num">暂不支持 crossover（旧双方逻辑）</td><td>批次下拉排除 factionSelect；在线列表/默认想定同步排除（站点侧处理）</td></tr>' +
+      '</tbody></table>' +
+      '<p class="dim" style="font-size:11px">UI：key <code>xinghai.content.v63</code>（旧 v62 及更早按旧档）；帮助 71 节；v0.62 节保留史实。</p>'
+    );
+
+    sec('v64', 'flag', '七十二、v0.64：天堂铁路（铁道兵锁血 / 安妮 8号·35号·52号 / 环轨·护甲·魅惑·冲锋悬赏）· crossover 4 阵营选择 · key v64',
+      '<p><b>v0.64（天堂铁路 / 4 阵营选择）</b>：<b>① 新阵营「天堂铁路」</b>（<code>railway</code>，短名「铁路」，紫罗兰主题 <code>#a855f7 / #ede9fe</code>）：新想定「联动 · 异界交汇」的双方阵营可选 <b>黑棱帝国 / 高萌联合体 / 天堂航空 / 天堂铁路</b>（4 选 1，仍不可镜像；默认仍 <b>天堂航空（A） vs 黑棱帝国（B）</b>）；编成 <code>units 38 / abilities 31 / 想定 6</code>，crossover 的 railway 每方 6 单位；无预备队。<b>② 铁道兵</b>（<code>railway_soldier</code>）：HP <b>22</b> / 甲 <b>3</b> / 闪 <b>5</b> / 移 <b>6</b> / AP <b>2</b> / 占格 <b>7</b>（与主战坦克同 7 格 footprint）/ 步兵班组（吃步兵 cap 5、可占点）；武器「航空步枪」<b>10 发 × 2 伤 / 60% / 射程 8</b>；新字段 <code>lockBlood</code>（被动）：首次受到致命伤后 <b>HP 永久锁定 1</b>、不会死，触发后武器变为 <b>每发 1 伤 / 射程 3</b>（运行时 <code>u.lockBloodActive</code>）；单位卡显示「锁血（被动）」与「锁血已触发 · HP 锁定 1 · 每发 1 伤 / 射程 3」，武器卡/预览随运行时武器自动更新（不会显示能一击杀）。<b>③ 安妮</b>（<code>railway_annie</code>，<code>unique</code> 唯一英雄）：HP <b>28</b> / 甲 3 / 闪 10 / 移 8 / AP 3；武器自卫手枪；三技能：</p>' +
+      '<ul>' +
+      '<li><b>8号</b>（<code>railway_train8</code>，<code>effect:trainRing</code>）：<b>1 AP / 0 CP / 冷却 2 / 半径 4 / 8 伤 / 持续至第 N+2 轮</b>；以安妮为中心、恰好 4 格的环形轨道；<b>施放时立即</b>对占格碰到环轨的所有单位（<b>敌我皆伤</b>）造成 8 伤；持续期间任何单位移动到环轨上（占格任意一格）立刻再受 8 伤；<code>state.rings</code> 条目 <code>{ownerUid,side,radius,damage,untilRound}</code>；地图紫色环轨高亮（<code>.hl-train</code>，每帧按安妮当前占格重算，安妮死亡/过期消失）；按钮「使用」。</li>' +
+      '<li><b>35号</b>（<code>railway_umbrella35</code>，<code>effect:umbrella</code>）：<b>1 AP / 0 CP / 冷却 4 / 护甲 +20 / 立即回 10 HP / 高防中每轮回 6 HP / 至第 N+2 轮</b>；<b>灵能攻击</b>（天使之羽与拟造圣骑的全部攻击、星火术）<b>无视所有技能护甲</b>、按基础护甲结算；安妮没有魔抗；单位卡有效护甲显示如 <b>3（+20）= 23</b>，并显示「高防 +20 / 回血 +6 至第 N 轮」；按钮「使用」。</li>' +
+      '<li><b>52号</b>（<code>railway_sermon52</code>，<code>effect:sermon</code>）：<b>2 AP / 0 CP / 冷却 5 / 半径 3 / 固定至第 N+2 轮（移动力 0）/ 护甲 +8</b>；向附近 3 格内可被控制的敌方单位（建筑/自动炮塔等结构除外）传教魅惑 1 回合：成功时目标临时改由安妮一方控制、当轮已结束行动，至第 N+1 轮结束归还（单位卡显示「被魅惑（来自安妮，至第 N 轮结束）」+ 原阵营名；地图侧色变铁路色）；<b>反制</b>：施放时安妮自己或附近 3 格内有指挥车 / 拟造圣骑 / 陆行巡洋舰正被轨道激光锁定 → 魅惑无效；至第 N+1 轮结束，敌方步兵从抵近射击范围外冲入范围得 <b>+1 VP</b>、达到相邻格（从 >1 格到 ≤1 格）再 <b>+1 VP</b>（每个步兵每次各项至多 1 次，VP 给冲锋步兵一方）；技能卡用 <code>WG.getSermonPreview</code> 显示「可魅惑 N 个目标」或「魅惑会被轨道激光反制（原因）」；按钮「使用」；<b>默认地图没有轨道激光</b>，该反制需在带轨道激光的想定或编辑器中使用。</li>' +
+      '</ul>' +
+      '<p><b>④ UI/其他</b>：4 个阵营按钮在 A/B 两组与固定想定选择器（仅固定想定仍二选一）中显示，2×2 换行；镜像自动交换对 4 选项通用；<code>UI.sideName/Short/Class/Color/Bg</code> 支持 railway；编辑器阵营分组/下拉加 railway 并按 4 方显示场景概览；批次与在线继续排除 <code>factionSelect</code> 的 crossover（railway 只能通过 crossover 选）；帮助 72 节。</p>' +
+      '<p class="dim" style="font-size:11px">UI：key <code>xinghai.content.v64</code>（旧 v63 及更早按旧档）；帮助 72 节；v0.63 节保留史实。</p>'
     );
 
     var nav = sections.map(function (s, i) {

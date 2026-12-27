@@ -610,8 +610,12 @@
     acts.appendChild(btn);
   }
 
+  function onlineScenarios() {
+    // v0.63：线上房间仍是旧双方协议（只认 concord/apex 房主/对手）；带双方阵营选择的想定暂不进线上。
+    return ((UI.content && UI.content.scenarios) || []).filter(function (sc) { return !sc.factionSelect; });
+  }
   function defaultScenarioId() {
-    var list = (UI.content && UI.content.scenarios) || [];
+    var list = onlineScenarios();
     var saved = '';
     try { saved = global.localStorage.getItem(SCN_KEY) || ''; } catch (e) { /* ignore */ }
     for (var i = 0; i < list.length; i += 1) if (list[i].id === saved) return saved;
@@ -622,7 +626,7 @@
   function showOnlineModal(errText) {
     if (O.active) return;
     var saved = loadRecord();
-    var list = (UI.content && UI.content.scenarios) || [];
+    var list = onlineScenarios();
     var defId = defaultScenarioId();
     var options = list.map(function (sc) {
       return '<option value="' + UI.attr(sc.id) + '"' + (sc.id === defId ? ' selected' : '') + '>' + UI.esc(sc.name || sc.id) + '</option>';

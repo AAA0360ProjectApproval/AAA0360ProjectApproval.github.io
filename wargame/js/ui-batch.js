@@ -6,6 +6,11 @@
   var UI = global.UI;
   var doc = global.document;
 
+  /* v0.63：带双方阵营选择（factionSelect）的想定暂不支持批量（旧双方逻辑）→ 批次下拉排除 */
+  UI.batchScenarios = function () {
+    return UI.scenarioList().filter(function (s) { return !s.factionSelect; });
+  };
+
   var st = UI.batch = {
     scenarioId: null,
     doctrines: { concord: 'balanced', apex: 'balanced' },
@@ -29,7 +34,7 @@
 
   st.open = function (opts) {
     opts = opts || {};
-    var scenarios = UI.scenarioList();
+    var scenarios = UI.batchScenarios();
     if (!scenarios.length) { UI.toast('没有可用的想定。', 'error'); return; }
     if (!st.scenarioId || !UI.findScenario(st.scenarioId)) {
       st.scenarioId = opts.scenarioId || scenarios[0].id;
@@ -68,7 +73,7 @@
   st.sc = function () { return UI.findScenario(st.scenarioId) || UI.scenarioList()[0]; };
 
   st.html = function () {
-    var scenarios = UI.scenarioList();
+    var scenarios = UI.batchScenarios();
     var sc = st.sc();
     var can = aiOk();
     var scOpts = scenarios.map(function (s) { return '<option value="' + UI.attr(s.id) + '"' + (s.id === st.scenarioId ? ' selected' : '') + '>' + UI.esc(s.name || s.id) + '（' + UI.esc(UI.modeName(s.mode)) + '）</option>'; }).join('');

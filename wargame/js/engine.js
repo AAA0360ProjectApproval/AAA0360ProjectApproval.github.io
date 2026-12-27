@@ -10,7 +10,10 @@
   'use strict';
 
   var SQRT3 = Math.sqrt(3);
-  var SIDE_NAMES = { concord: '黑棱帝国', apex: '高萌联合体' };
+  var SIDE_NAMES = { concord: '黑棱帝国', apex: '高萌联合体', heaven: '天堂航空', railway: '天堂铁路' };
+  // v0.63：第三方阵营（天堂航空）与任意两方 1v1。state.sides 始终是当前对局的两方（旧对局 concord/apex）。
+  // v0.64：天堂铁路（railway）。
+  var SIDES = ['concord', 'apex', 'heaven', 'railway'];
   var PHASE_NAMES = { orbit: '轨道', theater: '战区', tactical: '战术' };
   var DOMAIN_NAMES = { ground: '地面', air: '空中', space: '太空' };
   var DOMAIN_ORDER = { ground: 0, air: 1, space: 2 };
@@ -26,7 +29,39 @@
   var SUPPRESSION_CAP = 5;
 
   // ---------------------------------------------------------------- 基础工具
-  function otherSide(side) { return side === 'concord' ? 'apex' : 'concord'; }
+  function _sideList(state) {
+    if (state && Array.isArray(state.sides) && state.sides.length === 2) return state.sides;
+    return ['concord', 'apex'];
+  }
+  function otherSide(state, side) {
+    // 兼容旧调用 WG.otherSide('concord')；新调用 otherSide(state, side) 按 state.sides 取另一方。
+    if (side == null) { side = state; state = null; }
+    var sides = _sideList(state);
+    return side === sides[0] ? sides[1] : sides[0];
+  }
+  function _vpText(state) {
+    var sides = _sideList(state);
+    return (state.vp[sides[0]] || 0) + ':' + (state.vp[sides[1]] || 0);
+  }
+  function _newSideStats() {
+    return {
+      kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0,
+      commandNodesLost: 0, dispatches: 0, capturedShips: 0, escapedShips: 0, captureVP: 0, clearedShipStrikes: 0,
+      flagshipLost: 0, interceptions: 0, angelKills: 0
+    };
+  }
+  // 唯一单位：一局（初始部署 + 预备队 + 后续生成）最多 1 个。
+  function _uniqueCount(unitDefs, reserveIds, content) {
+    var counts = {};
+    function add(type) {
+      var tpl = content.units && content.units[type];
+      if (!tpl || !tpl.unique) return;
+      counts[type] = (counts[type] || 0) + 1;
+      if (counts[type] > 1) throw new Error('唯一单位「' + (tpl.name || type) + '」一局只能出现一个');
+    }
+    (unitDefs || []).forEach(function (ud) { add(ud && ud.type ? ud.type : ud); });
+    (reserveIds || []).forEach(function (tid) { add(tid); });
+  }
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function roundInt(v) { return Math.round(v); }
   function keyOf(x, y) { return x + ',' + y; }
@@ -225,6 +260,10 @@
     if (domains.indexOf(domain) < 0) throw new Error('单位 ' + type + ' 的默认领域不在 domains 中');
     if (!_arenaAcceptsDomain(arena, domain)) throw new Error('单位 ' + type + ' 的领域 ' + domain + ' 不能部署在 ' + arena.type + ' 战场');
     var x = opts.x, y = opts.y;
+    if (tpl.unique) {
+      if (!state.uniqueDeployed) state.uniqueDeployed = {};
+      if ((state.uniqueDeployed[type] || 0) >= 1) throw new Error('唯一单位「' + (tpl.name || type) + '」一局只能出现一个');
+    }
     if (!inBounds(arena, x, y)) throw new Error('单位 ' + type + ' 的坐标越界：(' + x + ',' + y + ')');
     var facing = opts.facing == null ? 0 : opts.facing;
     if (facing < 0 || facing > 5) throw new Error('单位 ' + type + ' 朝向越界：' + facing);
@@ -394,8 +433,25 @@
       switchedThisActivation: false, // v0.52：本次激活已经转场过（防 AI 0 成本来回转场卡进度；AI 侧读取）
 
       pilotSynth: !!tpl.pilotSynth,
+      unique: !!tpl.unique, // v0.63：唯一英雄（整局最多 1 个）
+      // v0.64 天堂铁路
+      lockBlood: (tpl.lockBlood && typeof tpl.lockBlood === 'object') ? JSON.parse(JSON.stringify(tpl.lockBlood)) : null,
+      lockBloodActive: false,
+      armorBuffs: [],
+      hpRegenBuffs: [],
+      chargeBountyUntil: 0,
+      chargeRewards: {},
+      rootedUntilRound: 0,
+      rootMoveSaved: null,
+      charmedFrom: null,
+      charmedBy: null,
+      charmedUntilRound: -1,
       done: true
     };
+    if (tpl.unique) {
+      if (!state.uniqueDeployed) state.uniqueDeployed = {};
+      state.uniqueDeployed[type] = (state.uniqueDeployed[type] || 0) + 1;
+    }
     return u;
   }
 
@@ -433,7 +489,7 @@
       (tpl.abilities || []).forEach(function (ab) {
         if (!content.abilities || !content.abilities[ab]) throw new Error('单位 ' + uid + ' 引用了未知技能 ' + ab);
       });
-      if (!tpl.side || ['concord', 'apex'].indexOf(tpl.side) < 0) throw new Error('单位 ' + uid + ' 的 side 非法');
+      if (!tpl.side || SIDES.indexOf(tpl.side) < 0) throw new Error('单位 ' + uid + ' 的 side 非法');
       var validDomains = { ground: true, air: true, space: true };
       if (tpl.domains != null) {
         if (!Array.isArray(tpl.domains) || !tpl.domains.length) throw new Error('单位 ' + uid + ' 的 domains 必须是非空数组');
@@ -511,7 +567,7 @@
       (a.objectives || []).forEach(function (o) {
         if (o.x < 0 || o.y < 0 || o.x >= a.width || o.y >= a.height) throw new Error('战场 ' + aid + ' 据点 ' + (o.id || o.name) + ' 越界');
       });
-      ['concord', 'apex'].forEach(function (s) {
+      Object.keys(SIDE_NAMES).forEach(function (s) {
         var es = (a.entry && a.entry[s]) || [];
         es.forEach(function (e) {
           if (e[0] < 0 || e[1] < 0 || e[0] >= a.width || e[1] >= a.height) throw new Error('战场 ' + aid + ' 的入场格越界');
@@ -583,10 +639,59 @@
       reinforceCP: 1,
       maxReinforcePerRound: 1
     }, content.rules || {}, scenario.rules || {});
-    var campaign = Object.assign({ maxRounds: 8, vpToWin: 6, startCP: { concord: 2, apex: 2 } }, scenario.campaign || {});
+    var campaign = Object.assign({ maxRounds: 8, vpToWin: 6, startCP: { concord: 2, apex: 2, heaven: 2 } }, scenario.campaign || {});
     // v0.60：开始推演可选胜利点档位（如联动 10/15）；只覆盖本局 campaign.vpToWin，不改内容。
     if (isNum(options.vpToWin) && options.vpToWin > 0) campaign.vpToWin = Math.max(1, Math.floor(options.vpToWin));
-    campaign.startCP = Object.assign({ concord: 2, apex: 2 }, campaign.startCP || {});
+    campaign.startCP = Object.assign({ concord: 2, apex: 2, heaven: 2 }, campaign.startCP || {});
+    // v0.63：阵营自选与任意两方 1v1（只对 scenario.factionSelect 生效；非 factionSelect 忽略 options.factions）。
+    var factionSelect = scenario.factionSelect || null;
+    var sides = ['concord', 'apex'];
+    var armyArenaId = null;
+    var selectedArmies = {};
+    if (factionSelect) {
+      var fsOptions = Array.isArray(factionSelect.options) ? factionSelect.options : [];
+      if (!fsOptions.length) throw new Error('想定 factionSelect 缺少可选阵营');
+      var validFsSide = function (s) { return typeof s === 'string' && fsOptions.indexOf(s) >= 0; };
+      var wanted = options.factions != null ? options.factions : factionSelect.default;
+      if (!Array.isArray(wanted) || wanted.length !== 2) throw new Error('阵营选择必须恰好指定两个阵营（factions）');
+      if (wanted[0] === wanted[1]) throw new Error('镜像对局不支持：不能选择相同阵营「' + wanted[0] + '」');
+      if (!validFsSide(wanted[0]) || !validFsSide(wanted[1])) throw new Error('阵营选择含未知或不允许的阵营：' + String(wanted[0]) + '、' + String(wanted[1]));
+      sides = [wanted[0], wanted[1]];
+      armyArenaId = factionSelect.armyArena;
+      if (!armyArenaId || !scenario.arenas[armyArenaId]) throw new Error('factionSelect 的 armyArena 不存在：' + armyArenaId);
+      var fsArmies = factionSelect.armies || {};
+      var fsSlots = ['a', 'b'];
+      // 每个可选项的 a/b 军队 + 该阵营预备队，各自都不得出现 >1 个唯一单位（未选用的 b 军队也检查）。
+      fsOptions.forEach(function (opt) {
+        fsSlots.forEach(function (slot) {
+          var list = fsArmies[opt] && fsArmies[opt][slot];
+          if (list != null && !Array.isArray(list)) throw new Error('factionSelect 军队定义非法：' + opt + '.' + slot);
+          var res = (scenario.reserves && scenario.reserves[opt]) || [];
+          _uniqueCount(list || [], res, content);
+        });
+      });
+      selectedArmies[sides[0]] = (fsArmies[sides[0]] && fsArmies[sides[0]].a) || null;
+      selectedArmies[sides[1]] = (fsArmies[sides[1]] && fsArmies[sides[1]].b) || null;
+      if (!Array.isArray(selectedArmies[sides[0]]) || !Array.isArray(selectedArmies[sides[1]])) throw new Error('factionSelect 缺少所选阵营的军队定义');
+      // 本局实际出场：两方所选军队 + 两方预备队，跨阵营合计同样不得 >1。
+      var selectedDefs = [];
+      // 非 armyArena 战场的静态初始部署（若内容有）也要计入本局唯一单位校验；armyArena 的静态 units 会被所选军队替换。
+      Object.keys(scenario.arenas || {}).forEach(function (aid) {
+        if (aid === armyArenaId) return;
+        (scenario.arenas[aid].units || []).forEach(function (ud) { selectedDefs.push(ud); });
+      });
+      sides.forEach(function (s) { (selectedArmies[s] || []).forEach(function (ud) { selectedDefs.push(ud); }); });
+      var selectedRes = [];
+      sides.forEach(function (s) { ((scenario.reserves && scenario.reserves[s]) || []).forEach(function (t) { selectedRes.push(t); }); });
+      _uniqueCount(selectedDefs, selectedRes, content);
+    } else {
+      // 非 factionSelect：忽略 options.factions；唯一单位按所有战场初始 + 两方预备队合计。
+      var allDefs = [];
+      Object.keys(scenario.arenas || {}).forEach(function (aid) { (scenario.arenas[aid].units || []).forEach(function (ud) { allDefs.push(ud); }); });
+      var allRes = [];
+      sides.forEach(function (s) { ((scenario.reserves && scenario.reserves[s]) || []).forEach(function (t) { allRes.push(t); }); });
+      _uniqueCount(allDefs, allRes, content);
+    }
     var seed = isNum(options.seed) ? (options.seed >>> 0) : 1;
     if (seed === 0) seed = 1;
     var state = {
@@ -597,35 +702,33 @@
       campaign: campaign,
       seed: seed,
       rng: seed,
+      sides: sides.slice(),
       round: 1,
       phaseIndex: 0,
       phase: '',
       arenaOrder: Object.keys(scenario.arenas),
-      activeSide: 'apex',
+      activeSide: sides[0],
       arenas: {},
-      cp: { concord: campaign.startCP.concord || 0, apex: campaign.startCP.apex || 0 },
-      vp: { concord: 0, apex: 0 },
-      reserves: {
-        concord: ((scenario.reserves && scenario.reserves.concord) || []).slice(),
-        apex: ((scenario.reserves && scenario.reserves.apex) || []).slice()
-      },
-      reinforceUsed: { concord: 0, apex: 0 },
+      cp: {},
+      vp: {},
+      reserves: {},
+      reinforceUsed: {},
       supportApplied: false,
       capturedEscaped: [],
       pendingWrecks: [],
       layerCleared: {},
       beams: [],
       beamCounter: 0,
+      // v0.64 天堂铁路：8号环形列车轨道（{id,ownerUid,side,arenaId,radius,damage,untilRound}）
+      rings: [],
+      ringCounter: 0,
       missions: [],
       missionCounter: 0,
       winner: null,
       endReason: '',
       log: [],
-      stats: {
-        concord: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, commandNodesLost: 0, dispatches: 0, capturedShips: 0, escapedShips: 0, captureVP: 0, clearedShipStrikes: 0, angelKills: 0 },
-        apex: { kills: 0, losses: 0, orbitalStrikes: 0, orbitalLasers: 0, wrecksPushed: 0, reinforcements: 0, vp: 0, flagshipLost: 0, interceptions: 0, capturedShips: 0, escapedShips: 0, captureVP: 0, clearedShipStrikes: 0, angelKills: 0 },
-        autoWrecks: 0
-      },
+      stats: { autoWrecks: 0 },
+      uniqueDeployed: {},
       uidCounter: 0,
       wreckCounter: 0,
       humanSides: (options.humanSides || []).slice(),
@@ -635,6 +738,13 @@
       actingUid: null,
       phaseReturn: null
     };
+    sides.forEach(function (s) {
+      state.cp[s] = campaign.startCP[s] || 0;
+      state.vp[s] = 0;
+      state.reserves[s] = ((scenario.reserves && scenario.reserves[s]) || []).slice();
+      state.reinforceUsed[s] = 0;
+      state.stats[s] = _newSideStats();
+    });
     // 地图字符表
     var legend = {};
     Object.keys(content.terrains).forEach(function (id) {
@@ -660,14 +770,22 @@
         objectives: (def.objectives || []).map(function (o) { return Object.assign({ destroyed: false }, o); }),
         units: [],
         entry: {},
-        initiative: (def.initiative === 'concord' || def.initiative === 'apex') ? def.initiative : 'apex',
+        initiative: state.sides.indexOf(def.initiative) >= 0 ? def.initiative : state.sides[0],
         desc: def.desc || ''
       };
-      ['concord', 'apex'].forEach(function (s) {
+      state.sides.forEach(function (s) {
         arena.entry[s] = ((def.entry && def.entry[s]) || []).map(function (e) { return [e[0], e[1]]; });
       });
       state.arenas[aid] = arena;
-      (def.units || []).forEach(function (ud) {
+      var arenaDefs = def.units || [];
+      if (factionSelect && aid === armyArenaId) {
+        // v0.63：按选择顺序 —— 第一方用 armies[side].a，第二方用 armies[side].b；不改 scenario 对象。
+        arenaDefs = [];
+        state.sides.forEach(function (s) {
+          (selectedArmies[s] || []).forEach(function (ud) { arenaDefs.push(ud); });
+        });
+      }
+      arenaDefs.forEach(function (ud) {
         arena.units.push(_makeUnit(state, arena, ud.type, { x: ud.x, y: ud.y, facing: ud.facing, altitude: ud.altitude, domain: ud.domain, shape: ud.shape }));
       });
       arena.commandNodeExpected = arena.units.some(function (u) { return u.side === 'concord' && u.commandNode; });
@@ -770,16 +888,18 @@
   function getVP(state) { return state.vp; }
   function getOrbitalControl(state) {
     var arena = state.arenas.orbit || null;
-    var power = { concord: 0, apex: 0 };
+    var sides = _sideList(state);
+    var power = {};
+    sides.forEach(function (s) { power[s] = 0; });
     if (arena) {
       for (var i = 0; i < arena.units.length; i++) {
         var u = arena.units[i];
-        power[u.side] += (u.orbitPower || 0);
+        if (power[u.side] != null) power[u.side] += (u.orbitPower || 0);
       }
     }
     var side = null;
-    if (power.concord > power.apex) side = 'concord';
-    else if (power.apex > power.concord) side = 'apex';
+    if (power[sides[0]] > power[sides[1]]) side = sides[0];
+    else if (power[sides[1]] > power[sides[0]]) side = sides[1];
     return { side: side, power: power };
   }
   // ---------------------------------------------------------------- v0.6 指挥链 / 增派 / 遭遇战
@@ -1694,7 +1814,11 @@
         var w = unit.weapons[k];
         if (!_weaponCanHit(state, arena, unit, w, t, { ignoreArc: true })) continue;
         can = true;
-        if ((w.damage || 0) >= (t.shield || 0) + (t.hp || 0) + (t.armor || 0)) oneShot = true;
+        // v0.64：按有效护甲评估；锁血单位永远不可能被一击击杀。
+        if (!t.lockBlood) {
+          var tEffArmor = _effectiveArmor(state, t, { psychic: _isPsychicAttack(unit, w) });
+          if ((w.damage || 0) >= (t.shield || 0) + (t.hp || 0) + tEffArmor) oneShot = true;
+        }
         threat = Math.max(threat, (w.damage || 0) * ((w.accuracy == null ? 50 : w.accuracy) / 100));
       }
       if (!can) continue;
@@ -1798,6 +1922,33 @@
     if (killed) _destroyUnit(state, target, killerSide);
     return { damage: dmg, shieldDamage: sh, hpDamage: hpLoss, killed: killed, overload: true, overloadBody: hpLoss, overdraw: overdraw };
   }
+  // v0.64：有效护甲（base armor + 技能护甲 buff；灵能无视全部技能护甲；ignoreArmor 归零）。
+  function _effectiveArmor(state, unit, opts) {
+    opts = opts || {};
+    if (opts.ignoreArmor) return 0;
+    var base = (unit && unit.armor) || 0;
+    if (opts.psychic) return base;
+    var round = state && state.round != null ? state.round : 0;
+    var add = 0;
+    ((unit && unit.armorBuffs) || []).forEach(function (b) {
+      if (!b) return;
+      if (b.untilRound != null && round > b.untilRound) return;
+      add += Number(b.bonus) || 0;
+    });
+    return Math.max(0, base + add);
+  }
+  // v0.64：灵能攻击——天使之羽、拟造圣骑的全部武器；星火术；或 weapon.psychic 显式标记。
+  function _isPsychicAttack(attacker, weapon) {
+    if (weapon && weapon.psychic === true) return true;
+    if (!attacker) return false;
+    if (typeof attacker === 'string') return attacker === 'apex_vanguard' || attacker === 'concord_paladin';
+    var aTid = attacker.templateId || attacker.type;
+    if (aTid === 'apex_vanguard' || aTid === 'concord_paladin') return true;
+    // 容错：直接传模板对象时按名称识别（运行时单位优先 templateId/type）。
+    if (!aTid && (attacker.name === '天使之羽' || attacker.name === '拟造圣骑')) return true;
+    if (weapon && weapon.name === '星火术') return true;
+    return false;
+  }
   function _damageUnit(state, target, amount, killerSide, opts) {
     var dmg = Math.max(0, roundInt(amount || 0));
     // v0.53：穿盾（shieldPierce）——武器伤害的一部分绕过护盾，直接进入 HP；护甲只结算一次。
@@ -1815,11 +1966,84 @@
     target.shield = Math.max(0, (target.shield || 0) - absorbed);
     var remain = guardDmg - absorbed;
     var hpBeforeArmor = pierce + remain;
-    var hpLoss = Math.min(target.hp, Math.max(0, hpBeforeArmor - (target.armor || 0)));
-    target.hp = Math.max(0, target.hp - hpLoss);
+    // v0.64：护甲用有效护甲（含技能 buff）；opts.ignoreArmor 归零；opts.psychic 只看基础护甲。
+    var effArmor = _effectiveArmor(state, target, opts);
+    var hpLoss = Math.min(target.hp, Math.max(0, hpBeforeArmor - effArmor));
+    var lockTriggered = false;
+    if (target.lockBlood) {
+      var lb = target.lockBlood || {};
+      var floor = isNum(lb.hp) ? Math.max(0, Math.floor(lb.hp)) : 1;
+      if (target.lockBloodActive) {
+        // 已触发：HP 永不低于 floor；在 floor 时 hpLoss=0，不再死亡/改武器。
+        if (target.hp > floor) {
+          hpLoss = Math.min(hpLoss, target.hp - floor);
+          target.hp = Math.max(floor, target.hp - hpLoss);
+        } else {
+          hpLoss = 0;
+        }
+      } else if (hpLoss >= target.hp) {
+        // 首次致命伤：HP 锁到 floor（默认 1），永久打不死；武器伤害降为 1、射程降为 3。
+        lockTriggered = true;
+        hpLoss = Math.max(0, target.hp - floor);
+        target.hp = floor;
+        target.lockBloodActive = true;
+        var lbDmg = isNum(lb.damage) ? lb.damage : 1;
+        var lbRange = isNum(lb.range) ? lb.range : 3;
+        (target.weapons || []).forEach(function (w) {
+          w.damage = lbDmg;
+          w.range = lbRange;
+          if (isNum(w.minRange) && w.minRange > lbRange) w.minRange = 0;
+        });
+        _log(state, '【锁血】' + target.name + ' 首次受致命伤，HP 锁至 ' + floor + '；武器伤害降为 ' + lbDmg + '、射程降为 ' + lbRange, { type: 'ability', side: target.side });
+      } else {
+        target.hp = Math.max(floor, target.hp - hpLoss);
+      }
+    } else {
+      target.hp = Math.max(0, target.hp - hpLoss);
+    }
     var killed = target.hp <= 0;
     if (killed) _destroyUnit(state, target, killerSide);
-    return { damage: dmg, shieldDamage: absorbed, hpDamage: hpLoss, killed: killed, shieldPierced: pierce > 0 ? Math.min(pierce, hpBeforeArmor) : 0 };
+    return { damage: dmg, shieldDamage: absorbed, hpDamage: hpLoss, killed: killed, shieldPierced: pierce > 0 ? Math.min(pierce, hpBeforeArmor) : 0, lockBlood: lockTriggered, lockBloodActive: !!target.lockBloodActive };
+  }
+  // v0.64 魅惑/固定/悬赏/环形轨道的清理辅助。
+  function _restoreCharmedUnit(state, u, why) {
+    if (!u || !u.charmedFrom) return false;
+    var from = u.charmedFrom;
+    u.side = from;
+    u.charmedFrom = null;
+    u.charmedBy = null;
+    u.charmedUntilRound = -1;
+    _log(state, '【魅惑解除】' + u.name + ' 恢复' + SIDE_NAMES[from] + '控制' + (why ? '（' + why + '）' : ''), { type: 'ability', side: from });
+    return true;
+  }
+  function _releaseCharmedBy(state, ownerUid, why) {
+    if (!ownerUid) return 0;
+    var n = 0;
+    state.arenaOrder.forEach(function (aid) {
+      var ar = state.arenas[aid];
+      if (!ar || !ar.units) return;
+      ar.units.forEach(function (u) {
+        if (u && u.charmedBy === ownerUid) {
+          if (_restoreCharmedUnit(state, u, why)) n++;
+        }
+      });
+    });
+    return n;
+  }
+  function _cleanupAurasOnDeath(state, unit) {
+    // 8号：主人死亡 → 她的环移除。
+    if (state.rings && state.rings.length) {
+      var before = state.rings.length;
+      state.rings = state.rings.filter(function (r) { return r.ownerUid !== unit.uid; });
+      if (state.rings.length !== before) _log(state, '【8号】' + unit.name + ' 倒下，环形列车轨道消失', { type: 'ability', side: unit.side });
+    }
+    // 52号：安妮死亡 → 立刻释放所有被魅惑单位。
+    _releaseCharmedBy(state, unit.uid, '安妮倒下');
+    // 52号：固定/悬赏随主人死亡清理（安妮已不在场，不影响其他单位）。
+    if (unit.rootMoveSaved != null) { unit.move = unit.rootMoveSaved; unit.rootMoveSaved = null; }
+    unit.rootedUntilRound = 0;
+    unit.chargeBountyUntil = 0;
+    unit.chargeRewards = {};
   }
   function _destroyUnit(state, unit, killerSide) {
     var arena = state.arenas[unit.arenaId];
@@ -1846,19 +2070,23 @@
     _clearEntangledByUnit(state, unit.uid);
     var idx = arena.units.indexOf(unit);
     if (idx >= 0) arena.units.splice(idx, 1);
-    state.stats[unit.side].losses += 1;
+    // v0.64：被魅惑单位损失记原 side（更合理）；安妮死亡释放魅惑/移除环/清固定与悬赏。
+    var lossSide = unit.charmedFrom || unit.side;
+    _cleanupAurasOnDeath(state, unit);
+    if (state.stats[lossSide]) state.stats[lossSide].losses += 1;
+    else if (state.stats[unit.side]) state.stats[unit.side].losses += 1;
     if (killerSide && state.stats[killerSide]) {
       state.stats[killerSide].kills += 1;
       if (unit.templateId === 'apex_vanguard') state.stats[killerSide].angelKills = (state.stats[killerSide].angelKills || 0) + 1; // v0.59：供第5回合支援按击杀天使数加强
     }
-    _log(state, SIDE_NAMES[unit.side] + '「' + unit.name + '」被击毁', { type: 'destruction', side: unit.side });
+    _log(state, SIDE_NAMES[lossSide] + '「' + unit.name + '」被击毁' + (unit.charmedFrom ? '（被魅惑中）' : ''), { type: 'destruction', side: lossSide });
     // v0.10 战果 VP/CP：帝国杀 Angel +1VP、杀普通合成人 +1CP；Apex 杀帝国指挥单位 +1VP、清空一层 +VP。
     var vpRule = state.rules.vp || {};
     var addVP = function (side, amount, why) {
       if (!(amount > 0)) return;
       state.vp[side] += amount;
       if (state.stats[side]) state.stats[side].vp += amount;
-      _log(state, '【战果】' + SIDE_NAMES[side] + ' ' + why + '，VP+' + amount + '（当前 VP ' + state.vp.concord + ':' + state.vp.apex + '）', { type: 'vp', side: side });
+      _log(state, '【战果】' + SIDE_NAMES[side] + ' ' + why + '，VP+' + amount + '（当前 VP ' + _vpText(state) + '）', { type: 'vp', side: side });
     };
     if (killerSide === 'concord' && unit.side === 'apex') {
       if (unit.templateId === 'apex_vanguard') {
@@ -1885,7 +2113,7 @@
     if (killerSide === 'apex' && unit.commandNode && !(shipVP > 0)) {
       addVP('apex', vpRule.commandKill != null ? vpRule.commandKill : 1, '击毁帝国指挥单位「' + unit.name + '」');
     }
-    if (unit.side === 'concord' && arena) {
+    if (unit.side === 'concord' && arena && state.sides.indexOf('apex') >= 0) {
       var stillEnemy = arena.units.some(function (u) { return u.side === 'concord' && u.hp > 0; });
       if (!stillEnemy && !state.layerCleared[arena.id]) {
         var lc = (vpRule.layerClear || { orbit: 3, theater: 2, tactical: 2 });
@@ -2095,7 +2323,8 @@
       var amount = Math.max(1, Math.round(splash * factor));
       // v0.45：反步兵范围加成（如闪电链）；对步兵的范围伤也 ×bonusVsInfantry。
       if (weapon.bonusVsInfantry && u.infantry) amount = Math.max(1, Math.round(amount * Math.max(1, Number(weapon.bonusVsInfantry))));
-      var d = _damageUnit(state, u, amount, attacker.side);
+      // v0.64：灵能武器的范围伤害同样无视技能护甲（星火术直击/溅射口径一致）。
+      var d = _damageUnit(state, u, amount, attacker.side, { psychic: _isPsychicAttack(attacker, weapon) });
       result.splashTargets.push({
         uid: u.uid, name: u.name, isTarget: u.uid === target.uid,
         overlap: overlaps, extraOverlap: extra, factor: Math.round(factor * 100) / 100,
@@ -2209,7 +2438,7 @@
       var selfRoll = Math.floor(rand(state) * 100) + 1;
       if (selfRoll <= 25) {
         var sfDmg = Math.max(1, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * shots * 0.5));
-        var sd = _damageUnit(state, attacker, sfDmg, attacker.side);
+        var sd = _damageUnit(state, attacker, sfDmg, attacker.side, { psychic: _isPsychicAttack(attacker, weapon) });
         result.selfHit = true; result.hit = false; result.selfRoll = selfRoll; result.damage = sd.damage;
         result.shieldDamage = sd.shieldDamage; result.hpDamage = sd.hpDamage; result.selfKilled = sd.killed;
         _log(state, (opts.overwatch ? '【警戒】' : '') + attacker.name + ' 在同格近战中用「' + weapon.name + '」攻击 ' + target.name + '：**误伤自己**（自伤判定 ' + selfRoll + '≤25），自身承受 ' + sfDmg + ' 伤害' + (sd.killed ? ' → 被击毁' : '（HP ' + attacker.hp + '/' + attacker.maxHp + '）'), { type: 'attack', side: attacker.side });
@@ -2273,7 +2502,7 @@
     }
     var infCap = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
     if (infCap) result.infantryCap = infCap;
-    var dmgOpts = { ignoreShield: !!(weapon.ignoreShieldVsShip && target.ship), shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0 };
+    var dmgOpts = { ignoreShield: !!(weapon.ignoreShieldVsShip && target.ship), shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0, psychic: _isPsychicAttack(attacker, weapon) };
     // v0.53：穿盾只作用于直击的每段伤害（范围伤害仍按普通结算）；记录在结果里便于 UI/日志/审计。
     if (weapon.shieldPierce != null && Number(weapon.shieldPierce) > 0) result.shieldPierce = Math.max(0, Math.min(1, Number(weapon.shieldPierce)));
     var d;
@@ -2490,9 +2719,16 @@
         pvAngelBaneReduced = true;
       }
     }
+    var pvShots = Math.max(1, Math.floor(weapon.shots || 1));
+    var pvPsychic = _isPsychicAttack(unit, weapon);
+    var pvEffArmor = _effectiveArmor(state, target, { psychic: pvPsychic });
+    var pvOneShot = !target.lockBlood && (pvPerShot * pvShots) >= ((target.shield || 0) + (target.hp || 0) + pvEffArmor);
     var pv = { ok: true, hitChance: _calcHitChance(state, unit, target, weapon),
-      shots: Math.max(1, Math.floor(weapon.shots || 1)), perShot: pvPerShot,
-      totalDamage: pvPerShot * Math.max(1, Math.floor(weapon.shots || 1)),
+      shots: pvShots, perShot: pvPerShot,
+      totalDamage: pvPerShot * pvShots,
+      effectiveArmor: pvEffArmor, psychic: pvPsychic,
+      lockBlood: !!target.lockBlood, lockBloodActive: !!target.lockBloodActive,
+      oneShot: pvOneShot, lethal: pvOneShot,
       steadyAimBonus: (unit.steadyAim && !unit.moved) ? unit.steadyAim : 0,
       closeRangeAccuracyBonus: _closeRangeAccuracyBonus(state, unit, target, weapon),
       angelBaneReduced: pvAngelBaneReduced,
@@ -2848,6 +3084,18 @@
       }));
       if (!mAny) return { ok: false, reason: '射程内没有可标记的敌方单位' };
     }
+    if (ab.effect === 'teleportShot') {
+      // v0.63：瞬移弹——同战场、射程内必须有敌方单位（按 targets 过滤领域；不看 LOS/地形）。
+      var tArS = state.arenas[unit.arenaId];
+      var tRS = _abilityRange(ab), tMinS = ab.minRange || 0;
+      var tAnyS = !!(tArS && (tArS.units || []).some(function (tu) {
+        if (tu.side === unit.side || tu.hp <= 0 || tu.boarded || tu.boardedBy) return false;
+        if (Array.isArray(ab.targets) && ab.targets.length && ab.targets.indexOf(tu.domain) < 0) return false;
+        var tdS = hexDistance(unit.x, unit.y, tu.x, tu.y);
+        return tdS >= tMinS && tdS <= tRS;
+      }));
+      if (!tAnyS) return { ok: false, reason: '射程内没有可瞬移弹攻击的敌方单位' };
+    }
     if (ab.effect === 'wreckPush') {
       if (ab.requiresWreckAdjacent) {
         // v0.40：残骸留在原地；天使必须与残骸同战场相邻才能推。
@@ -3006,7 +3254,7 @@
       state.vp[side] = (state.vp[side] || 0) + bonus;
       stats.vp = (stats.vp || 0) + bonus;
     }
-    _log(state, '【撤离】被清空的「' + unit.name + '」驶到地图边缘 (' + edgeCell.x + ',' + edgeCell.y + ')，脱离战场、被' + (SIDE_NAMES[side] || '') + '夺走' + (bonus > 0 ? '，撤离奖励 VP+' + bonus : '') + '（当前 VP ' + state.vp.concord + ':' + state.vp.apex + '）', { type: 'vp', side: side });
+    _log(state, '【撤离】被清空的「' + unit.name + '」驶到地图边缘 (' + edgeCell.x + ',' + edgeCell.y + ')，脱离战场、被' + (SIDE_NAMES[side] || '') + '夺走' + (bonus > 0 ? '，撤离奖励 VP+' + bonus : '') + '（当前 VP ' + _vpText(state) + '）', { type: 'vp', side: side });
     return { ok: true, arenaId: unit.arenaId, shipUid: unit.uid, shipName: unit.name, side: side, edgeCell: { x: edgeCell.x, y: edgeCell.y }, bonusVP: bonus };
   }
   function _checkCaptureEscape(state, unit) {
@@ -3097,7 +3345,7 @@
       stats.vp = (stats.vp || 0) + capVP;
     }
     _log(state, '【跳帮】' + unit.name + ' 从破损装甲突入「' + ship.name + '」内部（已损失 HP ' + Math.max(0, (ship.maxHp || 0) - (ship.hp || 0)) + ' > 最大HP ' + ship.maxHp + ' 的1/4）：舰被清空，转为' + SIDE_NAMES[side] + '控制（每回合 AP 1，保留移动力）；' + unit.name + ' 脱离，回到 (' + unit.x + ',' + unit.y + ')' + (placed ? '' : '（附近无落点，位置保持）'), { type: 'attack', side: side });
-    if (capVP > 0) _log(state, '【战果】' + SIDE_NAMES[side] + ' 跳帮清空「' + ship.name + '」，按击沉 VP+' + capVP + '（当前 VP ' + state.vp.concord + ':' + state.vp.apex + '）', { type: 'vp', side: side });
+    if (capVP > 0) _log(state, '【战果】' + SIDE_NAMES[side] + ' 跳帮清空「' + ship.name + '」，按击沉 VP+' + capVP + '（当前 VP ' + _vpText(state) + '）', { type: 'vp', side: side });
     var esc = _checkCaptureEscape(state, ship);
     return { vp: capVP, escaped: esc, shipName: ship.name, releasedAt: placed };
   }
@@ -3113,6 +3361,13 @@
       if (Array.isArray(ab.targets) && ab.targets.length && ab.targets.indexOf(mu.domain) < 0) return false;
       var md = hexDistance(unit.x, unit.y, mu.x, mu.y);
       return md >= (ab.minRange || 0) && md <= _abilityRange(ab);
+    }
+    if (ab.effect === 'teleportShot') {
+      var tu = target.targetUid != null ? getUnit(state, target.targetUid) : null;
+      if (!tu || tu.side === unit.side || tu.hp <= 0 || tu.arenaId !== unit.arenaId || tu.boarded || tu.boardedBy) return false;
+      if (Array.isArray(ab.targets) && ab.targets.length && ab.targets.indexOf(tu.domain) < 0) return false;
+      var td = hexDistance(unit.x, unit.y, tu.x, tu.y);
+      return td >= (ab.minRange || 0) && td <= _abilityRange(ab);
     }
     var arenaId = ab.targetArena === 'anyGround' ? target.arenaId : unit.arenaId;
     if (!arenaId || !state.arenas[arenaId]) return false;
@@ -3173,6 +3428,19 @@
         var md = hexDistance(unit.x, unit.y, tu.x, tu.y);
         if (md < mMinT || md > mMaxT) return;
         out.push({ arenaId: unit.arenaId, x: tu.x, y: tu.y, targetUid: tu.uid });
+      });
+      return out;
+    }
+    if (ab.effect === 'teleportShot') {
+      // v0.63：瞬移弹目标——同战场、射程内、按 targets 过滤的敌方单位。
+      var tArT = state.arenas[unit.arenaId];
+      var tMaxT = _abilityRange(ab), tMinT = ab.minRange || 0;
+      (tArT ? tArT.units : []).forEach(function (tu) {
+        if (tu.side === unit.side || tu.hp <= 0 || tu.boarded || tu.boardedBy) return;
+        if (Array.isArray(ab.targets) && ab.targets.length && ab.targets.indexOf(tu.domain) < 0) return;
+        var tdT = hexDistance(unit.x, unit.y, tu.x, tu.y);
+        if (tdT < tMinT || tdT > tMaxT) return;
+        out.push({ arenaId: unit.arenaId, x: tu.x, y: tu.y, targetUid: tu.uid, targetName: tu.name });
       });
       return out;
     }
@@ -3423,6 +3691,196 @@
     postAction(state, unit);
     return { ok: true, unitUid: unit.uid, shape: idx, ap: unit.ap };
   }
+  // ================================================================ v0.64 天堂铁路辅助
+  function _ringHitsUnit(state, ring, unit) {
+    if (!unit || unit.hp <= 0 || unit.arenaId !== ring.arenaId) return false;
+    if (state.round > ring.untilRound) return false;
+    var owner = getUnit(state, ring.ownerUid);
+    if (!owner || owner.hp <= 0 || owner.arenaId !== ring.arenaId) return false;
+    return _unitCells(unit).some(function (c) { return hexDistance(c.x, c.y, owner.x, owner.y) === ring.radius; });
+  }
+  function _ringDamageTarget(state, ring, target, why) {
+    var d = _damageUnit(state, target, ring.damage, ring.side);
+    _log(state, '【8号】环形列车' + (why || '') + '命中 ' + target.name + '：' + (d.shieldDamage ? '护盾-' + d.shieldDamage + ' ' : '') + 'HP-' + d.hpDamage + (d.killed ? ' → 击毁' : '（HP ' + target.hp + '/' + target.maxHp + '）'), { type: 'ability', side: ring.side });
+    return d;
+  }
+  function _applyRingImmediate(state, ring) {
+    var arena = state.arenas[ring.arenaId];
+    if (!arena) return [];
+    var out = [];
+    arena.units.slice().forEach(function (u) {
+      if (!_ringHitsUnit(state, ring, u)) return;
+      var d = _ringDamageTarget(state, ring, u, '施放');
+      out.push({ uid: u.uid, name: u.name, damage: d.damage, shieldDamage: d.shieldDamage, hpDamage: d.hpDamage, killed: d.killed });
+    });
+    return out;
+  }
+  // 普通移动结束在环上 → 只对移动者结算（不因安妮自己移动去伤害别人）。
+  function _triggerRingsOnMove(state, unit) {
+    var hits = [];
+    (state.rings || []).slice().forEach(function (ring) {
+      if (!unit || unit.hp <= 0 || ring.arenaId !== unit.arenaId) return;
+      if (!_ringHitsUnit(state, ring, unit)) return;
+      var d = _ringDamageTarget(state, ring, unit, '移动落环');
+      hits.push({ ringId: ring.id, uid: unit.uid, damage: d.damage, shieldDamage: d.shieldDamage, hpDamage: d.hpDamage, killed: d.killed });
+    });
+    return hits;
+  }
+  function _sermonBeamSet(state) {
+    var m = {};
+    (state.beams || []).forEach(function (b) { if (b && b.targetUid != null) m[b.targetUid] = true; });
+    return m;
+  }
+  // 52号反魅惑：安妮自己 / 附近指挥车·拟造圣骑·陆行巡洋舰 被轨道激光锁定 → 魅惑无效。
+  function _sermonBlocked(state, annie, radius) {
+    var beams = _sermonBeamSet(state);
+    if (beams[annie.uid]) return { blocked: true, reason: '安妮被轨道激光锁定' };
+    var arena = state.arenas[annie.arenaId];
+    var blockers = [];
+    ((arena && arena.units) || []).forEach(function (u) {
+      if (!u || u.hp <= 0 || u.uid === annie.uid || u.arenaId !== annie.arenaId) return;
+      if (['concord_cmd', 'concord_paladin', 'concord_landcruiser'].indexOf(u.templateId) < 0) return;
+      if (!beams[u.uid]) return;
+      if (_unitMinDistance(annie, u) > radius) return;
+      blockers.push(u);
+    });
+    if (blockers.length) return { blocked: true, reason: '附近' + blockers.map(function (u) { return u.name; }).join('、') + '被轨道激光锁定' };
+    return { blocked: false, reason: '' };
+  }
+  function _sermonCharmTargets(state, annie, radius) {
+    var arena = state.arenas[annie.arenaId];
+    var out = [];
+    ((arena && arena.units) || []).forEach(function (u) {
+      if (!u || u.uid === annie.uid || u.arenaId !== annie.arenaId) return;
+      if (u.side === annie.side || u.hp <= 0) return;
+      if (u.structure || u.autoTurret || u.orbitalDefense || u.mission || u.boarded || u.boardedBy || u.cleared) return;
+      if (_unitMinDistance(annie, u) > radius) return;
+      out.push(u);
+    });
+    return out;
+  }
+  function _sermonInfo(state, annie, ab) {
+    var radius = ab && ab.radius != null ? Number(ab.radius) : 3;
+    var bl = _sermonBlocked(state, annie, radius);
+    return { blocked: bl.blocked, reason: bl.reason, targets: _sermonCharmTargets(state, annie, radius), radius: radius };
+  }
+  function getSermonPreview(state, uid) {
+    var annie = getUnit(state, uid);
+    if (!annie) return { blocked: false, reason: '', targets: [], radius: 3 };
+    var ab = state.content && state.content.abilities && state.content.abilities.railway_sermon52;
+    var info = _sermonInfo(state, annie, ab);
+    return {
+      blocked: info.blocked, reason: info.reason, radius: info.radius,
+      targets: info.targets.map(function (u) { return { uid: u.uid, name: u.name, x: u.x, y: u.y }; })
+    };
+  }
+  function _closeRangeMaxOf(unit) {
+    var mx = 0;
+    (unit.weapons || []).forEach(function (w) {
+      var c = _effectiveCloseRangeAccuracy(w);
+      var r = c && Number(c.range);
+      if (isFinite(r) && r > mx) mx = r;
+    });
+    return mx;
+  }
+  function _cellsMinDist(a, b) {
+    var best = 99;
+    for (var i = 0; i < a.length; i++) for (var j = 0; j < b.length; j++) {
+      var d = hexDistance(a[i].x, a[i].y, b[j].x, b[j].y);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+  // 52号冲锋悬赏：移动成功后按旧/新占格判定；只对敌方步兵、只给移动方 VP；每项至多一次。
+  function _applyChargeBountyOnMove(state, unit, fromX, fromY) {
+    var out = [];
+    if (!unit || unit.hp <= 0 || !unit.infantry) return out;
+    var oldCells = _cellsAt(fromX, fromY, unit.footprint);
+    state.arenaOrder.forEach(function (aid) {
+      var arena = state.arenas[aid];
+      if (!arena || arena.id !== unit.arenaId) return;
+      (arena.units || []).slice().forEach(function (annie) {
+        if (!annie || annie.hp <= 0 || annie.uid === unit.uid) return;
+        if (!(annie.chargeBountyUntil >= state.round)) return;
+        if (unit.side === annie.side) return;
+        var rMax = _closeRangeMaxOf(unit);
+        var oldD = _cellsMinDist(oldCells, _unitCells(annie));
+        var newD = _unitMinDistance(unit, annie);
+        if (!annie.chargeRewards) annie.chargeRewards = {};
+        var rec = annie.chargeRewards[unit.uid] ? annie.chargeRewards[unit.uid] : { close: false, adj: false };
+        var gained = 0;
+        if (!rec.close && oldD > rMax && newD <= rMax) {
+          rec.close = true; gained += 1;
+          _log(state, '【52号·冲锋悬赏】' + SIDE_NAMES[unit.side] + '「' + unit.name + '」从抵近射程外冲入（' + oldD + '→' + newD + '，射程 ' + rMax + '），VP+1', { type: 'vp', side: unit.side });
+        }
+        if (!rec.adj && oldD > 1 && newD <= 1) {
+          rec.adj = true; gained += 1;
+          _log(state, '【52号·冲锋悬赏】' + SIDE_NAMES[unit.side] + '「' + unit.name + '」冲到安妮相邻（' + oldD + '→' + newD + '），VP+1', { type: 'vp', side: unit.side });
+        }
+        if (gained > 0) {
+          annie.chargeRewards[unit.uid] = rec;
+          // 一次移动可同时 close+adj → 一次 +2 VP（gained 可为 2）。
+          state.vp[unit.side] += gained;
+          if (state.stats[unit.side]) state.stats[unit.side].vp += gained;
+          out.push({ anneUid: annie.uid, unitUid: unit.uid, gained: gained, close: rec.close, adj: rec.adj, oldD: oldD, newD: newD });
+        }
+      });
+    });
+    return out;
+  }
+  function _restoreRooted(state, unit, why) {
+    if (!unit || !unit.rootedUntilRound || state.round < unit.rootedUntilRound) return false;
+    if (unit.rootMoveSaved != null) unit.move = unit.rootMoveSaved;
+    unit.rootMoveSaved = null;
+    unit.rootedUntilRound = 0;
+    _log(state, '【52号】' + unit.name + ' 的固定解除，移动力恢复' + (why ? '（' + why + '）' : ''), { type: 'ability', side: unit.side });
+    return true;
+  }
+  function _railwayEndRound(state) {
+    // 35号：先按仍 active 的回血 buff 回血（round <= untilRound），再清理过期护甲/回血 buff。
+    state.arenaOrder.forEach(function (aid) {
+      var arena = state.arenas[aid];
+      if (!arena) return;
+      ((arena.units || []).slice()).forEach(function (u) {
+        if (u.hp <= 0) return;
+        (u.hpRegenBuffs || []).forEach(function (b) {
+          if (!b) return;
+          if (b.untilRound != null && state.round > b.untilRound) return;
+          var before = u.hp;
+          u.hp = Math.min(u.maxHp, u.hp + Math.max(0, Number(b.amount) || 0));
+          if (u.hp > before) _log(state, '【' + (b.label || '回血') + '】' + u.name + ' 回合结束恢复 ' + (u.hp - before) + ' HP', { type: 'ability', side: u.side });
+        });
+        u.armorBuffs = (u.armorBuffs || []).filter(function (b) { return b && b.id && (b.untilRound == null || state.round < b.untilRound); });
+        u.hpRegenBuffs = (u.hpRegenBuffs || []).filter(function (b) { return b && b.id && (b.untilRound == null || state.round < b.untilRound); });
+      });
+    });
+    state.arenaOrder.forEach(function (aid) {
+      var arena = state.arenas[aid];
+      if (!arena) return;
+      ((arena.units || []).slice()).forEach(function (u) {
+        // 魅惑到期归还
+        if (u.charmedFrom && u.charmedBy && u.charmedUntilRound != null && state.round >= u.charmedUntilRound) _restoreCharmedUnit(state, u, '持续结束');
+        // 固定到期恢复移动力
+        _restoreRooted(state, u, '持续结束');
+        // 冲锋悬赏到期
+        if (u.chargeBountyUntil && state.round >= u.chargeBountyUntil) {
+          u.chargeBountyUntil = 0;
+          u.chargeRewards = {};
+          _log(state, '【52号】' + u.name + ' 的冲锋悬赏到期结束', { type: 'ability', side: u.side });
+        }
+      });
+    });
+    // 8号环：到期或主人不在/已死 → 移除（当轮移动已结算完毕）。
+    if (state.rings && state.rings.length) {
+      state.rings = state.rings.filter(function (r) {
+        if (!r) return false;
+        if (state.round >= r.untilRound) return false;
+        var owner = getUnit(state, r.ownerUid);
+        if (!owner || owner.hp <= 0 || owner.arenaId !== r.arenaId) return false;
+        return true;
+      });
+    }
+  }
   function useAbility(state, uid, abilityId, target) {
     var got = _isActiveUnit(state, uid);
     if (got.error) {
@@ -3462,6 +3920,26 @@
       mu.markedBonus = ab.markBonus != null ? Math.max(0, Number(ab.markBonus)) : 10;
       result.targetUid = mu.uid; result.marked = true; result.markedUntilRound = mu.markedUntilRound; result.markBonus = mu.markedBonus;
       _log(state, '【标记】' + unit.name + ' 标记了 ' + mu.name + '：' + SIDE_NAMES[unit.side] + ' 对其攻击命中 +' + mu.markedBonus + '（至第 ' + mu.markedUntilRound + ' 轮结束）', { type: 'ability', side: unit.side });
+    } else if (ab.effect === 'teleportShot') {
+      // v0.63：瞬移弹——直接对目标 HP 造成 ab.damage；无视护盾/护甲/步兵 cap；不掷命中、不压制、不溅射。
+      var tmu = getUnit(state, target.targetUid);
+      if (!tmu) return { ok: false, error: '瞬移弹目标不存在' };
+      var tDmg = ab.damage != null ? Math.max(0, roundInt(Number(ab.damage))) : 0;
+      var tNoShield = ab.ignoreShield !== false;
+      var tNoArmor = ab.ignoreArmor !== false;
+      var tRes = _damageUnit(state, tmu, tDmg, unit.side, { ignoreShield: tNoShield, ignoreArmor: tNoArmor });
+      result.targetUid = tmu.uid;
+      result.targetName = tmu.name;
+      result.damage = tRes.damage;
+      result.shieldDamage = tRes.shieldDamage;
+      result.hpDamage = tRes.hpDamage;
+      result.killed = !!tRes.killed;
+      result.ignoreShield = tNoShield;
+      result.ignoreArmor = tNoArmor;
+      result.ignoreInfantryCap = ab.ignoreInfantryCap !== false;
+      result.lockBlood = !!tRes.lockBlood;
+      result.lockBloodActive = !!tRes.lockBloodActive;
+      _log(state, unit.name + ' 使用「' + ab.name + '」：瞬移弹穿过护盾与装甲命中 ' + tmu.name + '（穿甲/无视护盾，HP-' + tRes.hpDamage + '）' + (tRes.killed ? ' → 击毁' : '（HP ' + tmu.hp + '/' + tmu.maxHp + '）'), { type: 'ability', side: unit.side });
     } else if (ab.effect === 'heal') {
       var heal = ab.heal || 0;
       var before = unit.hp;
@@ -3472,9 +3950,77 @@
       result.healed = unit.hp - before;
       result.shieldRestored = unit.shield - sbefore;
       _log(state, unit.name + ' 使用「' + ab.name + '」：HP+' + result.healed + (result.shieldRestored ? ' 护盾+' + result.shieldRestored : ''), { type: 'ability', side: unit.side });
+    } else if (ab.effect === 'trainRing') {
+      // v0.64 8号：以安妮当前锚点为中心，距离恰好 radius 的环形轨道立即伤害，持续到第 N+durationRounds 轮结束。
+      var ringR = ab.radius != null ? Number(ab.radius) : 4;
+      var ringDmg = ab.damage != null ? Number(ab.damage) : 8;
+      var ringDur = ab.durationRounds != null ? Number(ab.durationRounds) : 2;
+      var ring = { id: 'r' + (++state.ringCounter), ownerUid: unit.uid, side: unit.side, arenaId: unit.arenaId, radius: ringR, damage: ringDmg, untilRound: state.round + ringDur };
+      if (!state.rings) state.rings = [];
+      state.rings.push(ring);
+      var ringHits = _applyRingImmediate(state, ring);
+      result.ringId = ring.id; result.radius = ring.radius; result.damage = ring.damage; result.untilRound = ring.untilRound;
+      result.hitCount = ringHits.length; result.hits = ringHits;
+      _log(state, unit.name + ' 使用「' + ab.name + '」：8号环形列车展开（半径 ' + ring.radius + '，持续至第 ' + ring.untilRound + ' 轮结束；立即命中 ' + ringHits.length + ' 个单位）', { type: 'ability', side: unit.side });
+    } else if (ab.effect === 'umbrella') {
+      // v0.64 35号：护甲 buff 与回血 buff 分离；同 id 刷新替换；立即回复 heal。
+      var umbDur = ab.durationRounds != null ? Number(ab.durationRounds) : 2;
+      var umbUntil = state.round + umbDur;
+      var umbArmor = { id: 'railway_umbrella35', label: '35号', bonus: ab.armorBonus != null ? Number(ab.armorBonus) : 20, untilRound: umbUntil };
+      var umbRegen = { id: 'railway_umbrella35', label: '35号', amount: ab.hpRegen != null ? Number(ab.hpRegen) : 6, untilRound: umbUntil };
+      unit.armorBuffs = (unit.armorBuffs || []).filter(function (b) { return b && b.id !== umbArmor.id; });
+      unit.armorBuffs.push(umbArmor);
+      unit.hpRegenBuffs = (unit.hpRegenBuffs || []).filter(function (b) { return b && b.id !== umbRegen.id; });
+      unit.hpRegenBuffs.push(umbRegen);
+      var umbHpBefore = unit.hp;
+      var umbHeal = ab.heal != null ? Math.max(0, Number(ab.heal)) : 10;
+      unit.hp = Math.min(unit.maxHp, unit.hp + umbHeal);
+      result.armorBuff = umbArmor; result.hpRegenBuff = umbRegen; result.untilRound = umbUntil; result.healed = unit.hp - umbHpBefore;
+      _log(state, unit.name + ' 使用「' + ab.name + '」：护甲+' + umbArmor.bonus + '，立即恢复 ' + result.healed + ' HP，每轮结束恢复 ' + umbRegen.amount + ' HP（至第 ' + umbUntil + ' 轮结束）', { type: 'ability', side: unit.side });
+    } else if (ab.effect === 'sermon') {
+      // v0.64 52号：固定 + 护甲 + 传教魅惑；反魅惑条件成立时改为冲锋悬赏。
+      var serDur = ab.durationRounds != null ? Number(ab.durationRounds) : 2;
+      var serUntil = state.round + serDur;
+      var serCharmDur = ab.charmDurationRounds != null ? Number(ab.charmDurationRounds) : 1;
+      var serBountyDur = ab.chargeBountyDurationRounds != null ? Number(ab.chargeBountyDurationRounds) : 1;
+      var serBuff = { id: 'railway_sermon52', label: '52号', bonus: ab.armorBonus != null ? Number(ab.armorBonus) : 8, untilRound: serUntil };
+      unit.armorBuffs = (unit.armorBuffs || []).filter(function (b) { return b && b.id !== serBuff.id; });
+      unit.armorBuffs.push(serBuff);
+      if (unit.rootMoveSaved == null) unit.rootMoveSaved = unit.move;
+      unit.move = 0;
+      unit.rootedUntilRound = serUntil;
+      result.armorBuff = serBuff; result.rootedUntilRound = serUntil;
+      var serInfo = _sermonInfo(state, unit, ab);
+      result.blocked = serInfo.blocked; result.reason = serInfo.reason; result.radius = serInfo.radius;
+      result.targets = serInfo.targets.map(function (u) { return { uid: u.uid, name: u.name, x: u.x, y: u.y }; });
+      if (serInfo.blocked) {
+        var serBountyUntil = state.round + serBountyDur;
+        unit.chargeBountyUntil = serBountyUntil;
+        unit.chargeRewards = {};
+        result.chargeBountyUntil = serBountyUntil; result.charmed = [];
+        _log(state, unit.name + ' 使用「' + ab.name + '」：魅惑无效（' + serInfo.reason + '）；固定/护甲生效，冲锋悬赏至第 ' + serBountyUntil + ' 轮结束', { type: 'ability', side: unit.side });
+      } else {
+        unit.chargeBountyUntil = 0;
+        unit.chargeRewards = {};
+        var serCharmUntil = state.round + serCharmDur;
+        var serCharmed = [];
+        serInfo.targets.forEach(function (tu) {
+          tu.charmedFrom = tu.side;
+          tu.charmedBy = unit.uid;
+          tu.charmedUntilRound = serCharmUntil;
+          tu.side = unit.side;
+          tu.done = true;
+          tu.overwatch = false;
+          serCharmed.push({ uid: tu.uid, name: tu.name, from: tu.charmedFrom });
+        });
+        result.charmed = serCharmed; result.chargeBountyUntil = 0;
+        _log(state, unit.name + ' 使用「' + ab.name + '」：固定/护甲生效；魅惑 ' + (serCharmed.length ? serCharmed.map(function (x) { return x.name; }).join('、') : '无目标') + '（至第 ' + serCharmUntil + ' 轮结束归还）', { type: 'ability', side: unit.side });
+      }
     } else if (ab.effect === 'blink') {
       unit.x = target.x; unit.y = target.y;
       result.x = target.x; result.y = target.y;
+      // v0.64（可选增强）：星跃落到 8号环上同样触发环伤（普通移动为主；只对落点单位本身结算）。
+      result.ringHits = _triggerRingsOnMove(state, unit);
       // v0.46：星跃使正在锁定该天使的敌方轨道激光丢失目标（光束移除）。
       var broken = [];
       if (state.beams && state.beams.length) {
@@ -3653,7 +4199,7 @@
       var sabVP = ab.vp != null ? ab.vp : ((state.rules.vp && state.rules.vp.sabotage != null) ? state.rules.vp.sabotage : 3);
       state.vp[unit.side] += sabVP;
       if (state.stats[unit.side]) state.stats[unit.side].vp += sabVP;
-      _log(state, '【断点】' + unit.name + ' 破坏「' + (sabObj.name || sabObj.id) + '」：据点受损（仍可占领，收益减半至 ' + _objectiveVp(sabObj) + ' VP），' + SIDE_NAMES[unit.side] + ' VP+' + sabVP + '（当前 VP ' + state.vp.concord + ':' + state.vp.apex + '）', { type: 'vp', side: unit.side });
+      _log(state, '【断点】' + unit.name + ' 破坏「' + (sabObj.name || sabObj.id) + '」：据点受损（仍可占领，收益减半至 ' + _objectiveVp(sabObj) + ' VP），' + SIDE_NAMES[unit.side] + ' VP+' + sabVP + '（当前 VP ' + _vpText(state) + '）', { type: 'vp', side: unit.side });
       result.objectiveId = sabObj.id;
       result.destroyed = true;
       result.vp = sabVP;
@@ -3809,7 +4355,7 @@
     unit.cooldowns[abilityId] = ab.cooldown || 0;
     unit.roundUses[abilityId] = (unit.roundUses[abilityId] || 0) + 1; // v0.36：每回合使用次数累计
     if (unit.hp <= 0) {
-      if (!checkVictory(state)) { state.activeSide = otherSide(state.activeSide); advanceTurn(state); }
+      if (!checkVictory(state)) { state.activeSide = otherSide(state, state.activeSide); advanceTurn(state); }
       return result;
     }
     // v0.56：清空舰冲地/被砸地后已经离开战场；若它本回合还没结束激活，则补结束；已结束的清空舰（1 CP 借陨星之手）不动行动权。
@@ -3909,11 +4455,17 @@
         res.winner = state.winner || null; if (capWon) res.victory = true;
         return res;
       }
+      // v0.64：52号冲锋悬赏先于 8号环伤结算（环伤致死也保留已得 VP）；随后只对移动者触发环伤。
+      res.chargeBounty = _applyChargeBountyOnMove(state, unit, from.x, from.y);
+      res.ringHits = _triggerRingsOnMove(state, unit);
+      res.hpAfter = unit.hp;
+      res.ringKilled = unit.hp <= 0;
       postAction(state, unit);
+      res.winner = state.winner || null;
       return res;
     }
     // 死在路上
-    if (!checkVictory(state)) { state.activeSide = otherSide(state.activeSide); advanceTurn(state); }
+    if (!checkVictory(state)) { state.activeSide = otherSide(state, state.activeSide); advanceTurn(state); }
     return { ok: true, unitUid: unit.uid, from: from, to: { x: unit.x, y: unit.y }, died: true, enemyPassCells: plan.enemyPassCells || 0 };
   }
   function rotateUnit(state, uid, facing) {
@@ -4046,7 +4598,7 @@
     if (transitKind && toDomain === 'space') {
       transitOverwatch = _transitMissileOverwatch(state, unit);
       if (unit.hp <= 0) {
-        if (!checkVictory(state)) { state.activeSide = otherSide(state.activeSide); advanceTurn(state); }
+        if (!checkVictory(state)) { state.activeSide = otherSide(state, state.activeSide); advanceTurn(state); }
         return { ok: true, unitUid: unit.uid, fromDomain: from, toDomain: from, arenaId: unit.arenaId, x: unit.x, y: unit.y, cost: 0, arenaChanged: false, died: true, transitOverwatch: transitOverwatch };
       }
     }
@@ -4082,7 +4634,7 @@
     if (transitKind && toDomain !== 'space') {
       transitOverwatch = _transitMissileOverwatch(state, unit);
       if (unit.hp <= 0) {
-        if (!checkVictory(state)) { state.activeSide = otherSide(state.activeSide); advanceTurn(state); }
+        if (!checkVictory(state)) { state.activeSide = otherSide(state, state.activeSide); advanceTurn(state); }
         return { ok: true, unitUid: unit.uid, fromDomain: from, toDomain: toDomain, arenaId: unit.arenaId, x: unit.x, y: unit.y, cost: cost, arenaChanged: arenaChanged, died: true, transitOverwatch: transitOverwatch };
       }
     }
@@ -4133,7 +4685,7 @@
     // 会卡在“当前行动方没有可行动单位”的非终局状态。
     if (unit && unit.hp <= 0) {
       _clearActingPhase(state);
-      state.activeSide = otherSide(state.activeSide);
+      state.activeSide = otherSide(state, state.activeSide);
       advanceTurn(state);
       return;
     }
@@ -4159,7 +4711,7 @@
     }
     _clearActingPhase(state); // v0.51：跨场转场连续行动结束 → 恢复原阶段
     if (state.winner) return;
-    state.activeSide = otherSide(state.activeSide);
+    state.activeSide = otherSide(state, state.activeSide);
     advanceTurn(state);
   }
 
@@ -4441,7 +4993,7 @@
     if (checkVictory(state)) return;
     // v0.21：轨道阶段开始 → 航母释放舰载机 / 维修（在单位重置之后、正式行动之前）。
     if (arena.type === 'orbit') _launchCarriers(state, arena);
-    state.activeSide = arena.initiative === 'concord' ? 'concord' : 'apex';
+    state.activeSide = state.sides.indexOf(arena.initiative) >= 0 ? arena.initiative : state.sides[0];
     _log(state, '第' + state.round + '轮·' + (PHASE_NAMES[arena.type] || arena.name) + '阶段开始（先手：' + SIDE_NAMES[state.activeSide] + '）', { type: 'phase' });
     // 临时任务：到期的增派指挥节点在目标层阶段开始结算（到达/遭遇战成功/失败）。
     if (state.missions && state.missions.length) _resolveMissions(state, arena);
@@ -4453,36 +5005,43 @@
   }
   function checkVictory(state, roundEnd) {
     if (state.winner) return true;
-    var alive = { concord: 0, apex: 0 };
+    var sides = _sideList(state);
+    var alive = {};
+    sides.forEach(function (s) { alive[s] = 0; });
     state.arenaOrder.forEach(function (aid) {
-      state.arenas[aid].units.forEach(function (u) { alive[u.side] += 1; });
+      state.arenas[aid].units.forEach(function (u) {
+        if (alive[u.side] != null) alive[u.side] += 1;
+        // v0.64：被魅惑单位同时算给控制方与原 side（避免全魅惑=立即全歼）。
+        if (u.charmedFrom && u.charmedFrom !== u.side && alive[u.charmedFrom] != null) alive[u.charmedFrom] += 1;
+      });
     });
-    if (alive.concord === 0 || alive.apex === 0) {
-      if (alive.concord === 0 && alive.apex === 0) _setWinner(state, 'draw', '双方全灭');
-      else _setWinner(state, alive.concord > 0 ? 'concord' : 'apex', '全歼敌军');
+    if (alive[sides[0]] === 0 || alive[sides[1]] === 0) {
+      if (alive[sides[0]] === 0 && alive[sides[1]] === 0) _setWinner(state, 'draw', '双方全灭');
+      else _setWinner(state, alive[sides[0]] > 0 ? sides[0] : sides[1], '全歼敌军');
       return true;
     }
     var target = state.campaign.vpToWin;
     var margin = isNum(state.campaign.vpMargin) ? Math.max(0, Math.floor(state.campaign.vpMargin)) : 0;
+    var v0 = state.vp[sides[0]] || 0, v1 = state.vp[sides[1]] || 0;
     if (isNum(target)) {
-      var c = state.vp.concord >= target, a = state.vp.apex >= target;
+      var c0 = v0 >= target, c1 = v1 >= target;
       if (margin > 0) {
         // v0.59：满目标点后还要领先对手至少 margin 点才算赢；未达领先则继续打。
-        if (c && state.vp.concord - state.vp.apex >= margin) { _setWinner(state, 'concord', '胜利点达标且领先不少于' + margin); return true; }
-        if (a && state.vp.apex - state.vp.concord >= margin) { _setWinner(state, 'apex', '胜利点达标且领先不少于' + margin); return true; }
-      } else if (c || a) {
-        if (c && a) {
-          if (state.vp.concord === state.vp.apex) _setWinner(state, 'draw', '双方同时达到胜利点');
-          else _setWinner(state, state.vp.concord > state.vp.apex ? 'concord' : 'apex', '胜利点达标');
-        } else _setWinner(state, c ? 'concord' : 'apex', '胜利点达标');
+        if (c0 && v0 - v1 >= margin) { _setWinner(state, sides[0], '胜利点达标且领先不少于' + margin); return true; }
+        if (c1 && v1 - v0 >= margin) { _setWinner(state, sides[1], '胜利点达标且领先不少于' + margin); return true; }
+      } else if (c0 || c1) {
+        if (c0 && c1) {
+          if (v0 === v1) _setWinner(state, 'draw', '双方同时达到胜利点');
+          else _setWinner(state, v0 > v1 ? sides[0] : sides[1], '胜利点达标');
+        } else _setWinner(state, c0 ? sides[0] : sides[1], '胜利点达标');
         return true;
       }
     }
     if (roundEnd) {
       var maxR = state.campaign.maxRounds;
       if (isNum(maxR) && state.round >= maxR) {
-        if (state.vp.concord > state.vp.apex) _setWinner(state, 'concord', '回合上限，胜利点领先');
-        else if (state.vp.apex > state.vp.concord) _setWinner(state, 'apex', '回合上限，胜利点领先');
+        if (v0 > v1) _setWinner(state, sides[0], '回合上限，胜利点领先');
+        else if (v1 > v0) _setWinner(state, sides[1], '回合上限，胜利点领先');
         else _setWinner(state, 'draw', '回合上限，胜利点相同');
         return true;
       }
@@ -4494,18 +5053,19 @@
     state.winner = winner;
     state.endReason = reason || '';
     if (winner === 'draw') _log(state, '对局结束：平局——' + (reason || ''), { type: 'victory' });
-    else _log(state, '对局结束：' + SIDE_NAMES[winner] + ' 获胜——' + (reason || '') + '（VP ' + state.vp.concord + ':' + state.vp.apex + '）', { type: 'victory', side: winner });
+    else _log(state, '对局结束：' + SIDE_NAMES[winner] + ' 获胜——' + (reason || '') + '（VP ' + _vpText(state) + '）', { type: 'victory', side: winner });
   }
   // v0.59：第5回合结束无胜者时的强力支援。
-  function _supportNearPoint(arena, side) {
+  function _supportNearPoint(arena, side, state) {
     var es = (arena.entry && arena.entry[side]) || [];
     if (es.length) {
       var sx = 0, sy = 0;
       es.forEach(function (e) { sx += e[0]; sy += e[1]; });
       return { x: Math.round(sx / es.length), y: Math.round(sy / es.length), maxDist: 10 };
     }
-    if (arena.type === 'orbit') return { x: side === 'concord' ? arena.width - 2 : 1, y: Math.floor(arena.height / 2), maxDist: 12 };
-    return { x: side === 'concord' ? arena.width - 2 : 1, y: Math.floor(arena.height / 2), maxDist: 12 };
+    var first = state && Array.isArray(state.sides) && state.sides.length ? state.sides[0] : 'concord';
+    var ex = side === first ? arena.width - 2 : 1;
+    return { x: ex, y: Math.floor(arena.height / 2), maxDist: 12 };
   }
   function _supportArenaFor(state, side, type) {
     if (type === 'concord_paladin' || type === 'apex_vanguard') return state.arenas.theater || state.arenas[state.arenaOrder[0]];
@@ -4520,7 +5080,7 @@
     var domain = _defaultDomainForArena(tpl, arena);
     if (domains.indexOf(domain) < 0 || !_arenaAcceptsDomain(arena, domain)) return null;
     var fp = _templateFootprint(tpl);
-    var near = _supportNearPoint(arena, side);
+    var near = _supportNearPoint(arena, side, state);
     var pos = _findMissionAnchor(state, arena, side, fp, domain, near);
     if (!pos) pos = _findMissionAnchor(state, arena, side, fp, domain, null);
     if (!pos) return null;
@@ -4540,7 +5100,8 @@
     if (state.round < after) return false;
     state.supportApplied = true;
     var kills = (state.stats.concord && state.stats.concord.angelKills) || 0;
-    var made = { concord: [], apex: [] };
+    var made = {};
+    state.sides.forEach(function (s) { made[s] = []; });
     function addWave(side, def, per) {
       if (!def) return;
       var types = Object.keys(def);
@@ -4560,9 +5121,10 @@
         }
       });
     }
-    addWave('concord', sup.concord && sup.concord.base, sup.concord && sup.concord.perAngelKill);
-    addWave('apex', sup.apex && sup.apex.base, sup.apex && sup.apex.perAngelKill);
-    if (sup.recoveredCapturedShips && state.capturedEscaped && state.capturedEscaped.length) {
+    state.sides.forEach(function (s) {
+      addWave(s, sup[s] && sup[s].base, sup[s] && sup[s].perAngelKill);
+    });
+    if (sup.recoveredCapturedShips && state.capturedEscaped && state.capturedEscaped.length && state.sides.indexOf('apex') >= 0) {
       state.capturedEscaped.forEach(function (rec) {
         var u = _spawnSupportUnit(state, 'apex', rec.templateId, true);
         if (u) {
@@ -4574,9 +5136,12 @@
         }
       });
     }
-    var cs = made.concord.map(function (x) { return x.name; });
-    var as = made.apex.map(function (x) { return x.name + (x.recovered ? '（修复返场）' : ''); });
-    _log(state, '【支援】第' + after + '回合结束仍未分胜负；黑棱获得：' + (cs.length ? cs.join('、') : '无') + '；高萌获得：' + (as.length ? as.join('、') : '无') + '（此前击杀天使之羽 ' + kills + ' 次；撤离缴获舰 ' + ((state.capturedEscaped || []).length) + ' 艘）', { type: 'reinforce' });
+    var shortName = function (s) { return s === 'concord' ? '黑棱' : (s === 'apex' ? '高萌' : SIDE_NAMES[s]); };
+    var parts = state.sides.map(function (s) {
+      var arr = (made[s] || []).map(function (x) { return x.name + (x.recovered ? '（修复返场）' : ''); });
+      return shortName(s) + '获得：' + (arr.length ? arr.join('、') : '无');
+    });
+    _log(state, '【支援】第' + after + '回合结束仍未分胜负；' + parts.join('；') + '（此前击杀天使之羽 ' + kills + ' 次；撤离缴获舰 ' + ((state.capturedEscaped || []).length) + ' 艘）', { type: 'reinforce' });
     return true;
   }
   function endRound(state) {
@@ -4586,7 +5151,7 @@
       var arena = state.arenas[aid];
       arena.objectives.forEach(function (o) {
         var c = _objectiveController(state, arena, o);
-        if (c === 'concord' || c === 'apex') {
+        if (state.sides.indexOf(c) >= 0) {
           var pts = _objectiveVp(o);
           state.vp[c] += pts;
           state.stats[c].vp += pts;
@@ -4594,10 +5159,12 @@
         }
       });
     });
-    _log(state, '第' + state.round + '轮结束，比分 ' + SIDE_NAMES.concord + ' ' + state.vp.concord + ' : ' + state.vp.apex + ' ' + SIDE_NAMES.apex, { type: 'vp' });
+    _log(state, '第' + state.round + '轮结束，比分 ' + SIDE_NAMES[state.sides[0]] + ' ' + state.vp[state.sides[0]] + ' : ' + state.vp[state.sides[1]] + ' ' + SIDE_NAMES[state.sides[1]], { type: 'vp' });
     if (checkVictory(state, true)) return false;
     // v0.59：第5回合结束且未分胜负 → 双方强力支援（只触发一次）。
     if (state.campaign && state.campaign.support && !state.supportApplied && state.round >= (isNum(state.campaign.support.afterRound) ? state.campaign.support.afterRound : 5)) _applySupport(state);
+    // v0.64：天堂铁路回合末结算（35回血/护甲清理、魅惑归还、固定恢复、悬赏到期、8号环到期/主人死亡）。
+    _railwayEndRound(state);
     // 维持
     state.arenaOrder.forEach(function (aid) {
       state.arenas[aid].units.forEach(function (u) {
@@ -4605,9 +5172,10 @@
         if (state.rules.suppressionEnabled) u.suppression = Math.max(0, (u.suppression || 0) - (state.rules.suppressionDecay || 0));
       });
     });
-    state.reinforceUsed = { concord: 0, apex: 0 };
-    state.cp.concord = Math.min(state.rules.cpCap, state.cp.concord + state.rules.cpPerRound);
-    state.cp.apex = Math.min(state.rules.cpCap, state.cp.apex + state.rules.cpPerRound);
+    state.sides.forEach(function (s) {
+      state.reinforceUsed[s] = 0;
+      state.cp[s] = Math.min(state.rules.cpCap, (state.cp[s] || 0) + state.rules.cpPerRound);
+    });
     state.round += 1;
     state.phaseIndex = 0;
     state.phase = state.arenaOrder[0];
@@ -4619,7 +5187,7 @@
     while (!state.winner && guard++ < 5000) {
       var cur = getReadyUnits(state, state.activeSide);
       if (cur.length > 0) return;
-      var other = otherSide(state.activeSide);
+      var other = otherSide(state, state.activeSide);
       if (getReadyUnits(state, other).length > 0) {
         state.activeSide = other;
         continue;
@@ -4709,6 +5277,11 @@
     getObjectiveStatuses: getObjectiveStatuses,
     getVP: getVP,
     applySupport: function (state) { return _applySupport(state); }, // v0.59 支援（测试/调试；正常由第5回合末自动触发）
+    // v0.64 天堂铁路（AI/UI 接口）
+    getEffectiveArmor: function (state, unit, opts) { if (typeof unit === 'string') unit = getUnit(state, unit); return _effectiveArmor(state, unit, opts); },
+    isPsychicAttack: function (attacker, weapon) { return _isPsychicAttack(attacker, weapon); },
+    getSermonPreview: getSermonPreview,
+    getRings: function (state) { return (state.rings || []).slice(); },
     getOrbitalControl: getOrbitalControl,
     getPendingWrecks: getPendingWrecks,
     getReserves: getReserves,

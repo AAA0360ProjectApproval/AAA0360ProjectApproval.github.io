@@ -1,4 +1,4 @@
-/* ==========================================================================
+﻿/* ==========================================================================
    《星海推演》界面样式 v0.1
    深色科幻 / 石墨蓝底 / 黑棱青蓝 · 高萌洋红金 / 纯 CSS 零外部依赖
    ========================================================================== */
@@ -24,6 +24,12 @@
   --apex-2: #f43f8e;
   --apex-soft: rgba(255, 92, 157, .13);
   --apex-line: rgba(255, 92, 157, .42);
+  /* v0.63：第三阵营 天堂航空（琥珀金） */
+  --heaven: #f59e0b;
+  --heaven-2: #d97706;
+  --heaven-soft: rgba(245, 158, 11, .13);
+  --heaven-line: rgba(245, 158, 11, .45);
+  --heaven-soft-2: rgba(253, 230, 138, .16);
   --gold: #f6c453;
   --gold-soft: rgba(246, 196, 83, .13);
   --ok: #34d399;
@@ -1600,3 +1606,106 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .hl.hl-board { stroke: #ff8fa3; fill: rgba(251, 113, 133, .14); stroke-width: 2.4; }
 .board-tag { pointer-events: none; }
 .board-badge { pointer-events: none; }
+
+/* ==========================================================================
+   v0.63：天堂航空（heaven）主题 —— 琥珀金 #f59e0b / 浅金 #fde68a
+   覆盖：药丸 / VP / CP / 新对局侧选 / 单位卡 / 地图单位 / 朝向弧 / 据点 /
+        预备队 / 日志 / 胜利结算 / 编辑器分组 / 批次 / 帮助
+   ========================================================================== */
+.pill.side-heaven { border-color: rgba(245, 158, 11, .45); color: #fde9b8; background: linear-gradient(180deg, rgba(245, 158, 11, .18), rgba(245, 158, 11, .05)); box-shadow: 0 0 18px rgba(245, 158, 11, .12), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.pill.side-heaven .pdot { background: var(--heaven); box-shadow: 0 0 8px var(--heaven); }
+.vp-side.heaven b { color: #fde68a; }
+.vp-half.heaven i { background: linear-gradient(90deg, #b45309, #fbbf24); box-shadow: 0 0 8px rgba(245, 158, 11, .55); }
+.cp-chip.heaven { border-color: rgba(245, 158, 11, .32); }
+.cp-chip.heaven .cp-gem { color: var(--heaven); }
+.chip.heaven { color: #fde9b8; border-color: rgba(245, 158, 11, .4); background: rgba(245, 158, 11, .1); }
+.ha-faction.heaven .sw { background: linear-gradient(135deg, #fde68a, #f59e0b); box-shadow: 0 0 8px rgba(245, 158, 11, .7); }
+.ng-meta .faction-hint, .faction-hint { color: #fde68a; border-color: rgba(245, 158, 11, .36); background: rgba(245, 158, 11, .1); }
+.map-chip.heaven .cdot { background: var(--heaven); box-shadow: 0 0 7px var(--heaven); }
+.facing-arc.side-heaven { fill: rgba(245, 158, 11, .1); stroke: rgba(245, 158, 11, .46); stroke-width: 1; }
+.facing-line.side-heaven { stroke: rgba(253, 230, 138, .62); }
+.unit.side-heaven .u-body { fill: url(#grad-heaven); stroke: #fde68a; }
+.unit.side-heaven .u-facing { fill: #fde68a; }
+.unit.is-selected.side-heaven .u-body { filter: drop-shadow(0 0 9px rgba(245, 158, 11, .85)) brightness(1.12); }
+.turn-card.side-heaven { --tc-color: var(--heaven); }
+.ready-token.side-heaven { background: linear-gradient(160deg, #f59e0b, #7c2d12); border-color: rgba(253, 230, 138, .75); }
+.unit-card.side-heaven { --side: var(--heaven); --side-soft: var(--heaven-soft); --side-line: var(--heaven-line); }
+.unit-card.side-heaven .uc-token { background: linear-gradient(160deg, #f59e0b, #7c2d12); }
+.ctrl-badge.ctrl-heaven { color: #fde9b8; border-color: rgba(245, 158, 11, .4); background: rgba(245, 158, 11, .1); }
+.rs-head.heaven .sdot { background: var(--heaven); box-shadow: 0 0 7px var(--heaven); }
+.reserve-token.heaven { background: linear-gradient(160deg, #f59e0b, #7c2d12); }
+.log-item.side-heaven .ldot { background: var(--heaven); box-shadow: 0 0 6px rgba(245, 158, 11, .55); }
+.side-btn.heaven .sdot { background: linear-gradient(135deg, #fde68a, #f59e0b); }
+.side-btn.is-sel.heaven { border-color: rgba(245, 158, 11, .65); background: rgba(245, 158, 11, .13); color: #fff3d6; box-shadow: 0 0 0 1px rgba(245, 158, 11, .18); }
+.ng-doc-row.heaven .sdot { background: var(--heaven); }
+.modal-victory.winner-heaven { --vc-color: var(--heaven); --vc-glow: rgba(245, 158, 11, .18); }
+.modal-victory.winner-heaven .vc-head h2 { color: #ffeec2; text-shadow: 0 0 30px rgba(245, 158, 11, .45); }
+.vc-team.heaven .tname .sdot { background: var(--heaven); box-shadow: 0 0 8px var(--heaven); }
+.vc-team.heaven .tval { color: #fde68a; }
+.vc-team.heaven .tbar i { display: block; height: 100%; background: linear-gradient(90deg, #b45309, #fbbf24); }
+.ed-group-title.heaven .sdot { background: var(--heaven); }
+.ed-item .ed-short.heaven { background: linear-gradient(160deg, #f59e0b, #7c2d12); border-color: rgba(253, 230, 138, .55); color: #fff; }
+.winbar .wb.heaven { background: linear-gradient(90deg, #fde68a, #f59e0b); color: #2a1406; }
+.win-leg.heaven .sdot { background: linear-gradient(135deg, #fde68a, #f59e0b); }
+.batch-table .w-win.heaven { color: #fde68a; }
+.m-icon.heaven { color: var(--heaven); background: rgba(245, 158, 11, .08); border-color: rgba(245, 158, 11, .3); }
+/* 双方阵营选择（新对局） */
+.ng-opt.ng-opt-wide { grid-column: 1 / -1; }
+.faction-pick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.faction-pick { padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(5, 11, 22, .38); }
+.faction-pick .fp-title { font-size: 10.5px; color: var(--muted); letter-spacing: .04em; margin-bottom: 6px; }
+.faction-pick .side-pick { flex-wrap: wrap; }
+.faction-pick .side-btn { min-width: 0; font-size: 11.5px; padding: 0 6px; }
+.ng-scn-meta .faction-hint { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px; font-size: 10px; border: 1px solid rgba(245, 158, 11, .36); color: #fde9b8; background: rgba(245, 158, 11, .1); }
+@media (max-width: 720px) {
+  .faction-pick-grid { grid-template-columns: 1fr; }
+}
+/* v0.63：任意两方组合的 VP 条颜色（A/B 可互换） */
+.vp-half.concord i { background: linear-gradient(90deg, #0ea5e9, #67e8f9); box-shadow: 0 0 8px rgba(76, 201, 255, .55); }
+.vp-half.apex i { background: linear-gradient(90deg, #ff8ab8, #f43f8e); box-shadow: 0 0 8px rgba(255, 92, 157, .55); }
+/* ==========================================================================
+   v0.64：天堂铁路（railway）主题 —— 紫罗兰 #a855f7 / 浅紫 #ede9fe
+   ========================================================================== */
+:root { --railway: #a855f7; --railway-2: #7e22ce; --railway-soft: rgba(168, 85, 247, .13); --railway-line: rgba(168, 85, 247, .45); }
+.pill.side-railway { border-color: rgba(168, 85, 247, .48); color: #f0e4ff; background: linear-gradient(180deg, rgba(168, 85, 247, .2), rgba(168, 85, 247, .05)); box-shadow: 0 0 18px rgba(168, 85, 247, .12), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.pill.side-railway .pdot { background: var(--railway); box-shadow: 0 0 8px var(--railway); }
+.vp-side.railway b { color: #e9d5ff; }
+.vp-half.railway i { background: linear-gradient(90deg, #7e22ce, #c084fc); box-shadow: 0 0 8px rgba(168, 85, 247, .55); }
+.cp-chip.railway { border-color: rgba(168, 85, 247, .32); }
+.cp-chip.railway .cp-gem { color: var(--railway); }
+.chip.railway { color: #f0e4ff; border-color: rgba(168, 85, 247, .42); background: rgba(168, 85, 247, .11); }
+.ha-faction.railway .sw { background: linear-gradient(135deg, #e9d5ff, #a855f7); box-shadow: 0 0 8px rgba(168, 85, 247, .7); }
+.map-chip.railway .cdot { background: var(--railway); box-shadow: 0 0 7px var(--railway); }
+.facing-arc.side-railway { fill: rgba(168, 85, 247, .1); stroke: rgba(168, 85, 247, .48); stroke-width: 1; }
+.facing-line.side-railway { stroke: rgba(233, 213, 255, .62); }
+.unit.side-railway .u-body { fill: url(#grad-railway); stroke: #ede9fe; }
+.unit.side-railway .u-facing { fill: #ede9fe; }
+.unit.is-selected.side-railway .u-body { filter: drop-shadow(0 0 9px rgba(168, 85, 247, .85)) brightness(1.12); }
+.turn-card.side-railway { --tc-color: var(--railway); }
+.ready-token.side-railway { background: linear-gradient(160deg, #a855f7, #3b0764); border-color: rgba(233, 213, 255, .75); }
+.unit-card.side-railway { --side: var(--railway); --side-soft: var(--railway-soft); --side-line: var(--railway-line); }
+.unit-card.side-railway .uc-token { background: linear-gradient(160deg, #a855f7, #3b0764); }
+.ctrl-badge.ctrl-railway { color: #f0e4ff; border-color: rgba(168, 85, 247, .42); background: rgba(168, 85, 247, .1); }
+.rs-head.railway .sdot { background: var(--railway); box-shadow: 0 0 7px var(--railway); }
+.reserve-token.railway { background: linear-gradient(160deg, #a855f7, #3b0764); }
+.log-item.side-railway .ldot { background: var(--railway); box-shadow: 0 0 6px rgba(168, 85, 247, .55); }
+.side-btn.railway .sdot { background: linear-gradient(135deg, #e9d5ff, #a855f7); }
+.side-btn.is-sel.railway { border-color: rgba(168, 85, 247, .68); background: rgba(168, 85, 247, .14); color: #f6eeff; box-shadow: 0 0 0 1px rgba(168, 85, 247, .18); }
+.ng-doc-row.railway .sdot { background: var(--railway); }
+.modal-victory.winner-railway { --vc-color: var(--railway); --vc-glow: rgba(168, 85, 247, .2); }
+.modal-victory.winner-railway .vc-head h2 { color: #f3e8ff; text-shadow: 0 0 30px rgba(168, 85, 247, .45); }
+.vc-team.railway .tname .sdot { background: var(--railway); box-shadow: 0 0 8px var(--railway); }
+.vc-team.railway .tval { color: #e9d5ff; }
+.vc-team.railway .tbar i { display: block; height: 100%; background: linear-gradient(90deg, #7e22ce, #c084fc); }
+.ed-group-title.railway .sdot { background: var(--railway); }
+.ed-item .ed-short.railway { background: linear-gradient(160deg, #a855f7, #3b0764); border-color: rgba(233, 213, 255, .55); color: #fff; }
+.winbar .wb.railway { background: linear-gradient(90deg, #e9d5ff, #a855f7); color: #1e0533; }
+.win-leg.railway .sdot { background: linear-gradient(135deg, #e9d5ff, #a855f7); }
+.batch-table .w-win.railway { color: #e9d5ff; }
+.m-icon.railway { color: var(--railway); background: rgba(168, 85, 247, .08); border-color: rgba(168, 85, 247, .3); }
+/* 8号环轨地图高亮（紫罗兰/警示） */
+.hl.hl-train { fill: rgba(168, 85, 247, .16); stroke: rgba(192, 132, 252, .95); stroke-width: 2; stroke-dasharray: 7 4; pointer-events: none; }
+/* 4 阵营选择器：2×2 换行 */
+.faction-pick .side-pick { flex-wrap: wrap; }
+.faction-pick .side-btn { flex: 1 1 calc(50% - 4px); min-width: 0; }
+.side-pick { flex-wrap: wrap; }

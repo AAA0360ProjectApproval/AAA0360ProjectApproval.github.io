@@ -55,6 +55,28 @@
         weights: { aggression: 0.35, caution: 0.85, objective: 0.6, focus: 0.8, overwatch: 0.55, ability: 0.85, reinforce: 0.85, strike: 0.55, blink: 0.55, kite: 0.1 } },
       { id: 'trickster', name: '谋略', desc: '奇袭机制：陨星之手砸坠舰、星跃切入、裂穹震收割，抢夺据点。',
         weights: { aggression: 0.6, caution: 0.4, objective: 0.65, focus: 0.7, overwatch: 0.4, ability: 0.95, reinforce: 0.55, strike: 0.85, blink: 0.95, kite: 0.1 } }
+    ],
+    // v0.63：天堂航空（heaven）风格。远距跃迁 blink>0（会用 40 格跃迁）；轻步兵靠通用评分占点/输出。
+    heaven: [
+      { id: 'balanced', name: '均衡', desc: '机动占点：航空兵远距跃迁抢点，冯中儒瞬移弹点名指挥/重武器。',
+        weights: { aggression: 0.55, caution: 0.5, objective: 0.7, focus: 0.65, overwatch: 0.45, ability: 0.8, reinforce: 0.8, strike: 0.55, blink: 0.85, kite: 0.4 } },
+      { id: 'aggressive', name: '激进', desc: '跃迁突进：优先切入并击杀敌方关键人员。',
+        weights: { aggression: 0.8, caution: 0.3, objective: 0.55, focus: 0.8, overwatch: 0.3, ability: 0.75, reinforce: 0.8, strike: 0.55, blink: 0.95, kite: 0.25 } },
+      { id: 'cautious', name: '保守', desc: '轻兵慎行：利用跃迁换位与掩体，先站住点再消耗。',
+        weights: { aggression: 0.35, caution: 0.75, objective: 0.75, focus: 0.65, overwatch: 0.65, ability: 0.85, reinforce: 0.8, strike: 0.45, blink: 0.6, kite: 0.45 } },
+      { id: 'trickster', name: '谋略', desc: '奇袭机制：瞬移弹优先打关键人员，跃迁抢点/断节奏。',
+        weights: { aggression: 0.55, caution: 0.45, objective: 0.75, focus: 0.7, overwatch: 0.4, ability: 0.95, reinforce: 0.65, strike: 0.55, blink: 1.0, kite: 0.3 } }
+    ],
+    // v0.64：天堂铁路（railway）。安妮三技能 + 铁道兵锁血；blink 为 0（无跃迁），ability 高。
+    railway: [
+      { id: 'balanced', name: '均衡', desc: '铁道防线：安妮视环/伞/布道时机，铁道兵抱团占点。',
+        weights: { aggression: 0.5, caution: 0.55, objective: 0.75, focus: 0.65, overwatch: 0.5, ability: 0.85, reinforce: 0.7, strike: 0.5, blink: 0, kite: 0.45 } },
+      { id: 'aggressive', name: '激进', desc: '列车压境：安妮主动开 8 号环消耗，铁道兵前压。',
+        weights: { aggression: 0.78, caution: 0.32, objective: 0.62, focus: 0.75, overwatch: 0.35, ability: 0.85, reinforce: 0.7, strike: 0.5, blink: 0, kite: 0.3 } },
+      { id: 'cautious', name: '保守', desc: '护伞优先：安妮先开 35 号伞/回血，宁可让点也不送。',
+        weights: { aggression: 0.35, caution: 0.8, objective: 0.75, focus: 0.65, overwatch: 0.65, ability: 0.85, reinforce: 0.7, strike: 0.45, blink: 0, kite: 0.5 } },
+      { id: 'trickster', name: '谋略', desc: '布道控场：安妮抓魅惑窗口，反制敌方轨道锁定。',
+        weights: { aggression: 0.55, caution: 0.45, objective: 0.75, focus: 0.7, overwatch: 0.45, ability: 0.95, reinforce: 0.65, strike: 0.55, blink: 0, kite: 0.4 } }
     ]
   };
 
@@ -104,7 +126,28 @@
   // ================================================================ 小工具
   function isNum(v) { return typeof v === 'number' && isFinite(v); }
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
-  function other(side) { return side === 'concord' ? 'apex' : 'concord'; }
+  // v0.63：泛化阵营。旧对局 state.sides 缺省时保持 concord/apex；新对局 state.sides 可为 heaven/concord/apex 任两方。
+  function sidesOf(state) {
+    if (state && Array.isArray(state.sides) && state.sides.length) return state.sides;
+    if (state && state.cp && typeof state.cp === 'object') {
+      var ks = Object.keys(state.cp);
+      if (ks.length >= 2) return ks;
+    }
+    return ['concord', 'apex'];
+  }
+  function other(side, state) {
+    if (state) {
+      var ss = sidesOf(state);
+      for (var si = 0; si < ss.length; si++) if (ss[si] !== side) return ss[si];
+    }
+    return side === 'concord' ? 'apex' : 'concord';
+  }
+  function sideKnown(side, state) {
+    if (typeof side !== 'string') return false;
+    if (state && Array.isArray(state.sides) && state.sides.indexOf(side) >= 0) return true;
+    if (side === 'concord' || side === 'apex') return true;
+    return !!(typeof WG !== 'undefined' && WG.SIDE_NAMES && WG.SIDE_NAMES[side]);
+  }
   function cellKey(x, y) { return x + ',' + y; }
   function parseKey(k) { var p = k.split(','); return { x: +p[0], y: +p[1] }; }
 
@@ -753,6 +796,10 @@
         }
         if (!others) b += lc * vw;
       }
+    } else if (attacker.side === 'heaven' || attacker.side === 'railway') {
+      // v0.63/v0.64：天堂航空/铁路的通用击杀价值（舰船 VP / 指挥节点）；无任何 Concord/Apex 专属规则。
+      if ((target.shipKillVP || 0) > 0) b += target.shipKillVP * vw;
+      else if (target.commandNode) b += (vp.commandKill != null ? vp.commandKill : 1) * vw;
     }
     // v0.45：被毁会 spawn 新单位（妖灵→铁壁）；击杀奖励按“没清空”折价
     if (target.spawnOnDeath) b *= 0.35;
@@ -1168,6 +1215,37 @@
         if (near) b += 12; else if (anyAngel) b += 5;
       }
     }
+    // v0.63：天堂航空的简单通用目标块（不影响 Concord/Apex 现有分支）：先清占点敌人，轻步兵优先，关键节点/舰船次之。
+    if (attacker.side === 'heaven') {
+      var hCells = unitCellsNow(target), hBestVp = 0;
+      for (var hoi = 0; hoi < (ctx.objectives || []).length; hoi++) {
+        var ho = ctx.objectives[hoi];
+        if (!ho || ho.destroyed || ho.controller === ctx.side) continue;
+        for (var hci = 0; hci < hCells.length; hci++) {
+          if (hCells[hci].x === ho.x && hCells[hci].y === ho.y) { hBestVp = Math.max(hBestVp, vpOfObj(ho)); break; }
+        }
+      }
+      if (hBestVp > 0) b += 8 + hBestVp * 4;
+      if (target.infantry) b += 4;
+      if (target.commandNode) b += 6;
+      if ((target.shipKillVP || 0) > 0) b += target.shipKillVP * 3;
+    }
+    // v0.64：天堂铁路通用目标块：占点/指挥/步兵优先；锁血已触发的铁道兵（HP1）不再浪费火力。
+    if (attacker.side === 'railway') {
+      var rCells = unitCellsNow(target), rBestVp = 0;
+      for (var roi = 0; roi < (ctx.objectives || []).length; roi++) {
+        var ro = ctx.objectives[roi];
+        if (!ro || ro.destroyed || ro.controller === ctx.side) continue;
+        for (var rci = 0; rci < rCells.length; rci++) {
+          if (rCells[rci].x === ro.x && rCells[rci].y === ro.y) { rBestVp = Math.max(rBestVp, vpOfObj(ro)); break; }
+        }
+      }
+      if (rBestVp > 0) b += 8 + rBestVp * 4;
+      if (target.infantry) b += 4;
+      if (target.commandNode) b += 6;
+      if ((target.shipKillVP || 0) > 0) b += target.shipKillVP * 3;
+      if (target.lockBlood && target.hp <= 1) b -= 8; // 锁血触发后别指望击杀
+    }
     return b;
   }
   function losClear(ctx, arena, x1, y1, x2, y2) {
@@ -1416,7 +1494,7 @@
       if (u.side === side) allies.push(u); else enemies.push(u);
     }
     var ctx = {
-      state: state, side: side, enemySide: other(side), arena: arena,
+      state: state, side: side, enemySide: other(side, state), arena: arena,
       rules: rules, content: content, w: w,
       enemies: enemies, allies: allies, worth: {},
       objectives: [], objAllies: {}, enemyCover: {},
@@ -1444,7 +1522,7 @@
     }
     var routes = (state.scenario && state.scenario.campaign && state.scenario.campaign.reinforceRoutes) || {};
     if (routes[side] && routes[side].arena === arena.id) ctx.myRouteObj = routes[side].objective;
-    if (routes[other(side)] && routes[other(side)].arena === arena.id) ctx.enemyRouteObj = routes[other(side)].objective;
+    if (routes[other(side, state)] && routes[other(side, state)].arena === arena.id) ctx.enemyRouteObj = routes[other(side, state)].objective;
     // v0.61：高价值据点（≥2VP，如深空中继）若没有己方非战机单位压着，就指定一架“压点战机”；
     // 它负责占住/抢回据点（落在点上仍优先开火），其余战机先去侧后拉交叉。这样不会为了交叉把 3VP 中继整局让给高萌。
     var guardObj = null;
@@ -1690,6 +1768,26 @@
       else if (md <= 2) sum += 0.35;
     }
     return -sum * (0.7 + 0.5 * ctx.w.caution);
+  }
+  // v0.64：8号列车环——敌我皆伤；落点任一占格在任意环上（距 owner 锚点恰好 radius）→ 结束单位吃 8 伤。
+  // 环只存 ownerUid/radius；中心按 owner 当前锚点（owner 不在则跳过）。用于 evalHex/cheapScore 避免己方踩环。
+  function ringPenaltyFor(ctx, unit, x, y) {
+    var rings = ctx.state && ctx.state.rings;
+    if (!rings || !rings.length) return 0;
+    var cells = unitCellsAt(unit, x, y);
+    var total = 0;
+    for (var i = 0; i < rings.length; i++) {
+      var r = rings[i];
+      if (!r) continue;
+      var owner = r.ownerUid != null ? WG.getUnit(ctx.state, r.ownerUid) : null;
+      var cx = owner ? owner.x : r.x, cy = owner ? owner.y : r.y;
+      if (cx == null || cy == null) continue;
+      var rad = Number(r.radius) || 4;
+      var on = false;
+      for (var ci = 0; ci < cells.length; ci++) if (WG.hexDistance(cells[ci].x, cells[ci].y, cx, cy) === rad) { on = true; break; }
+      if (on) total += (Number(r.damage) || 8) * Math.max(0.5, worthOf(ctx, unit)) * 0.6;
+    }
+    return total;
   }
 
   // v0.5：目标（或其任一 cell）压在“敌方/争夺中/中立”据点上 → 优先清除（清点/夺点）；
@@ -2278,6 +2376,7 @@
       // v0.61：残血天使对来袭威胁的畏惧放大约 2.5 倍，避免低血仍停在敌群里结束激活。
       var lowAngelThreatMul = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) ? 2.5 : 1;
       base = objBase + idealScore + coverScore + cluster + fighterFlank - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution) * lowAngelThreatMul);
+      if (!neutral) base -= ringPenaltyFor(ctx, unit, x, y); // v0.64：别把己方单位停在 8 号环上
       // v0.56：帝国轨道舰抢深空中继时，不能因为“怕裂星炮船”一直躲在 27 格外；中继 3VP/轮，压回部分威胁畏惧
       if (!neutral && unit.side === 'concord' && unit.ship && ctx.arena.type === 'orbit') {
         var relayC = null;
@@ -2436,6 +2535,7 @@
     if (unit.domain === 'ground' && !isDescendingNow(ctx, unit)) s += coverAt(ctx, ctx.arena, x, y) * (0.8 + 1.4 * ctx.w.caution) * 0.5;
     if (unit.fighter) s += fighterFlankCheap(ctx, unit, x, y); // v0.61：候选短名单先偏向侧后拉交叉的位置，精确收益交给 evalHex
     s += clusterPenalty(ctx, unit, x, y) * 0.6;
+    s -= ringPenaltyFor(ctx, unit, x, y) * 0.6; // v0.64：8号环落点惩罚
     if (unit.templateId === 'apex_vanguard') {
       var nhS = nearestAngelHunterDist(ctx, unit, x, y);
       if (nhS < 90) s += Math.max(0, 20 - nhS) * 1.8; // v0.48：cheap 搜索也主动逼近 hunter
@@ -2864,7 +2964,7 @@
     if (!arena || (arena.type !== 'orbit' && arena.type !== 'space')) return 0;
     var ctl = WG.getOrbitalControl(state);
     if (ctl.side === side) return 0;
-    var e = other(side);
+    var e = other(side, state);
     var canHitSpace = targetsSpace(probe);
     var orbP = probe.orbitPower || 0;
     if (!canHitSpace && orbP <= 0) return 0;
@@ -3050,6 +3150,10 @@
       } else if (ab.effect === 'blink') {
         var bv = bestBlink(ctx, unit, info);
         if (bv && bv.value > curBase + 5) return false;
+      } else if (ab.effect === 'teleportShot') {
+        // v0.63：有值得打的瞬移弹目标就不是“闲着”（不转场/不等）。
+        var tvI = bestTeleportShot(ctx, unit, info, ab);
+        if (tvI && tvI.value >= abilityThreshold(ctx, ab)) return false;
       }
     }
     return true;
@@ -3202,6 +3306,91 @@
     var base = ab.effect === 'wreckPush' ? (10 + cp * 8) : (7 + cp * 11);
     return base / (0.65 + 0.55 * ctx.w.ability);
   }
+  // v0.63：天堂航空「瞬移弹」（teleportShot）——直接 HP 伤害，无视盾/甲/步兵 cap。
+  // 目标只信引擎 getAbilityTargets；按期望直接 HP 伤害×worth + 击杀奖励 + 通用目标权重估值。
+  function bestTeleportShot(ctx, unit, info, ab) {
+    var state = ctx.state;
+    var targets = [];
+    try { targets = WG.getAbilityTargets(state, unit.uid, info.id) || []; } catch (e) { return null; }
+    if (!targets.length) return null;
+    var dmg = Number(ab && ab.damage);
+    if (!(dmg > 0)) dmg = 8;
+    var best = null;
+    for (var i = 0; i < targets.length; i++) {
+      var tb = targets[i];
+      if (!tb || !tb.targetUid) continue;
+      var t = WG.getUnit(state, tb.targetUid);
+      if (!t || t.hp <= 0 || t.boarded || t.arenaId !== unit.arenaId) continue;
+      var hpLoss = Math.min(dmg, t.hp); // 直接 HP：不扣盾、不扣甲、不受步兵 cap
+      if (!(hpLoss > 0)) continue;
+      var worth = worthOf(ctx, t);
+      var v = hpLoss * worth;
+      if (hpLoss >= t.hp) v += killBonusValue(ctx, unit, t, 1);
+      v += v08TargetBonus(ctx, unit, t, null);
+      if (!best || v > best.value + 1e-9) {
+        best = { value: v, target: { arenaId: t.arenaId, x: t.x, y: t.y, targetUid: t.uid }, hpLoss: hpLoss, kills: hpLoss >= t.hp };
+      }
+    }
+    return best;
+  }
+  // v0.64：安妮「8号」列车环——以安妮锚点为中心、距离恰好 radius 的环上所有单位（敌我皆伤）。
+  // 只有环上有敌人且收益率>0 才用；绝不在只有友军/无目标时浪费。
+  function bestTrainRing(ctx, unit, info, ab) {
+    var radius = Number(ab && ab.radius) || 4;
+    var dmg = Number(ab && ab.damage) || 8;
+    var enemyW = 0, allyW = 0, enemyN = 0, allyN = 0;
+    var arena = ctx.arena;
+    for (var i = 0; i < arena.units.length; i++) {
+      var u = arena.units[i];
+      if (!u || u.uid === unit.uid || u.hp <= 0 || u.boarded) continue;
+      var cells = unitCellsNow(u), on = false;
+      for (var ci = 0; ci < cells.length; ci++) {
+        if (WG.hexDistance(cells[ci].x, cells[ci].y, unit.x, unit.y) === radius) { on = true; break; }
+      }
+      if (!on) continue;
+      var d = Math.min(dmg, u.hp) * worthOf(ctx, u);
+      if (u.side === unit.side) { allyW += d; allyN++; } else { enemyW += d; enemyN++; }
+    }
+    if (enemyN <= 0) return null;
+    // 敌我皆伤：友军权重打折后要仍为正；环持续2轮，给一点封锁/走位收益。
+    var value = enemyW - allyW * 1.25 + enemyN * 2;
+    if (!(value > 0)) return null;
+    return { value: value, target: { arenaId: unit.arenaId, x: unit.x, y: unit.y }, enemies: enemyN, allies: allyN };
+  }
+  // v0.64：安妮「35号」护伞——不满血/受威胁时开；满血无威胁不浪费。
+  function bestUmbrella(ctx, unit, info, ab) {
+    if (unit.templateId !== 'railway_annie') return null;
+    var incoming = 0;
+    try { incoming = incomingDamageValue(ctx, unit, unit); } catch (e) { incoming = 0; }
+    var missing = Math.max(0, (unit.maxHp || 0) - (unit.hp || 0));
+    if (missing <= 0 && incoming <= 1) return null;
+    if (unit.hp >= (unit.maxHp || 1) && incoming <= 1) return null;
+    var worth = worthOf(ctx, unit);
+    var heal = Math.min(ab && ab.heal != null ? Number(ab.heal) : 10, missing);
+    var v = heal * worth + incoming * 0.6;
+    if (unit.hp <= (unit.maxHp || 1) * 0.6) v += 10;
+    if (ab && ab.hpRegen) v += Math.min(6, Number(ab.hpRegen)) * 0.8;
+    return { value: v, target: { arenaId: unit.arenaId, x: unit.x, y: unit.y } };
+  }
+  // v0.64：安妮「52号」布道（魅惑）——只信引擎 getSermonPreview；blocked 时绝不施放（失败会给敌方步兵送冲锋VP）。
+  function bestSermon(ctx, unit, info, ab) {
+    if (unit.templateId !== 'railway_annie') return null;
+    if (typeof WG.getSermonPreview !== 'function') return null;
+    var pv = null;
+    try { pv = WG.getSermonPreview(ctx.state, unit.uid); } catch (e) { pv = null; }
+    if (!pv || pv.blocked || !pv.targets || !pv.targets.length) return null;
+    var sum = 0, n = 0;
+    for (var i = 0; i < pv.targets.length; i++) {
+      var t = WG.getUnit(ctx.state, pv.targets[i].uid);
+      if (!t || t.hp <= 0) continue;
+      sum += worthOf(ctx, t); n++;
+    }
+    if (!n) return null;
+    // 魅惑1轮：拿走敌方一回合 + 制造火力/站位差；未 blocked 且 targets>0 就值得施放（尤其2+目标）。
+    // 给较高底分，避免被“跑点/打一枪”的边际价值压过（2AP 的控场价值不是单次伤害）。
+    var value = sum * 1.2 + n * 6 + 24;
+    return { value: value, target: { arenaId: unit.arenaId, x: unit.x, y: unit.y }, targets: pv.targets };
+  }
   // ================================================================ v0.5 轨道 AoE（damageByDistance / footprint / 天使反应）
   function groundArenaIds(state) {
     var out = [];
@@ -3213,7 +3402,7 @@
   }
   // 目标（锚点 px,py）受到的敌方围猎光环削减（与引擎 _evasionAuraPenalty 同口径：按目标锚点）。
   function auraPenaltyForAnchor(ctx, targetSide, px, py) {
-    return auraPenaltyAt(ctx, other(targetSide), px, py, null);
+    return auraPenaltyAt(ctx, other(targetSide, ctx.state), px, py, null);
   }
   // 天使轨道反应步数：有效闪避 = max(0, evasion − suppression×suppressionPenalty − 围猎光环)；步数 = floor(eff/10)，上限 3。
   // v0.30：压制每层 5→8，因此压制项按 rules.suppressionPenalty 动态算（不再写死 ×5）。
@@ -4193,7 +4382,7 @@
     if (!hasGroundArena(state)) return 0;
     if (!hasOrbitalStrikeUnit(state, side)) return 0;
     var ctl = WG.getOrbitalControl(state);
-    var e = other(side);
+    var e = other(side, state);
     if (ctl.power[side] < ctl.power[e]) return 0; // 制轨无望，不留
     return state.rules.reinforceCP || 1; // 通用 1 点（同时也是增援的 1 点）
   }
@@ -4446,6 +4635,29 @@
             bestVal = vB;
             best = { type: 'ability', abilityId: info.id, ab: ab, target: { arenaId: unit.arenaId, x: bt.x, y: bt.y, targetUid: bt.targetUid }, value: vB, label: ab.name || info.id };
           }
+        }
+      } else if (ab.effect === 'teleportShot') {
+        // v0.63：瞬移弹（1AP/0CP/cooldown2）——直接 HP 伤害；优先高 worth/可击杀/占点目标。
+        if (ap < apCost) continue;
+        var tsv = bestTeleportShot(ctx, unit, info, ab);
+        if (!tsv || !(tsv.value > 0)) continue;
+        if (tsv.value < abilityThreshold(ctx, ab)) continue;
+        var vTs = curBase + tsv.value + sumPairs(nowPairs, ap - apCost, 0);
+        if (vTs > bestVal + 1e-6) {
+          bestVal = vTs;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: tsv.target, value: vTs, label: ab.name || info.id };
+        }
+      } else if (ab.effect === 'trainRing' || ab.effect === 'umbrella' || ab.effect === 'sermon') {
+        // v0.64：安妮三技能（8号环/35号伞/52号布道）——self-target；按环上敌我权重、承伤/回血、魅惑预览估值。
+        if (ap < apCost) continue;
+        var railV = ab.effect === 'trainRing' ? bestTrainRing(ctx, unit, info, ab)
+          : (ab.effect === 'umbrella' ? bestUmbrella(ctx, unit, info, ab) : bestSermon(ctx, unit, info, ab));
+        if (!railV || !(railV.value > 0)) continue;
+        if (railV.value < abilityThreshold(ctx, ab)) continue;
+        var vRail = curBase + railV.value + sumPairs(nowPairs, ap - apCost, 0);
+        if (vRail > bestVal + 1e-6) {
+          bestVal = vRail;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: railV.target, value: vRail, label: ab.name || info.id };
         }
       } else if (ab.effect === 'restoreAP') {
         // v0.14 委以重任：3CP / 0AP / 每单位一次 / +2AP；比较“多 2AP”后的最佳行动价值 vs 当前最佳（CP 机会成本 +6）
@@ -4911,6 +5123,15 @@
           score += 7;
         } else if (ab.effect === 'blink') {
           score += 2.5;
+        } else if (ab.effect === 'teleportShot') {
+          // v0.63：瞬移弹能打出足够价值时，让冯中儒/持有者先手点名。
+          var tpv = bestTeleportShot(ctx, u, info, ab);
+          if (tpv && tpv.value >= abilityThreshold(ctx, ab)) score += 12;
+        } else if (ab.effect === 'trainRing' || ab.effect === 'umbrella' || ab.effect === 'sermon') {
+          // v0.64：安妮技能有足够价值时先手（环/伞/布道）。
+          var rp = ab.effect === 'trainRing' ? bestTrainRing(ctx, u, info, ab)
+            : (ab.effect === 'umbrella' ? bestUmbrella(ctx, u, info, ab) : bestSermon(ctx, u, info, ab));
+          if (rp && rp.value >= abilityThreshold(ctx, ab)) score += 10;
         } else if (ab.effect === 'launchFighter') {
           // v0.61：航母的放飞是空天战机出场的前提——只要本轮能放飞、场上有敌人，排到最前；
           // 原先 +20 常被重武器/轨道技能的基础攻击分压过，导致战机出场晚。
@@ -4961,7 +5182,7 @@
     for (var i = 0; i < statuses.length; i++) {
       var st = statuses[i];
       if (st.controller === side) continue;
-      var v = (st.vp || 1) * (st.controller === 'contested' ? 0.85 : (st.controller === other(side) ? 0.75 : 1.0));
+      var v = (st.vp || 1) * (st.controller === 'contested' ? 0.85 : (st.controller === other(side, state) ? 0.75 : 1.0));
       if (st.id === myRoute) v *= 1.8;
       if (v > bestV) { bestV = v; best = { x: st.x, y: st.y }; }
     }
@@ -5052,7 +5273,7 @@
   function act(state, opts) {
     if (!state || state.winner) return { ok: false, unitUid: null, error: '对局已经结束' };
     var side = state.activeSide;
-    if (side !== 'concord' && side !== 'apex') return { ok: false, unitUid: null, error: '未知行动方：' + side };
+    if (!sideKnown(side, state)) return { ok: false, unitUid: null, error: '未知行动方：' + side };
     var maxActions = (opts && isNum(opts.maxActions) && opts.maxActions >= 1) ? Math.floor(opts.maxActions) : null;
     if (!maxActions && partialByState) partialByState.delete(state); // 默认调用保持旧行为
     var raw = null;

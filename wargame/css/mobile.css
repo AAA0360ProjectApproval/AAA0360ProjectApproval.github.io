@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    星海推演 · 手机端适配
    1) 首页简化文字  2) 对局横屏布局  3) 触摸手势  4) 长按详情  5) 减轻手机 GPU 闪烁
    ============================================================ */
@@ -190,3 +190,13 @@ html.rotate-skipped #rotate-hint { display: none !important; }
   .vc-metric { padding: 7px 9px; }
   .vc-stats th, .vc-stats td { padding: 6px 9px; }
 }
+
+/* v0.63：天堂航空（heaven）移动端补充 */
+.pill.side-heaven { border-color: rgba(245, 158, 11, .45); color: #fde9b8; background: linear-gradient(180deg, rgba(245, 158, 11, .18), rgba(245, 158, 11, .05)); }
+.side-btn.heaven .sdot { background: linear-gradient(135deg, #fde68a, #f59e0b); }
+.unit-card.side-heaven { --side: var(--heaven); --side-soft: var(--heaven-soft); --side-line: var(--heaven-line); }
+.faction-pick-grid { grid-template-columns: 1fr; }
+/* v0.64：天堂铁路移动端 */
+.pill.side-railway { border-color: rgba(168, 85, 247, .48); color: #f0e4ff; background: linear-gradient(180deg, rgba(168, 85, 247, .2), rgba(168, 85, 247, .05)); }
+.side-btn.railway .sdot { background: linear-gradient(135deg, #e9d5ff, #a855f7); }
+.unit-card.side-railway { --side: var(--railway); --side-soft: var(--railway-soft); --side-line: var(--railway-line); }
