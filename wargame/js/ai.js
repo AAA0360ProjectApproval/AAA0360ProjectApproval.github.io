@@ -836,6 +836,159 @@
     }
     return false;
   }
+  // v0.61：空天战机侧后穿插 / 交叉火力。
+  // 交叉步骤：已有 attackDirs 与本次来向的最大 60° 夹角步数（0~3）；与引擎 _crossfirePenalty 同口径。
+  function crossfireStepToDirs(dirs, dir) {
+    if (!dirs || !dirs.length) return 0;
+    var maxStep = 0;
+    for (var i = 0; i < dirs.length; i++) {
+      var diff = Math.abs(dirs[i] - dir);
+      diff = Math.min(diff, 6 - diff);
+      if (diff > maxStep) maxStep = diff;
+    }
+    return maxStep;
+  }
+  function fighterFaceStep(dir, facing) {
+    var diff = Math.abs((dir || 0) - (facing || 0));
+    return Math.min(diff, 6 - diff);
+  }
+  // 战机在 (x,y) 能否用某件可用武器打到 target（只判领域/射程/射界；空天战机都是空/太空远程）。
+  function fighterCanShootTargetAt(ctx, unit, x, y, target) {
+    if (!unit || !unit.fighter || !target || target.hp <= 0 || target.boardedBy) return false;
+    if (target.arenaId !== ctx.arena.id) return false;
+    var myCells = unitCellsAt(unit, x, y), tCells = unitCellsNow(target);
+    var d = minDistBetweenCells(myCells, tCells);
+    for (var wi = 0; wi < (unit.weapons || []).length; wi++) {
+      var wp = unit.weapons[wi];
+      if (!wp || wp.overwatchOnly) continue;
+      if (!weaponUsable(unit, wi, ctx.state)) continue;
+      if (!weaponDomainOk(ctx, unit, wp, target)) continue;
+      if (d < (wp.minRange || 0) || d > effectiveRangeFor(ctx, unit, wp)) continue;
+      if (ctx.rules.facingArcs && (unit.arc || 360) < 360 && !wp.indirect && !weaponIsMelee(wp)) {
+        var nearT = nearestCellToHex(tCells, x, y);
+        if (!WG.arcContains(unit.facing, unit.arc, x, y, nearT.x, nearT.y)) continue;
+      }
+      return true;
+    }
+    return false;
+  }
+  // 空天战机攻击 target 时，为“尚未行动的、同一战场的高伤害友军”（单发伤害≥20）制造/扩大交叉火力的期望收益。
+  // 只按方向取增量：同一目标 + 同一战机来向的结果缓存（每回合 buildCtx 一份），位置评估不会重复算。
+  function fighterCrossfireSynergy(ctx, fighter, target, selfPos) {
+    if (!fighter || !fighter.fighter || !target || !ctx || !ctx.arena) return 0;
+    if (target.side === fighter.side || target.hp <= 0 || target.boardedBy || target.arenaId !== ctx.arena.id) return 0;
+    var ax = selfPos ? selfPos.x : fighter.x, ay = selfPos ? selfPos.y : fighter.y;
+    var dF = WG.directionBetween(ax, ay, target.x, target.y);
+    if (!ctx._fighterSynergyCache) ctx._fighterSynergyCache = {};
+    var ck = fighter.uid + '|' + target.uid + '|' + dF;
+    if (ctx._fighterSynergyCache[ck] != null) return ctx._fighterSynergyCache[ck];
+    var dirs = (target.attackDirs || []).slice();
+    var dirsAfter = dirs.concat([dF]);
+    var worthT = worthOf(ctx, target);
+    var cover = ctx.enemyCover[target.uid] || 0;
+    var total = 0;
+    for (var ai = 0; ai < (ctx.allies || []).length; ai++) {
+      var al = ctx.allies[ai];
+      if (!al || al.uid === fighter.uid || al.side !== fighter.side || al.hp <= 0 || al.boarded) continue;
+      if (al.arenaId !== target.arenaId) continue;
+      if (al.done) continue; // 已行动：这一轮不会再吃交叉；它已打出的方向在 attackDirs 里
+      var dA = WG.directionBetween(al.x, al.y, target.x, target.y);
+      var cfBefore = crossfireStepToDirs(dirs, dA) * CROSSFIRE_STEP;
+      var cfAfter = crossfireStepToDirs(dirsAfter, dA) * CROSSFIRE_STEP;
+      if (cfAfter <= cfBefore) continue;
+      var dAl = unitsMinDist(al, target);
+      for (var wi = 0; wi < (al.weapons || []).length; wi++) {
+        var wp = al.weapons[wi];
+        if (!wp || wp.overwatchOnly) continue;
+        if ((wp.damage || 0) < 20) continue; // “高伤害大枪”：与 v0.55 强武器口径一致
+        if (!weaponUsable(al, wi, ctx.state)) continue;
+        if (!weaponDomainOk(ctx, al, wp, target)) continue;
+        if (dAl < (wp.minRange || 0) || dAl > effectiveRangeFor(ctx, al, wp)) continue;
+        if (ctx.rules.facingArcs && (al.arc || 360) < 360 && !wp.indirect && !weaponIsMelee(wp)) {
+          var nearT = nearestCellToHex(unitCellsNow(target), al.x, al.y);
+          if (!WG.arcContains(al.facing, al.arc, al.x, al.y, nearT.x, nearT.y)) continue;
+        }
+        if (ctx.rules.losEnabled !== false && al.domain === 'ground' && target.domain === 'ground' && !wp.indirect && !weaponIsMelee(wp)) {
+          if (!losClear(ctx, ctx.arena, al.x, al.y, target.x, target.y)) continue;
+        }
+        var hit0 = estimateHit(ctx, al, target, wp, target.x, target.y, cover, false, 0, null, cfBefore);
+        var hit1 = estimateHit(ctx, al, target, wp, target.x, target.y, cover, false, 0, null, cfAfter);
+        if (!(hit1 > hit0)) continue;
+        var ex0 = expectedDamage(wp, target, hit0 / 100, al);
+        var ex1 = expectedDamage(wp, target, hit1 / 100, al);
+        var gain = (ex1.hpDamage - ex0.hpDamage) * worthT + (ex1.shieldDamage - ex0.shieldDamage) * worthT * 0.3 + (ex1.killProb - ex0.killProb) * worthT * 1.6;
+        if (gain > 0) total += gain;
+      }
+    }
+    // 0.65：友军未必仍选该目标/未必活到出手；留余量，但足以让战机优先侧后。
+    total = Math.min(70, total * 0.65);
+    ctx._fighterSynergyCache[ck] = total;
+    return total;
+  }
+  // 候选落点“拉交叉”价值（只算一次未来大枪收益；战机自身命中已由 estimateHit 的交叉项计入）。
+  function fighterFlankValueAt(ctx, unit, x, y) {
+    if (!unit || !unit.fighter || !ctx.arena) return 0;
+    var best = 0;
+    for (var i = 0; i < (ctx.enemies || []).length; i++) {
+      var e = ctx.enemies[i];
+      if (!e || e.hp <= 0 || e.boardedBy) continue;
+      if (!fighterCanShootTargetAt(ctx, unit, x, y, e)) continue;
+      var syn = fighterCrossfireSynergy(ctx, unit, e, { x: x, y: y });
+      var dF = WG.directionBetween(x, y, e.x, e.y);
+      var face = fighterFaceStep(dF, e.facing); // 0=从目标背后来，1=侧面，2=前侧，3=正面
+      var faceBonus = face === 0 ? 2.0 : (face === 1 ? 0.8 : 0);
+      var v = syn + faceBonus;
+      if (v > best) best = v;
+    }
+    return best;
+  }
+  // cheapScore 用的快速几何版：不掷期望，只看“来向 vs 现有交叉/友军重武器来向 + 是否侧后”。
+  function fighterFlankCheap(ctx, unit, x, y) {
+    if (!unit || !unit.fighter) return 0;
+    var best = 0;
+    for (var i = 0; i < (ctx.enemies || []).length; i++) {
+      var e = ctx.enemies[i];
+      if (!e || e.hp <= 0 || e.boardedBy) continue;
+      if (!fighterCanShootTargetAt(ctx, unit, x, y, e)) continue;
+      var dF = WG.directionBetween(x, y, e.x, e.y);
+      var dirs = (e.attackDirs || []).slice();
+      for (var ai = 0; ai < (ctx.allies || []).length; ai++) {
+        var al = ctx.allies[ai];
+        if (!al || al.uid === unit.uid || al.hp <= 0 || al.done || al.arenaId !== e.arenaId) continue;
+        var heavy = false;
+        for (var wi = 0; wi < (al.weapons || []).length; wi++) {
+          var wp = al.weapons[wi];
+          if (wp && !wp.overwatchOnly && (wp.damage || 0) >= 20 && weaponUsable(al, wi, ctx.state)) { heavy = true; break; }
+        }
+        if (heavy) dirs.push(WG.directionBetween(al.x, al.y, e.x, e.y));
+      }
+      var step = crossfireStepToDirs(dirs, dF);
+      var face = fighterFaceStep(dF, e.facing);
+      var v = step * 2.0 + (face === 0 ? 2.0 : (face === 1 ? 0.8 : 0));
+      if (v > best) best = v;
+    }
+    return best;
+  }
+  // 战机本回合是否还够得着可打目标：实际在射程内，或（AP≥2）移动后还能留 1AP 开火。
+  function fighterStrikePotential(ctx, unit) {
+    if (!unit || !unit.fighter || !ctx.arena || !ctx.enemies || !ctx.enemies.length) return { canAttack: false, canReach: false };
+    var ap = unit.ap != null ? unit.ap : 2;
+    var move = unitMoveOf(unit);
+    var canAttack = false, canReach = false;
+    for (var i = 0; i < ctx.enemies.length; i++) {
+      var e = ctx.enemies[i];
+      if (!e || e.hp <= 0 || e.boardedBy || e.arenaId !== ctx.arena.id) continue;
+      for (var wi = 0; wi < (unit.weapons || []).length; wi++) {
+        var wp = unit.weapons[wi];
+        if (!wp || wp.overwatchOnly || !weaponUsable(unit, wi, ctx.state)) continue;
+        if (!weaponDomainOk(ctx, unit, wp, e)) continue;
+        var d = unitsMinDist(unit, e), r = effectiveRangeFor(ctx, unit, wp);
+        if (d <= r && ap >= 1) canAttack = true;
+        if (d <= r + move && ap >= 2) canReach = true;
+      }
+    }
+    return { canAttack: canAttack, canReach: canReach };
+  }
   // v0.8 目标权重：高萌优先压制/击毁带天使歼击炮的单位；摧毁天使 4 格内可坠舰的敌舰（拿舰骸标记）；帝国歼击炮优先打天使。
   function v08TargetBonus(ctx, attacker, target, weapon) {
     if (!target || !attacker) return 0;
@@ -852,6 +1005,23 @@
             if (o.destroyed) continue;
             if (WG.hexDistance(target.x, target.y, o.x, o.y) <= 3) {
               b += 12 + (o.vp || 1) * 6; // 高价值据点更优先
+            }
+          }
+        }
+      }
+      // v0.61：战机优先打掉压在“未归己方的高价值据点”（如深空中继）上的敌人——清掉占点者，才能又把 3VP 抢回来；
+      // 同时该目标往往就在重武器射界内，战机从侧后打它也能给后续大枪拉交叉（一石二鸟）。
+      if (attacker.fighter) {
+        var tCellsG = unitCellsNow(target);
+        for (var fgoi = 0; fgoi < (ctx.objectives || []).length; fgoi++) {
+          var fgo = ctx.objectives[fgoi];
+          if (!fgo || !(fgo.vp >= 2) || fgo.controller === ctx.side || fgo.destroyed) continue;
+          for (var fgci = 0; fgci < tCellsG.length; fgci++) {
+            if (tCellsG[fgci].x === fgo.x && tCellsG[fgci].y === fgo.y) {
+              // 压点战机必须优先清掉占着据点的敌人（否则它进不去，3VP 一直被高萌拿着）。
+              var fIsGuardT = !!(ctx.fighterGuard && ctx.fighterGuard.uid === attacker.uid);
+              b += fIsGuardT ? 250 : 60;
+              break;
             }
           }
         }
@@ -1219,6 +1389,49 @@
     var routes = (state.scenario && state.scenario.campaign && state.scenario.campaign.reinforceRoutes) || {};
     if (routes[side] && routes[side].arena === arena.id) ctx.myRouteObj = routes[side].objective;
     if (routes[other(side)] && routes[other(side)].arena === arena.id) ctx.enemyRouteObj = routes[other(side)].objective;
+    // v0.61：高价值据点（≥2VP，如深空中继）若没有己方非战机单位压着，就指定一架“压点战机”；
+    // 它负责占住/抢回据点（落在点上仍优先开火），其余战机先去侧后拉交叉。这样不会为了交叉把 3VP 中继整局让给高萌。
+    var guardObj = null;
+    for (var gi = 0; gi < statuses.length; gi++) {
+      var go = statuses[gi];
+      if (!go || go.destroyed || !(go.vp >= 2)) continue;
+      var heldByOther = false;
+      for (var gai = 0; gai < allies.length; gai++) {
+        var ga = allies[gai];
+        if (!ga || ga.fighter || ga.hp <= 0 || ga.boarded) continue;
+        if (ga.mission) continue;
+        if (rules.objectiveRobotsCanControl === false && isRobotUnit(ga, content)) continue;
+        var gcs = unitCellsNow(ga);
+        for (var gci = 0; gci < gcs.length; gci++) if (gcs[gci].x === go.x && gcs[gci].y === go.y) { heldByOther = true; break; }
+        if (heldByOther) break;
+      }
+      if (heldByOther) continue;
+      if (!guardObj || go.vp > guardObj.vp) guardObj = go;
+    }
+    ctx.fighterGuard = null;
+    if (guardObj) {
+      try {
+        var readyFighters = WG.getReadyUnits(state, side) || [];
+        var pickF = null, pickD = 999;
+        // 据点已归己方：只让“此刻正压在点上的那架战机”继续守；它行动完后，当局其余战机去侧后拉交叉，
+        // 不要在同一轮里又派第二架去接力守点（那是旧 AI 的浪费）。
+        if (guardObj.controller === side) {
+          for (var rfi2 = 0; rfi2 < readyFighters.length; rfi2++) {
+            var rf2 = readyFighters[rfi2];
+            if (!rf2 || !rf2.fighter || rf2.arenaId !== arena.id || rf2.hp <= 0) continue;
+            if (WG.hexDistance(rf2.x, rf2.y, guardObj.x, guardObj.y) === 0) { pickF = rf2; break; }
+          }
+        } else {
+          for (var rfi = 0; rfi < readyFighters.length; rfi++) {
+            var rf = readyFighters[rfi];
+            if (!rf || !rf.fighter || rf.arenaId !== arena.id || rf.hp <= 0) continue;
+            var gd0 = WG.hexDistance(rf.x, rf.y, guardObj.x, guardObj.y);
+            if (gd0 < pickD) { pickD = gd0; pickF = rf; }
+          }
+        }
+        if (pickF) ctx.fighterGuard = { uid: pickF.uid, x: guardObj.x, y: guardObj.y, vp: guardObj.vp, id: guardObj.id, name: guardObj.name };
+      } catch (eGuard) { ctx.fighterGuard = null; }
+    }
     for (var ei = 0; ei < enemies.length; ei++) {
       var e = enemies[ei];
       ctx.enemyCover[e.uid] = effectiveCoverAt(ctx, arena, e);
@@ -1284,6 +1497,7 @@
     }
     else if (unit.side === 'apex' && hasMelee) ideal = 1;
     else if (unit.side === 'apex') ideal = Math.max(2, Math.min(3, best - 2));
+    else if (unit.fighter) ideal = Math.max(2, Math.min(9, best - 1)); // v0.61：空天战机退到最大射程附近（太空 r3→2；空中 r10→9），保命并保留接近加成
     else if (bestIndirect > best) ideal = Math.max(minIndirect + 1, Math.min(6, bestIndirect - 3));
     else ideal = Math.max(2, Math.min(5, best - 1));
     ideal += (0.5 - w.aggression) * (unit.side === 'apex' ? 1.4 : 1.8);
@@ -1374,7 +1588,11 @@
         if (isEnemyRoute) need *= 1.15;
       }
       var v = OBJ_SCALE * vpOfObj(o) * need * w.objective * horizon * objUrgency(ctx);
-      total += d === 0 ? v : v * (0.6 / (0.6 + 0.45 * d));
+      // v0.61：空天战机只在一个据点尚未归己方时，才以“占点”为目标（而且还要能开火，见 evalHex）；
+      // 己方已经控住的点不再让战机反复停靠。这样既保留中继的 3VP，又让其余战机去侧后拉交叉。
+      var fObjMul = 1;
+      if (unit.fighter && ctx.enemies && ctx.enemies.length) fObjMul = (o.controller === ctx.side) ? 0.15 : 1;
+      total += (d === 0 ? v : v * (0.6 / (0.6 + 0.45 * d))) * fObjMul;
     }
     return total;
   }
@@ -1810,6 +2028,21 @@
         }
       }
     }
+    // v0.61：战机为后续大枪拉交叉的收益是“每个目标一次”，加到该目标价值最高的那一发上，避免双武器重复计。
+    if (unit.fighter && out.length) {
+      var bestByT = {};
+      for (var fi = 0; fi < out.length; fi++) {
+        var fp = out[fi];
+        if (!bestByT[fp.targetUid] || fp.value > bestByT[fp.targetUid].value) bestByT[fp.targetUid] = fp;
+      }
+      for (var ft in bestByT) {
+        if (!Object.prototype.hasOwnProperty.call(bestByT, ft)) continue;
+        var ftg = WG.getUnit(state, bestByT[ft].targetUid);
+        if (!ftg) continue;
+        var fsyn = fighterCrossfireSynergy(ctx, unit, ftg, null);
+        if (fsyn > 0) bestByT[ft].value += fsyn;
+      }
+    }
     return out;
   }
 
@@ -1952,7 +2185,20 @@
       if (unit.templateId === 'concord_cmd') idealScore = nearest < 90 ? Math.min(8, nearest) * 0.9 : 0;
       var coverScore = (!neutral && isGround) ? selfCover * (0.8 + 1.4 * w.caution) : 0;
       var cluster = clusterPenalty(ctx, unit, x, y);
-      base = objectiveScore(ctx, unit, x, y) + idealScore + coverScore + cluster - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution));
+      // v0.61：战机选位时把“为尚未行动的重武器友军拉交叉”的收益算进来（AP 用光则不再算）。
+      var fighterFlank = (!neutral && unit.fighter && apAfter >= 1) ? fighterFlankValueAt(ctx, unit, x, y) : 0;
+      // 战机要占点，必须同时能开火：落在据点上却没有攻击（例如 2AP 全用来赶路）＝不给占点价值。
+      // 例外：被指定“压点”的那架战机（ctx.fighterGuard）必须先把高价值据点占住/抢回，不要求当回合有攻击。
+      var fighterGuardHere = !neutral && ctx.fighterGuard && ctx.fighterGuard.uid === unit.uid;
+      var objBase = objectiveScore(ctx, unit, x, y);
+      if (!neutral && unit.fighter && ctx.enemies && ctx.enemies.length && !pairs.length && !fighterGuardHere) objBase = 0;
+      if (fighterGuardHere) {
+        var gdHere = cellsMinDistToHex(myCells, ctx.fighterGuard.x, ctx.fighterGuard.y);
+        if (gdHere === 0) objBase += 120;
+        else if (gdHere === 1) objBase += 60;
+        else if (gdHere === 2) objBase += 20;
+      }
+      base = objBase + idealScore + coverScore + cluster + fighterFlank - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution));
       // v0.56：帝国轨道舰抢深空中继时，不能因为“怕裂星炮船”一直躲在 27 格外；中继 3VP/轮，压回部分威胁畏惧
       if (!neutral && unit.side === 'concord' && unit.ship && ctx.arena.type === 'orbit') {
         var relayC = null;
@@ -2067,7 +2313,24 @@
       if (nhC < 90) nearest = nhC; // v0.47：天使追天使歼击舰
     }
     var ideal = idealRangeFor(ctx, unit, ctx.w);
-    var s = objectiveScore(ctx, unit, x, y) * (isTurretSupport(unit) ? 0.5 : 1);
+    var objCheap = objectiveScore(ctx, unit, x, y);
+    var s = objCheap * (isTurretSupport(unit) ? 0.5 : 1);
+    // v0.61：战机候选若不能从该点开火，则不拿占点价值（防止 2AP 全赶路、一枪不放）；与 evalHex 同口径。
+    // 压点战机例外：它必须先去据点。
+    var fIsGuardC = !!(unit.fighter && ctx.fighterGuard && ctx.fighterGuard.uid === unit.uid);
+    if (unit.fighter && ctx.enemies && ctx.enemies.length && !fIsGuardC) {
+      var fShotC = false;
+      for (var fci = 0; fci < ctx.enemies.length; fci++) {
+        if (fighterCanShootTargetAt(ctx, unit, x, y, ctx.enemies[fci])) { fShotC = true; break; }
+      }
+      if (!fShotC) s -= objCheap;
+    }
+    if (fIsGuardC) {
+      var gdC = cellsMinDistToHex(unitCellsAt(unit, x, y), ctx.fighterGuard.x, ctx.fighterGuard.y);
+      if (gdC === 0) s += 120;
+      else if (gdC === 1) s += 60;
+      else if (gdC === 2) s += 20;
+    }
     if (nearest < 90) s -= Math.abs(nearest - ideal) * (1.0 + 1.2 * ctx.w.kite);
     if (!isTurretSupport(unit) && unit.infiltrator && unit.domain === 'ground') {
       var ciCh = coLocatedInfantryList(ctx, unit.side, unitCellsAt(unit, x, y));
@@ -2092,6 +2355,7 @@
       s += Math.min(2, escC) * 0.8; // v0.36：靠友舰掩护
     }
     if (unit.domain === 'ground' && !isDescendingNow(ctx, unit)) s += coverAt(ctx, ctx.arena, x, y) * (0.8 + 1.4 * ctx.w.caution) * 0.5;
+    if (unit.fighter) s += fighterFlankCheap(ctx, unit, x, y); // v0.61：候选短名单先偏向侧后拉交叉的位置，精确收益交给 evalHex
     s += clusterPenalty(ctx, unit, x, y) * 0.6;
     if (unit.templateId === 'apex_vanguard') {
       var nhS = nearestAngelHunterDist(ctx, unit, x, y);
@@ -2385,7 +2649,8 @@
       cands.push({ x: h.x, y: h.y, facing: f, k: k, cheap: cheapScore(ctx, unit, h.x, h.y) });
     }
     cands.sort(function (a, b) { return b.cheap - a.cheap || a.y - b.y || a.x - b.x; });
-    var K = 10;
+    // v0.61：战机要绕到侧后，落点候选放宽（只在战机移动时增加评估量）。
+    var K = unit.fighter ? 24 : 10;
     if (cands.length > K) cands = cands.slice(0, K);
     var danger = null;
     if (ctx.hasOverwatch) {
@@ -4452,6 +4717,37 @@
 
   // ================================================================ 选单位
   function pickUnit(state, ctx, ready) {
+    // v0.61 硬优先级：先让能放飞的航母动（战机出场的前提），再让够得着敌人的空天战机动（先拉交叉），
+    // 然后才轮到重武器/其他单位。用户观战：只靠加分时，重武器的高攻击值会把航母和战机挤到后面。
+    var fLaunch = null;
+    for (var li = 0; li < ready.length; li++) {
+      var lu = ready[li];
+      if (!lu || !lu.carrier) continue;
+      var labs = WG.getLegalAbilities(state, lu.uid) || [];
+      for (var lj = 0; lj < labs.length; lj++) {
+        if (!labs[lj].ok || !labs[lj].ability || labs[lj].ability.effect !== 'launchFighter') continue;
+        var lpick = bestLaunchFighter(ctx, lu, labs[lj], labs[lj].ability);
+        if (lpick && lpick.value > 0) { fLaunch = lu; break; }
+      }
+      if (fLaunch) break;
+    }
+    if (fLaunch) return fLaunch;
+    // 压点战机先走：它去占/抢回高价值据点（但不放弃开火）；其余战机随后去侧后拉交叉。
+    if (ctx.fighterGuard) {
+      for (var gfi = 0; gfi < ready.length; gfi++) {
+        if (ready[gfi] && ready[gfi].uid === ctx.fighterGuard.uid) return ready[gfi];
+      }
+    }
+    var fBest = null, fBestScore = -Infinity;
+    for (var fi = 0; fi < ready.length; fi++) {
+      var fu = ready[fi];
+      if (!fu || !fu.fighter) continue;
+      var fsp = fighterStrikePotential(ctx, fu);
+      if (!fsp.canAttack && !fsp.canReach) continue;
+      var fsc = (fsp.canAttack ? 1000 : 500) + (fsp.canReach ? 50 : 0);
+      if (fsc > fBestScore + 1e-9) { fBestScore = fsc; fBest = fu; }
+    }
+    if (fBest) return fBest;
     var best = null, bestScore = -Infinity;
     for (var i = 0; i < ready.length; i++) {
       var u = ready[i];
@@ -4463,6 +4759,13 @@
       var pairs = isMissionCmd ? [] : actualAttackPairs(state, ctx, u);
       var atk = isMissionCmd ? 0 : sumPairs(pairs, u.ap, pairsDiscount(pairs));
       score += atk * 1.6;
+      // v0.61：空天战机先于重武器出手——先拉好交叉，后续大枪再吃命中；新放飞的战机也要当回合尽早动。
+      if (u.fighter) {
+        var fsp = fighterStrikePotential(ctx, u);
+        if (fsp.canAttack) score += 400;
+        else if (fsp.canReach) score += 300;
+        else score += 5;
+      }
       if (pairs.length) {
         var sorted = sortPairs(pairs);
         if (sorted[0].kill) score += 18;
@@ -4510,7 +4813,10 @@
         } else if (ab.effect === 'blink') {
           score += 2.5;
         } else if (ab.effect === 'launchFighter') {
-          score += 20; // v0.36：航母先手放飞（2AP），新机本回合可行动
+          // v0.61：航母的放飞是空天战机出场的前提——只要本轮能放飞、场上有敌人，排到最前；
+          // 原先 +20 常被重武器/轨道技能的基础攻击分压过，导致战机出场晚。
+          var lvPick = bestLaunchFighter(ctx, u, info, ab);
+          score += (lvPick && lvPick.value > 0) ? 800 : 20;
         }
       }
       var uCells = unitCellsNow(u);
@@ -4875,6 +5181,29 @@
     if (!ctx.arena || t.arenaId !== ctx.arena.id) return null;
     return v08TargetBonus(ctx, a, t, a.weapons[wi] || null);
   }
+  // v0.61 调试/自检：空天战机在当前位置给“后续重武器”拉交叉的期望收益；位置价值（启发式）；本回合够不够得着。
+  function debugFighterSynergy(state, uid, targetUid) {
+    var u = WG.getUnit(state, uid), t = WG.getUnit(state, targetUid);
+    if (!u || !t || !u.fighter) return null;
+    var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
+    return fighterCrossfireSynergy(ctx, u, t, null);
+  }
+  function debugFighterFlank(state, uid, x, y) {
+    var u = WG.getUnit(state, uid);
+    if (!u || !u.fighter) return null;
+    var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
+    return fighterFlankValueAt(ctx, u, x, y);
+  }
+  function debugFighterStrike(state, uid) {
+    var u = WG.getUnit(state, uid);
+    if (!u || !u.fighter) return null;
+    var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
+    return fighterStrikePotential(ctx, u);
+  }
+  function debugFighterGuard(state, side) {
+    var ctx = buildCtx(state, side || state.activeSide, resolveDoctrine(side || state.activeSide, null), state.phase);
+    return ctx.fighterGuard || null;
+  }
   // 调试/自检：v0.27 可选第 7 参 discountOverride（0/1）强制指定“下一次行动”的近战折扣（测试用）。
   function debugEval(state, uid, x, y, facing, apAfter, discountOverride) {
     var u = WG.getUnit(state, uid);
@@ -4946,6 +5275,10 @@
     _debugMeleeRisk: debugMeleeRisk,
     _debugOverwatchDanger: debugOverwatchDanger,
     _debugTargetBonus: debugTargetBonus,
+    _debugFighterSynergy: debugFighterSynergy,
+    _debugFighterFlank: debugFighterFlank,
+    _debugFighterStrike: debugFighterStrike,
+    _debugFighterGuard: debugFighterGuard,
     _debugSkillValue: debugSkillValue,
     _debugRecoil: debugRecoil
   };
