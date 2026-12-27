@@ -1594,7 +1594,7 @@
     }
     if (crRangeI > 0) ideal = Math.min(ideal, crRangeI);
     // v0.61：残血天使（≤55%）不再贴脸 1 格近战，理想距离拉开先脱离；低血保命优先于继续换血。
-    if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) ideal = Math.max(ideal, 8);
+    if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) ideal = Math.max(ideal, 8);
     return Math.max(1, ideal);
   }
 
@@ -2252,7 +2252,7 @@
       var nearestUse = nearest;
       if (unit.templateId === 'apex_vanguard') {
         // v0.61：残血天使不再被 hunter 吸引去贴脸；改用最近敌人拉开距离保命。
-        if (unit.hp > (unit.maxHp || 1) * 0.55) {
+        if (unit.hp > (unit.maxHp || 1) * 0.75) {
           var nhP = nearestAngelHunterDist(ctx, unit, x, y);
           if (nhP < 90) nearestUse = nhP; // v0.47：天使优先去找天使歼击舰（近战秒杀拿 VP）
         }
@@ -2276,7 +2276,7 @@
         else if (gdHere === 2) objBase += 20;
       }
       // v0.61：残血天使对来袭威胁的畏惧放大约 2.5 倍，避免低血仍停在敌群里结束激活。
-      var lowAngelThreatMul = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) ? 2.5 : 1;
+      var lowAngelThreatMul = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) ? 2.5 : 1;
       base = objBase + idealScore + coverScore + cluster + fighterFlank - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution) * lowAngelThreatMul);
       // v0.56：帝国轨道舰抢深空中继时，不能因为“怕裂星炮船”一直躲在 27 格外；中继 3VP/轮，压回部分威胁畏惧
       if (!neutral && unit.side === 'concord' && unit.ship && ctx.arena.type === 'orbit') {
@@ -2746,7 +2746,7 @@
     // v0.37：天使 deepStrike 前压斩首高价值舰（巡洋/航母/天谴者）时，降低警戒/安全权重，别让安全压过斩首
     // v0.61：残血天使不再无视警戒前压/落地，先保命（胜局天使0死，低血落地后被集火是主要死因）。
     var deepAggro = false;
-    if (unit.deepStrike && unit.hp > (unit.maxHp || 1) * 0.5) {
+    if (unit.deepStrike && unit.hp > (unit.maxHp || 1) * 0.75) {
       for (var eiA = 0; eiA < ctx.enemies.length; eiA++) if ((ctx.enemies[eiA].shipKillVP || 0) > 0) { deepAggro = true; break; }
     }
     var best = null;
@@ -3075,7 +3075,7 @@
       var apA = unit.ap || 0;
       var evA = evalHex(ctx, unit, unit.x, unit.y, unit.facing, 0, true);
       var threatA = evA && evA.threat ? evA.threat : 0;
-      var lowA = unit.hp <= (unit.maxHp || 1) * 0.5;
+      var lowA = unit.hp <= (unit.maxHp || 1) * 0.75;
       var noEnemyA = !(ctx.enemies && ctx.enemies.length);
       // 只在已经打出一半行动点（≤2）、残血或地面没敌人时才走；单纯移动后仍不逃（避免 AP3 就转场）。
       if (apA > 2 && !lowA && !noEnemyA) return null;
@@ -3098,7 +3098,7 @@
       var o = sw.options[i];
       if (o.sameArena) continue;
       // v0.61：残血天使不主动落地（ground）送集火；留轨道/空中或转回太空保命优先。
-      if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.5 && o.toDomain === 'ground') continue;
+      if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75 && o.toDomain === 'ground') continue;
       var r = evalCrossOption(state, ctx, unit, w, o);
       if (r && (!bestCross || r.value > bestCross.value + 1e-9)) bestCross = r;
     }
@@ -3108,7 +3108,7 @@
         ? (opts && opts.bestVal != null ? (bestCross.value > opts.bestVal + 4 && bestCross.value >= 14) : (bestCross.value >= curBase + 10 && bestCross.value >= 14))
         : (bestCross.value >= curBase + 10 && bestCross.value >= 14);
       // v0.61：残血天使在地面时，强制优先跨回太空/空中脱离（“回太空”保命），不再被攻击价值留住。
-      if (unit.templateId === 'apex_vanguard' && unit.domain === 'ground' && unit.hp <= (unit.maxHp || 1) * 0.5) {
+      if (unit.templateId === 'apex_vanguard' && unit.domain === 'ground' && unit.hp <= (unit.maxHp || 1) * 0.75) {
         deepPass = deepPass || (bestCross.value > 0);
       }
       if (deepPass) return { steps: [{ toDomain: bestCross.option.toDomain, target: bestCross.target, cross: true }], value: bestCross.value };
@@ -4283,7 +4283,7 @@
     var curBase = curEval.base;
     var nowPairs = actualAttackPairs(state, ctx, unit);
     // v0.61：残血天使不打近战（含斩舰刀/借过），优先回血/过载/星跃拉开；保留顶层跳帮与远程炮击。
-    var lowAngelEscape = unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55;
+    var lowAngelEscape = unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75;
     if (lowAngelEscape) {
       nowPairs = nowPairs.filter(function (p) {
         var w0 = unit.weapons && unit.weapons[p.wi];
@@ -4315,7 +4315,7 @@
         var hv = healValue(ctx, unit, ab);
         if (hv > 0) {
           // v0.61：残血天使优先星穹回响（低血/高威胁先保命，别把 AP 全换成边际输出）
-          var healLowBonus = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) ? 40 : 0;
+          var healLowBonus = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) ? 40 : 0;
           var vHeal = curBase + hv + healLowBonus + sumPairs(nowPairs, ap - apCost, 0);
           if (vHeal > bestVal + 1e-6) {
             bestVal = vHeal;
@@ -4339,7 +4339,7 @@
         if (!(buffGain > 0.5)) continue;
         // 覆盖面：当轮余下 + 下一轮（durationRounds=1）→ 以当前敌方火力估 1 轮为下限，另按 1.5 倍折算下一轮残余威胁（节制估计）。
         var ebValue = buffGain * 1.5;
-        if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) ebValue += 40; // v0.61 残血优先过载保命（强优先，不是小分）
+        if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) ebValue += 40; // v0.61 残血优先过载保命（强优先，不是小分）
         var vEb = curBase + ebValue + sumPairs(nowPairs, ap - apCost, 0);
         if (vEb > bestVal + 1e-6) {
           bestVal = vEb;
@@ -4505,7 +4505,7 @@
         if (!binfo.ok || !binfo.ability || binfo.ability.effect !== 'blink') continue;
         var bv = bestBlink(ctx, unit, binfo);
         // v0.61：残血天使把星跃当脱离手段（bestBlink 已按落点威胁/输出比较；这里提高生存优先级）
-        if (bv && unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) bv.value += 40;
+        if (bv && unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) bv.value += 40;
         if (bv && bv.value > bestVal + 1e-6) {
           bestVal = bv.value;
           best = { type: 'ability', abilityId: binfo.id, ab: binfo.ability, target: { x: bv.x, y: bv.y, arenaId: unit.arenaId }, value: bv.value, label: binfo.ability.name || binfo.id };
