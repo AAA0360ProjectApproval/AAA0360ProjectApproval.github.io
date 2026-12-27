@@ -1,5 +1,5 @@
 /* 离线缓存：首次打开后可以离线看，联网时自动更新 */
-const CACHE = 'ul-site-1798371217005';
+const CACHE = 'ul-site-1798375807100';
 const SHELL = [
   './',
   './index.html',

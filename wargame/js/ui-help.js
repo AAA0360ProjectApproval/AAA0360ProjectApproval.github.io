@@ -1635,7 +1635,7 @@
       '<tr><td><b>AI 平衡</b></td><td class="num">c1（第三轮定稿）；4seed 48/32；seed26 12/8；AngelKills 70→66（80局）；步枪占点 86.3%</td><td>Round 2 cand4 49/31 为历史对照；无单位/技能/数值改动</td></tr>' +
       '<tr><td><b>编成/内容</b></td><td class="num">units 34 / abilities 26 / 想定 5</td><td>与 v0.61 相同；无新单位/技能/数值</td></tr>' +
       '</tbody></table>' +
-      '<p class="dim" style="font-size:11px">UI：首页/旧档/编辑器旧版提示 v0.62 摘要；帮助 70 节；key <code>xinghai.content.v62</code>（旧 v61 及更早按旧档）；v0.61 节保留史实。</p>'
+      '<p class="dim" style="font-size:11px">UI：新对局弹窗只显示想定基本信息（不再显示长想定描述和双方长简报），切换想定/对局方式/AI 风格/胜利点档位时保持当前滚动位置；首页/旧档/编辑器旧版提示 v0.62 摘要；帮助 70 节；key <code>xinghai.content.v62</code>（旧 v61 及更早按旧档）；v0.61 节保留史实。</p>'
     );
 
     var nav = sections.map(function (s, i) {

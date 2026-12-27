@@ -953,7 +953,14 @@
     var overlay = UI.$('[data-modal-id="newgame"]');
     if (!overlay) return;
     var body = overlay.querySelector('.modal-body');
-    if (body) body.innerHTML = UI.ngHtml();
+    if (!body) return;
+    /* 点击想定/对局方式/AI 风格/胜利点档位时只换内容，不把新对局弹窗的滚动位置打回顶部 */
+    var oldBody = overlay.querySelector('.ng-body');
+    var keepTop = oldBody ? oldBody.scrollTop : 0;
+    var keepLeft = oldBody ? oldBody.scrollLeft : 0;
+    body.innerHTML = UI.ngHtml();
+    var newBody = overlay.querySelector('.ng-body');
+    if (newBody) { newBody.scrollTop = keepTop; newBody.scrollLeft = keepLeft; }
   };
 
   UI.ngHtml = function () {
@@ -976,8 +983,7 @@
       var c2 = sc.campaign || {};
       var arenaNames = Object.keys(sc.arenas || {}).map(function (aid) { return UI.esc(sc.arenas[aid].name || UI.arenaTypeName(sc.arenas[aid].type)); }).join(' · ');
       scInfo = '<div class="ng-selected-info">' +
-        '<div>' + UI.esc(sc.desc || sc.tagline || '') + '</div>' +
-        (sc.brief ? '<div class="brief-row concord"><span class="b-side">黑棱</span><span>' + UI.esc(sc.brief.concord || '') + '</span></div><div class="brief-row apex"><span class="b-side">高萌</span><span>' + UI.esc(sc.brief.apex || '') + '</span></div>' : '') +
+        '<div><b>' + UI.esc(sc.name || '') + '</b>' + (sc.tagline ? ' · ' + UI.esc(sc.tagline) : '') + '</div>' +
         '<div style="margin-top:7px;display:flex;flex-wrap:wrap;gap:5px"><span class="chip">' + (c2.maxRounds || '—') + ' 回合上限</span><span class="chip gold">' + (ng.vpToWin || c2.vpToWin || '—') + ' VP 获胜' + (c2.vpMargin ? ' · 领先 ' + c2.vpMargin : '') + '</span><span class="chip">起始 CP ' + ((c2.startCP && c2.startCP.concord) || 0) + ' / ' + ((c2.startCP && c2.startCP.apex) || 0) + '</span><span class="chip">预备队 ' + ((sc.reserves && sc.reserves.concord) || []).length + ' / ' + ((sc.reserves && sc.reserves.apex) || []).length + '</span></div>' +
         '<div style="margin-top:6px" class="dim">战场：' + arenaNames + '</div>' +
       '</div>';
