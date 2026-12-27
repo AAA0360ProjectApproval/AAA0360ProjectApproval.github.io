@@ -374,7 +374,7 @@
       '<tr><td><b>weapons.alwaysOverwatch（v0.29）</b></td><td>武器级永远警戒（<code>true</code> 时）：该武器无需 <code>unit.overwatch</code>、不占 AP，即可在敌方移动 / 任何转场时自动警戒射击；每阶段 1 发（<code>weaponOverwatchUsed</code>），自己行动结束后 / 下一阶段重新装填；开火不改变 <code>unit.overwatch</code>。当前仅防空车「防空导弹」；同单位其余武器（速射高炮）仍要 1 AP 开普通警戒。</td></tr>' +
       '<tr><td><b>unit.weaponOverwatchUsed（v0.29，运行时）</b></td><td>每武器布尔：本阶段该 <code>alwaysOverwatch</code> 武器是否已警戒射击过；<code>startPhase</code> 全部清零、<code>finishActivation</code> 清自己；防空车卡「永警戒」chip / 说明。</td></tr>' +
       '<tr><td><b>infantryDamageCap（v0.38 逐发上限）</b></td><td>步兵目标每发伤害上限（当前内容：机器人 5；帝国步枪班 / 重武器班 5——旧内容缺省 12 时按 12；普通合成人「近身格斗」6×5 打 cap5 步兵每发 5、总可 25）。<b>非范围直接攻击每发单独 min(每发伤害, cap)</b>，多枪总伤可超过 cap（可灭队）；<b>单发高伤仍只 cap</b>；范围伤害 / 轨道 / 陨星不吃 cap；受伤后火力因子照旧。</td></tr>' +
-      '<tr><td><b>footprints / footprint / shape / size / personnel</b></td><td>v0.5 真实跨格：footprints 为形状数组 <code>[{name,cells:[[dx,dy]…]}]</code>（含 [0,0]、6 邻接连通、同数）；运行时 <code>unit.footprint</code> 为当前形状 cells，<code>shape</code> 为当前索引，<code>size</code> = 格数，<code>personnel</code> 为步兵人数。</td></tr>' +
+      '<tr><td><b>footprints / footprint / shape / size / personnel</b></td><td>v0.5 真实跨格：footprints 为形状数组 <code>[{name,cells:[[dx,dy]…]}]</code>（含 [0,0]、6 邻接连通；<b>各队形格数可不同</b>）；内容里 <code>size</code> = 默认队形格数；运行时 <code>unit.footprint</code> 为当前形状 cells，<code>shape</code> 为当前索引，<code>unit.size</code> = 当前队形格数，<code>personnel</code> 为步兵人数。</td></tr>' +
       '<tr><td><b>orbitalReaction</b></td><td>轨道反应（天使之羽）：轨道伤害结算前按有效闪避 ÷10 步（上限 3）远离中心；压制 / 围猎会减少步数；普通合成人无反应。</td></tr>' +
       '<tr><td><b>attackDirs</b></td><td>交叉火力：本轮受过的直接武器攻击方向（0–5 / 60°）；结束自己激活时清空；命中率已按最大夹角降低闪避（−8/60°：0/8/16/24），命中后额外交叉压制 +' + cfSuppTxt30 + ' 层（result.crossfireSupp；v0.30 起 = round(交叉闪避惩罚/8) + rules.crossfireSuppressionBonus，不受抗性抵减）。</td></tr>' +
       '<tr><td><b>orbitalLaser 效果</b></td><td>新技能效果：锁定追踪、持续伤害、光束倒计时；需要制轨权；只打地面；无差别。</td></tr>' +
@@ -688,7 +688,7 @@
       '<li><b>移动 / 部署 / 增援 / 转场</b>：目标锚点上的整个 footprint 必须在地图内、可通行、不被任何其它单位占用（含友军）；移动 BFS 仍在锚点上、按锚点地形消耗。</li>' +
       '<li><b>占点</b>：只要单位<b>任一格</b>踩在据点上就算控制（大单位可同时压多个点）。<b>AoE / 轨道 / 溅射</b>：命中任何一格即受影响，伤害按最近格距取。</li>' +
       '<li><b>换队形</b>：单位卡「队形」区可花 <b>1 AP</b> 切到同模板的其它形状（仅当前激活单位；锚点 / 朝向不变；新形状所有格必须合法）。AI 可不用；人类可换。</li>' +
-      '<li><b>编辑器</b>：单位页「占格形状 / 队形」迷你六角网格点选增删；含锚点 / 连通 / 同数自动校验（改格数时其它队形沿最长横/纵/斜段端点增删，已有格不动、不填凹角；加错立刻删掉会还原）；可新增 / 删除 / 命名队形并设默认队形。</li>' +
+      '<li><b>编辑器</b>：单位页「占格形状 / 队形」迷你六角网格点选增删；含锚点 / 连通校验；<b>各队形格数可不同</b>，改当前队形不会动其它队形；内容 <code>size</code> 跟默认队形，切换队形时按该队形格数占格/移动；可新增 / 删除 / 命名队形并设默认队形。</li>' +
       '<li>坠舰伤害与冲击半径按 <code>min(size, 4)</code> 计算（避免 7 格舰的坠舰炸穿平衡）。</li>' +
       '</ul>' +
       '<h4>当前内容的占格速查（按默认队形格数）</h4>' + sizeTable +

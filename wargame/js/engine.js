@@ -453,11 +453,8 @@
       }
       if (tpl.footprints != null) {
         if (!Array.isArray(tpl.footprints) || !tpl.footprints.length) throw new Error('单位 ' + uid + ' 的 footprints 必须是非空数组');
-        var fpCount = null;
         tpl.footprints.forEach(function (sh, si) {
           if (!sh || !Array.isArray(sh.cells) || !sh.cells.length) throw new Error('单位 ' + uid + ' 的队形 ' + (si + 1) + ' 缺少 cells');
-          if (fpCount == null) fpCount = sh.cells.length;
-          else if (sh.cells.length !== fpCount) throw new Error('单位 ' + uid + ' 的各队形格子数必须一致');
           var set = {}, hasRoot = false, cells = [];
           sh.cells.forEach(function (c) {
             if (!Array.isArray(c) || c.length < 2 || !isNum(c[0]) || !isNum(c[1])) throw new Error('单位 ' + uid + ' 的队形 ' + (si + 1) + ' cells 非法');
