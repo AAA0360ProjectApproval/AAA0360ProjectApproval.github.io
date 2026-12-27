@@ -239,6 +239,9 @@
     var weapons = (tpl.weapons || []).map(function (w) {
       var cw = Object.assign({}, w);
       if (synthMeleeUnlimited && (w.melee === true || Number(w.range) <= 1)) cw.unlimited = true;
+      // v0.61 追加：铁壁突击兵「重盾冲撞」命中且目标存活 → 沿攻击方向击退 2 格（遇阻/边缘则尽量推）。
+      // 运行时字段（不改内容/校验器）；AI/UI 读取 weapon.knockback。
+      if (type === 'apex_bulwark' && w.name === '重盾冲撞') cw.knockback = 2;
       return cw;
     });
     var abilities = (tpl.abilities || []).slice();
@@ -1988,6 +1991,26 @@
       _log(state, '【后坐力】' + attacker.name + ' 无处可退，留在原地', { type: 'move', side: attacker.side });
     }
   }
+  // v0.61 追加：击退（重盾冲撞）——命中且目标存活 → 把目标锚点沿“攻击者→目标”方向推 weapon.knockback 格；
+  // 逐步检查占格合法（地形/单位/边缘），受阻就停在能走到的位置；不触发警戒/纠缠反应，不算目标主动移动。
+  function _applyKnockback(state, attacker, target, weapon, result) {
+    var steps = Math.max(0, Math.floor(Number(weapon && weapon.knockback) || 0));
+    if (!steps || !result || !result.hit || result.killed || !target || target.hp <= 0) return null;
+    if (!attacker || attacker.hp <= 0) return null;
+    if (target.structure || target.autoTurret) return null; // 固定设施/自动炮塔不被推
+    var arena = state.arenas[target.arenaId];
+    if (!arena) return null;
+    var fromX = target.x, fromY = target.y;
+    var dir = (attacker.x === target.x && attacker.y === target.y) ? attacker.facing : directionBetween(attacker.x, attacker.y, target.x, target.y);
+    var moved = 0;
+    for (var s = 0; s < steps; s++) {
+      var n = neighbor(target.x, target.y, dir);
+      if (!inBounds(arena, n.x, n.y)) break;
+      if (!_canPlaceUnit(state, arena, n.x, n.y, target.side, target.size, target.domain, target.uid, target.footprint, false)) break;
+      target.x = n.x; target.y = n.y; moved++;
+    }
+    return { fromX: fromX, fromY: fromY, x: target.x, y: target.y, requested: steps, moved: moved, dir: dir };
+  }
   // 刀劈导弹：直击伤害归零，仅以目标格为中心造成范围伤害（含目标、友军、敌军；目标只算一次）。
   // v0.32：普通攻击的范围伤害实装 + 重叠加成。
   // 用户口径：范围攻击的目标是“范围”；与范围有重叠（≥1 格）的单位保底吃基础伤害 splash；
@@ -2322,6 +2345,8 @@
       if (supAdded > 0) target.suppression = Math.min(SUPPRESSION_CAP, (target.suppression || 0) + supAdded);
     }
     result.suppressionAdded = supAdded;
+    // v0.61 追加：重盾冲撞击退（命中且目标存活、前方 2 格合法；遇阻/边缘尽量推）。
+    result.knockback = _applyKnockback(state, attacker, target, weapon, result);
     var perShot = multi ? (dmg + '伤/段 × ' + shots + ' 发，中 ' + hitCount + ' 发') : '';
     var ffPrefix = result.friendlyFire ? '【误伤友军】' : (result.collateral ? '【误中同格】' : '');
     var txt = ffPrefix + (opts.overwatch ? '【警戒】' : '') + attacker.name + ' 用「' + weapon.name + '」' +
@@ -2335,6 +2360,10 @@
     if (result.overdraw) txt += '【透支灵能：下次AP-2，闪避减半1回合】';
     if (supAdded > 0) txt += '压制+' + supAdded + ' ';
     txt += d.killed ? '→ 击毁' : ('（HP ' + target.hp + '/' + target.maxHp + '）');
+    if (result.knockback) {
+      if (result.knockback.moved > 0) txt += '【击退：' + target.name + ' 被推至 (' + target.x + ',' + target.y + ')，' + result.knockback.moved + ' 格】';
+      else txt += '【击退：' + target.name + ' 前方受阻，未能移动】';
+    }
     if (splashEntries && splashEntries.length) {
       txt += '；范围伤害（基础' + result.splash + '，半径' + result.splashRadius + (result.splashAirOnly ? '，空中溅射' : '') + '，重叠每多一格 +' + Math.round(result.splashOverlapBonus * 100) + '%）：' + _splashParts(splashEntries).join('；');
     }

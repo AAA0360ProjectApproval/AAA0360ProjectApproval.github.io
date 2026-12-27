@@ -1076,6 +1076,19 @@
       return b;
     }
     if (attacker.side === 'apex') {
+      // v0.61 追加：重盾冲撞击退——优先把压在据点上的敌人推离（打不死也能赶走，清点/夺点）。
+      // 只对带 knockback 的武器加；目标压在任一未毁据点上，价值按据点 VP 加权。
+      if (weapon && weapon.knockback > 0) {
+        var kbCellsT = unitCellsNow(target), kbBestVp = 0;
+        for (var kboi = 0; kboi < (ctx.objectives || []).length; kboi++) {
+          var kbo = ctx.objectives[kboi];
+          if (!kbo || kbo.destroyed) continue;
+          for (var kbci = 0; kbci < kbCellsT.length; kbci++) {
+            if (kbCellsT[kbci].x === kbo.x && kbCellsT[kbci].y === kbo.y) { kbBestVp = Math.max(kbBestVp, vpOfObj(kbo)); break; }
+          }
+        }
+        if (kbBestVp > 0) b += 35 + kbBestVp * 10;
+      }
       // v0.47/v0.48：Angel 优先靠近并近战斩 hunter（+1VP）；有 hunter 时不用一次性导弹巢/远程武器打别的目标
       var hasHunterAlive = hasAngelHunterAlive(ctx);
       // v0.56：已损失 HP 严格大于最大 HP×1/4 即可跳帮（等价于剩余 HP < 最大HP×3/4）；可夺目标不被 hunter 偏好完全压掉
