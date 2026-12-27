@@ -1,4 +1,4 @@
-﻿/* 星海推演 · 可视化编辑器（单位 / 规则 / 能力 / 想定只读）
+/* 星海推演 · 可视化编辑器（单位 / 规则 / 能力 / 想定只读）
  * 修改主内容 → 生成有效内容（停用技能不挂到单位）→ 替换 WG_CONTENT → 新对局生效；自动保存 localStorage。 */
 (function (global) {
   'use strict';
@@ -297,7 +297,68 @@
     for (var i = 0; i < 6; i++) { var a = Math.PI / 180 * (60 * i - 30); pts.push((cx + r * Math.cos(a)).toFixed(1) + ',' + (cy + r * Math.sin(a)).toFixed(1)); }
     return pts.join(' ');
   }
-  /** 把某个队形自动增/删相邻格到 targetCount（保持锚点与连通；失败返回 false） */
+  /** 给一个队形挑“延伸格”：沿它最长的连续直线段端点向外接一格，保持横列/纵列/斜列不出拐弯；
+   *  无连续段（单格/散形）时才退化为邻接最多。已有格一格不动。 */
+  function _shapeGrowCell(cells) {
+    var has = {};
+    cells.forEach(function (c) { has[c[0] + ',' + c[1]] = 1; });
+    function hasCell(x, y) { return !!has[x + ',' + y]; }
+    function inGrid(x, y) { return x >= -3 && x <= 3 && y >= -3 && y <= 3; }
+    // 统计已有相邻对的方向（有序），取出现最多的方向作为主方向
+    var dirs = {}, bestDir = [1, 0], bestN = 0;
+    for (var i = 0; i < cells.length; i++) {
+      for (var j = i + 1; j < cells.length; j++) {
+        if (!UI.axialAdjacent(cells[i], cells[j])) continue;
+        var d = [cells[j][0] - cells[i][0], cells[j][1] - cells[i][1]];
+        var dk = d[0] + ',' + d[1];
+        dirs[dk] = (dirs[dk] || 0) + 1;
+        if (dirs[dk] > bestN) { bestN = dirs[dk]; bestDir = d; }
+      }
+    }
+    var dir = bestDir;
+    // 沿主方向找最长连续段；只有段端才能延伸（避免把凹角填成疙瘩）
+    var bestRun = 0, starts = [], ends = [];
+    cells.forEach(function (p) {
+      if (hasCell(p[0] - dir[0], p[1] - dir[1])) return; // 不是段起点
+      var len = 1, cur = p;
+      while (hasCell(cur[0] + dir[0], cur[1] + dir[1])) { cur = [cur[0] + dir[0], cur[1] + dir[1]]; len++; }
+      if (len > bestRun) { bestRun = len; starts = [p]; ends = [cur]; }
+      else if (len === bestRun) { starts.push(p); ends.push(cur); }
+    });
+    var forward = [], backward = [];
+    function consider(p, isForward) {
+      if (!inGrid(p[0], p[1]) || hasCell(p[0], p[1])) return;
+      var cand = cells.concat([[p[0], p[1]]]);
+      if (!UI.footprintInfo(cand).ok) return;
+      var adjN = 0;
+      cells.forEach(function (q) { if (UI.axialAdjacent(q, p)) adjN++; });
+      (isForward ? forward : backward).push({ x: p[0], y: p[1], adjN: adjN });
+    }
+    ends.forEach(function (e) { consider([e[0] + dir[0], e[1] + dir[1]], true); });
+    starts.forEach(function (s) { consider([s[0] - dir[0], s[1] - dir[1]], false); });
+    function pick(arr) {
+      arr.sort(function (a, b) { return b.adjN - a.adjN || a.y - b.y || a.x - b.x; });
+      return arr[0] || null;
+    }
+    var got = pick(forward) || pick(backward);
+    if (got) return [got.x, got.y];
+    // 退化：没有可用直线段端点（如单格），选邻接最多的相邻空格
+    var fallback = [];
+    for (var dy = -3; dy <= 3; dy++) {
+      for (var dx = -3; dx <= 3; dx++) {
+        if (hasCell(dx, dy)) continue;
+        if (!cells.some(function (c) { return UI.axialAdjacent(c, [dx, dy]); })) continue;
+        if (!UI.footprintInfo(cells.concat([[dx, dy]])).ok) continue;
+        var n = 0; cells.forEach(function (c) { if (UI.axialAdjacent(c, [dx, dy])) n++; });
+        fallback.push({ x: dx, y: dy, adjN: n });
+      }
+    }
+    got = pick(fallback);
+    return got ? [got.x, got.y] : null;
+  }
+  /** 把某个队形自动增/删格到 targetCount（保持锚点与连通；失败返回 false）
+   *  v0.61 编辑器修复：不再从左上角随便找相邻格；优先沿该队形最长的横/纵/斜段端点延伸，删格从末端收。
+   *  已有格不移动；加一格后立刻删掉同一格会还原（新增格总在数组末尾，删格从末尾试）。 */
   function _adjustShapeToCount(sh, targetCount) {
     var cells = (sh.cells || []).map(function (c) { return [Number(c[0]) || 0, Number(c[1]) || 0]; });
     var guard = 0;
@@ -312,17 +373,9 @@
     }
     guard = 0;
     while (cells.length < targetCount && guard++ < 30) {
-      var added = false;
-      for (var dy = -3; dy <= 3 && !added; dy++) {
-        for (var dx = -3; dx <= 3 && !added; dx++) {
-          if (Math.abs(dx) > 3 || Math.abs(dy) > 3) continue;
-          if (cells.some(function (c) { return c[0] === dx && c[1] === dy; })) continue;
-          if (!cells.some(function (c) { return UI.axialAdjacent(c, [dx, dy]); })) continue;
-          var cand2 = cells.concat([[dx, dy]]);
-          if (UI.footprintInfo(cand2).ok) { cells = cand2; added = true; }
-        }
-      }
-      if (!added) return false;
+      var grow = _shapeGrowCell(cells);
+      if (!grow) return false;
+      cells = cells.concat([[grow[0], grow[1]]]);
     }
     sh.cells = cells;
     return cells.length === targetCount;
@@ -396,7 +449,7 @@
         '<div class="field span-2"><span class="field-label">占格 / 人数</span><div class="fp-info"><b>' + (fpCur.cells || []).length + ' 格</b>' + (u.personnel != null ? ' · 步兵人数 <b>' + u.personnel + '</b>' : '') + ' · 默认队形 <b>' + esc(fpShapes[fpDefault].name || ('队形 ' + (fpDefault + 1))) + '</b> <button class="btn btn-xs btn-ghost" data-ed-action="fp-default">设为默认</button></div></div>' +
       '</div>' +
       '<div class="fp-editor"><div class="fp-grid-wrap">' + _fpMiniGrid(fpShapes, st.shapeIndex) + '</div>' +
-      '<div class="fp-help">点击六角格增删：<b>必须含锚点 [0,0]、6 邻接连通</b>；同一单位的所有队形<b>格子数相同</b>（改格数会自动为其它队形增删相邻格）。锚点 = 单位位置（射程 / 朝向 / 移动落点 / 技能中心按锚点）；占格 / AoE / 占点按全部格子。默认队形用于新单位；想定可用 shape 覆盖。</div></div>' +
+      '<div class="fp-help">点击六角格增删：<b>必须含锚点 [0,0]、6 邻接连通</b>；同一单位的所有队形<b>格子数相同</b>（改格数会自动为其它队形同步增/删格：沿该队形最长的横/纵/斜段端点延伸，已有格不移动、不填凹角；加错立刻删掉会还原）。锚点 = 单位位置（射程 / 朝向 / 移动落点 / 技能中心按锚点）；占格 / AoE / 占点按全部格子。默认队形用于新单位；想定可用 shape 覆盖。</div></div>' +
     '</div>';
     // 战斗属性
     h += '<div class="ed-section"><div class="ed-section-title"><h4>' + UI.icon('shield') + '战斗属性</h4><span class="es-note">数值直接决定命中、伤害与生存</span></div><div class="form-grid">' +
