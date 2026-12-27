@@ -1087,7 +1087,10 @@
             if (kbCellsT[kbci].x === kbo.x && kbCellsT[kbci].y === kbo.y) { kbBestVp = Math.max(kbBestVp, vpOfObj(kbo)); break; }
           }
         }
-        if (kbBestVp > 0) b += 35 + kbBestVp * 10;
+        // v0.61：占点目标上的击退估值。仅 +35+vp*10 时，3VP 点上的重盾冲撞（+65）仍远低于
+        // 近身格斗 8×7/肩载重炮的伤害与击杀收益（实测 79 vs 163），AI 仍选格斗；补足“清点”权重，
+        // 让占点目标上优先把敌人推离（伤害低但直接改变据点控制）。
+        if (kbBestVp > 0) b += 35 + kbBestVp * 10 + 150;
       }
       // v0.47/v0.48：Angel 优先靠近并近战斩 hunter（+1VP）；有 hunter 时不用一次性导弹巢/远程武器打别的目标
       var hasHunterAlive = hasAngelHunterAlive(ctx);
@@ -1107,6 +1110,13 @@
         b -= 40; // 远离导弹巢/便携炮击：hunter 还活着时 Angel 只接受近战（或先移动/转场）
       }
       if (attacker.orbitalReaction && boardableShip) b += 18; // v0.53：低血可夺舰优先级
+      // v0.61 审计：天谴者（轨道轰炸/激光，0死、全队最高输出）与轨道防御设施是高威胁支援平台；
+      // 火船/天使能打到时优先压制。权重刻意低于 hunter 的 −80，且不覆盖可跳帮舰（board 在 chooseAction 顶层），
+      // 不会为了它们放弃猎人/跳帮。-- 天谴者 45、轨道防御设施 35。
+      if (attacker.templateId === 'apex_fireboat' || attacker.orbitalReaction) {
+        if (target.templateId === 'concord_harbinger') b += 100;
+        if (target.orbitalDefense) b += 65;
+      }
       // v0.45：反步兵武器优先打步兵；妖灵（反步兵平台）不当作反装甲单位去追非步兵
       if (weapon && weapon.bonusVsInfantry && target.infantry) b += 4;
       if (attacker.templateId === 'apex_wraith') b += target.infantry ? 4 : -3;
@@ -1583,6 +1593,8 @@
       if (crr > 0 && crb > 0 && (crb > crBonusI || (crb === crBonusI && crr > crRangeI))) { crRangeI = crr; crBonusI = crb; }
     }
     if (crRangeI > 0) ideal = Math.min(ideal, crRangeI);
+    // v0.61：残血天使（≤55%）不再贴脸 1 格近战，理想距离拉开先脱离；低血保命优先于继续换血。
+    if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) ideal = Math.max(ideal, 8);
     return Math.max(1, ideal);
   }
 
@@ -1601,6 +1613,8 @@
     if (unit.mission || unit.templateId === 'concord_cmd') return 0; // v0.6/v0.56：临时任务/指挥车不占据点，优先保命
     if (ctx.rules && ctx.rules.objectiveRobotsCanControl === false && isRobotUnit(unit, ctx.content)) return 0; // v0.58：机器人不能占点，别白跑
     var total = 0, w = ctx.w, objs = ctx.objectives;
+    // v0.61：高萌据点 VP 落后（207:348）——非机器人单位占点/断点权重 +28%（候选4 在 cand2 1.35 / cand3 1.20 之间）。
+    var objWeight = w.objective * (ctx.side === 'apex' ? 1.28 : 1);
     // 据点价值随“剩余回合”放大：越早占住，每轮滚出来的 VP 越多（与击杀同一价值尺度）。
     var maxR = (ctx.state.campaign && ctx.state.campaign.maxRounds) || 8;
     var remaining = Math.max(1, maxR - ctx.state.round + 1);
@@ -1622,7 +1636,7 @@
         if (!orbitShipC) continue;
         var farNeed = o.controller === ctx.side ? 0.18 : (o.controller === 'contested' ? 0.9 : 1.0);
         if (o.id === 'relay' && o.controller !== ctx.side) farNeed *= 1.8;
-        var vFar = OBJ_SCALE * vpOfObj(o) * farNeed * w.objective * horizon * objUrgency(ctx);
+        var vFar = OBJ_SCALE * vpOfObj(o) * farNeed * objWeight * horizon * objUrgency(ctx);
         total += vFar * (0.75 / (0.75 + 0.18 * d));
         continue;
       }
@@ -1644,7 +1658,7 @@
         if (isMyRoute) need *= 1.6;
         if (isEnemyRoute) need *= 1.15;
       }
-      var v = OBJ_SCALE * vpOfObj(o) * need * w.objective * horizon * objUrgency(ctx);
+      var v = OBJ_SCALE * vpOfObj(o) * need * objWeight * horizon * objUrgency(ctx);
       // v0.61：空天战机只在一个据点尚未归己方时，才以“占点”为目标（而且还要能开火，见 evalHex）；
       // 己方已经控住的点不再让战机反复停靠。这样既保留中继的 3VP，又让其余战机去侧后拉交叉。
       var fObjMul = 1;
@@ -1669,8 +1683,11 @@
         var dd = WG.hexDistance(myCells[ai].x, myCells[ai].y, ac[aj].x, ac[aj].y);
         if (dd < md) md = dd;
       }
-      if (md === 0) sum += 1.5;
-      else if (md <= 1) sum += 0.8;
+      // v0.61：加强散兵线——天谴者轨道轰炸/星陨之手/鱼雷 splash 常一次覆盖 2-3 格；
+      // 原来仅同格1.5/相邻0.8，高萌成群（炮船/机器人/天使）被一锅端。2 格内也轻度惩罚，拉开散兵线。
+      if (md === 0) sum += 2.2;
+      else if (md <= 1) sum += 1.2;
+      else if (md <= 2) sum += 0.35;
     }
     return -sum * (0.7 + 0.5 * ctx.w.caution);
   }
@@ -2234,8 +2251,11 @@
       var ideal = idealRangeFor(ctx, unit, w);
       var nearestUse = nearest;
       if (unit.templateId === 'apex_vanguard') {
-        var nhP = nearestAngelHunterDist(ctx, unit, x, y);
-        if (nhP < 90) nearestUse = nhP; // v0.47：天使优先去找天使歼击舰（近战秒杀拿 VP）
+        // v0.61：残血天使不再被 hunter 吸引去贴脸；改用最近敌人拉开距离保命。
+        if (unit.hp > (unit.maxHp || 1) * 0.55) {
+          var nhP = nearestAngelHunterDist(ctx, unit, x, y);
+          if (nhP < 90) nearestUse = nhP; // v0.47：天使优先去找天使歼击舰（近战秒杀拿 VP）
+        }
       }
       var idealScore = nearestUse < 90 ? -Math.abs(nearestUse - ideal) * (1.0 + 1.2 * w.kite) : 0;
       // v0.6/v0.56：指挥车（含非临时指挥车）不追敌，越远越安全；优先保指挥节点。
@@ -2255,7 +2275,9 @@
         else if (gdHere === 1) objBase += 60;
         else if (gdHere === 2) objBase += 20;
       }
-      base = objBase + idealScore + coverScore + cluster + fighterFlank - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution));
+      // v0.61：残血天使对来袭威胁的畏惧放大约 2.5 倍，避免低血仍停在敌群里结束激活。
+      var lowAngelThreatMul = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) ? 2.5 : 1;
+      base = objBase + idealScore + coverScore + cluster + fighterFlank - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution) * lowAngelThreatMul);
       // v0.56：帝国轨道舰抢深空中继时，不能因为“怕裂星炮船”一直躲在 27 格外；中继 3VP/轮，压回部分威胁畏惧
       if (!neutral && unit.side === 'concord' && unit.ship && ctx.arena.type === 'orbit') {
         var relayC = null;
@@ -2722,8 +2744,9 @@
       danger = buildOverwatchDanger(ctx, unit, cells);
     }
     // v0.37：天使 deepStrike 前压斩首高价值舰（巡洋/航母/天谴者）时，降低警戒/安全权重，别让安全压过斩首
+    // v0.61：残血天使不再无视警戒前压/落地，先保命（胜局天使0死，低血落地后被集火是主要死因）。
     var deepAggro = false;
-    if (unit.deepStrike) {
+    if (unit.deepStrike && unit.hp > (unit.maxHp || 1) * 0.5) {
       for (var eiA = 0; eiA < ctx.enemies.length; eiA++) if ((ctx.enemies[eiA].shipKillVP || 0) > 0) { deepAggro = true; break; }
     }
     var best = null;
@@ -3074,6 +3097,8 @@
     for (var i = 0; i < sw.options.length; i++) {
       var o = sw.options[i];
       if (o.sameArena) continue;
+      // v0.61：残血天使不主动落地（ground）送集火；留轨道/空中或转回太空保命优先。
+      if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.5 && o.toDomain === 'ground') continue;
       var r = evalCrossOption(state, ctx, unit, w, o);
       if (r && (!bestCross || r.value > bestCross.value + 1e-9)) bestCross = r;
     }
@@ -3082,6 +3107,10 @@
       var deepPass = (deep || hunt)
         ? (opts && opts.bestVal != null ? (bestCross.value > opts.bestVal + 4 && bestCross.value >= 14) : (bestCross.value >= curBase + 10 && bestCross.value >= 14))
         : (bestCross.value >= curBase + 10 && bestCross.value >= 14);
+      // v0.61：残血天使在地面时，强制优先跨回太空/空中脱离（“回太空”保命），不再被攻击价值留住。
+      if (unit.templateId === 'apex_vanguard' && unit.domain === 'ground' && unit.hp <= (unit.maxHp || 1) * 0.5) {
+        deepPass = deepPass || (bestCross.value > 0);
+      }
       if (deepPass) return { steps: [{ toDomain: bestCross.option.toDomain, target: bestCross.target, cross: true }], value: bestCross.value };
     }
     // v0.26：非空闲的圣骑（地面）→ 逐级 地→空→空（两步转域）追猎轨道 Angel；与当前最佳动作比
@@ -4253,6 +4282,14 @@
     var curEval = evalHex(ctx, unit, unit.x, unit.y, unit.facing, 0, true);
     var curBase = curEval.base;
     var nowPairs = actualAttackPairs(state, ctx, unit);
+    // v0.61：残血天使不打近战（含斩舰刀/借过），优先回血/过载/星跃拉开；保留顶层跳帮与远程炮击。
+    var lowAngelEscape = unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55;
+    if (lowAngelEscape) {
+      nowPairs = nowPairs.filter(function (p) {
+        var w0 = unit.weapons && unit.weapons[p.wi];
+        return !(w0 && (weaponIsMelee(w0) || (Number(w0.range) || 1) <= 1));
+      });
+    }
     // v0.6/v0.56：指挥车（含非临时指挥车）只求存活：不主动开火/放技能/警戒，只用移动远离敌人（见 evalHex 的 idealScore）。
     var isMissionCmd = unit.templateId === 'concord_cmd';
     // v0.27：当前可享的移动后近战折扣（若刚移动过）驱动第一击成本。
@@ -4277,7 +4314,9 @@
       if (ab.effect === 'heal') {
         var hv = healValue(ctx, unit, ab);
         if (hv > 0) {
-          var vHeal = curBase + hv + sumPairs(nowPairs, ap - apCost, 0);
+          // v0.61：残血天使优先星穹回响（低血/高威胁先保命，别把 AP 全换成边际输出）
+          var healLowBonus = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) ? 40 : 0;
+          var vHeal = curBase + hv + healLowBonus + sumPairs(nowPairs, ap - apCost, 0);
           if (vHeal > bestVal + 1e-6) {
             bestVal = vHeal;
             best = { type: 'ability', abilityId: info.id, ab: ab, target: { x: unit.x, y: unit.y, arenaId: unit.arenaId }, value: vHeal, label: ab.name || info.id };
@@ -4300,6 +4339,7 @@
         if (!(buffGain > 0.5)) continue;
         // 覆盖面：当轮余下 + 下一轮（durationRounds=1）→ 以当前敌方火力估 1 轮为下限，另按 1.5 倍折算下一轮残余威胁（节制估计）。
         var ebValue = buffGain * 1.5;
+        if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) ebValue += 40; // v0.61 残血优先过载保命（强优先，不是小分）
         var vEb = curBase + ebValue + sumPairs(nowPairs, ap - apCost, 0);
         if (vEb > bestVal + 1e-6) {
           bestVal = vEb;
@@ -4464,6 +4504,8 @@
         var binfo = legalAbs[bi];
         if (!binfo.ok || !binfo.ability || binfo.ability.effect !== 'blink') continue;
         var bv = bestBlink(ctx, unit, binfo);
+        // v0.61：残血天使把星跃当脱离手段（bestBlink 已按落点威胁/输出比较；这里提高生存优先级）
+        if (bv && unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.55) bv.value += 40;
         if (bv && bv.value > bestVal + 1e-6) {
           bestVal = bv.value;
           best = { type: 'ability', abilityId: binfo.id, ab: binfo.ability, target: { x: bv.x, y: bv.y, arenaId: unit.arenaId }, value: bv.value, label: binfo.ability.name || binfo.id };
@@ -4874,6 +4916,14 @@
           // 原先 +20 常被重武器/轨道技能的基础攻击分压过，导致战机出场晚。
           var lvPick = bestLaunchFighter(ctx, u, info, ab);
           score += (lvPick && lvPick.value > 0) ? 800 : 20;
+        } else if (ab.effect === 'deployTurret' || ab.effect === 'salvageCharge' || ab.effect === 'moveBoost') {
+          // v0.61：工程师的布置/回收/开马力此前只活在 chooseAction，pickUnit 没有分，工程师总排到后面；
+          // 给它一个先手权（有可用的部署点/回收/开马力才加），让炮塔在工程师被集火前落地。
+          try {
+            var engPick = ab.effect === 'deployTurret' ? bestDeploy(ctx, u, info, ab)
+              : (ab.effect === 'salvageCharge' ? bestSalvageCharge(ctx, u, info, ab) : bestMoveBoost(ctx, u, info, ab));
+            if (engPick && engPick.value > 0) score += (ab.effect === 'deployTurret' ? 12 : (ab.effect === 'moveBoost' ? 5 : 4));
+          } catch (eEngPick) { /* ignore */ }
         }
       }
       var uCells = unitCellsNow(u);
@@ -4888,6 +4938,7 @@
       var near = nearestEnemyDist(ctx, u, u.x, u.y);
       if (near < 90) score += (8 - Math.min(8, near)) * 0.7;
       if (u.hp <= u.maxHp * 0.5) score += 5;
+      if (u.templateId === 'apex_vanguard' && u.hp <= (u.maxHp || 1) * 0.55) score += 10; // v0.61：残血天使先动，优先回血/过载/星跃脱离
       if (score > bestScore + 1e-9) { bestScore = score; best = u; }
     }
     return best || ready[0];
