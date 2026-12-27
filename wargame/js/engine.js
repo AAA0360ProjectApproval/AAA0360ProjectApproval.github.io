@@ -1493,6 +1493,15 @@
     }
     return total;
   }
+  // v0.61：抵近射击加成——目标（占格最近距离）≤ closeRangeAccuracy.range 时命中 +bonus；
+  // 与射程/近战同口径用 _unitMinDistance（边缘距离）。只在武器显式配置时生效；缺省不影响旧武器。
+  function _closeRangeAccuracyBonus(state, attacker, target, weapon) {
+    if (!attacker || !target || !weapon || !weapon.closeRangeAccuracy) return 0;
+    var c = weapon.closeRangeAccuracy;
+    var range = Number(c && c.range), bonus = Number(c && c.bonus);
+    if (!(range > 0) || !(bonus > 0)) return 0;
+    return _unitMinDistance(attacker, target) <= range ? bonus : 0;
+  }
   // v0.55：交叉火力每 60° 的闪避惩罚（可配；默认 10 → 60°/10、120°/20、180°/30）。
   function _crossfireStep(state) {
     var n = state && state.rules ? state.rules.crossfireStepPenalty : null;
@@ -1610,6 +1619,8 @@
     if (attacker.ship && (target.domain === 'air' || target.domain === 'space')) p += 10;
     // v0.26 重武器稳定射击：本回合尚未移动 → 命中 +steadyAim（如主战坦克/自行火炮/重武器班/防空车/激光战车/陆行巡洋舰/天使歼击炮车）。
     if (attacker.steadyAim && !attacker.moved) p += attacker.steadyAim;
+    // v0.61：抵近射击命中加成（如驱逐舰的重型鱼雷：目标在 5 格内时命中 +30）。
+    p += _closeRangeAccuracyBonus(state, attacker, target, weapon);
     // v0.45：妖灵旋翼噪音威慑敌方步兵（半径内命中 −15，不叠层）。
     var noisePen = _noiseDeterrencePenalty(state, attacker);
     if (noisePen > 0) p -= noisePen;
@@ -2113,6 +2124,7 @@
       killed: false, suppressionAdded: 0, overwatch: !!opts.overwatch, crossfirePenalty: _crossfirePenalty(state, attacker, target),
       selfHit: false, friendlyFire: false, collateral: false,
       steadyAimBonus: (attacker.steadyAim && !attacker.moved) ? attacker.steadyAim : 0,
+      closeRangeAccuracyBonus: _closeRangeAccuracyBonus(state, attacker, target, weapon),
       angelBaneReduced: false, angelBaneBonus: 0, angelHuntApPenalty: 0,
       shieldPierce: 0,
       adjacentRangedPenalty: _adjacentRangedPenalty(state, attacker, target, weapon)
@@ -2377,6 +2389,7 @@
         apCost: apCost,
         baseApCost: ac.baseCost,
         meleeDiscount: ac.discount,
+        closeRangeAccuracyBonus: _closeRangeAccuracyBonus(state, unit, t, weapon),
         adjacentRangedPenalty: _adjacentRangedPenalty(state, unit, t, weapon)
       });
     });
@@ -2427,6 +2440,7 @@
       shots: Math.max(1, Math.floor(weapon.shots || 1)), perShot: pvPerShot,
       totalDamage: pvPerShot * Math.max(1, Math.floor(weapon.shots || 1)),
       steadyAimBonus: (unit.steadyAim && !unit.moved) ? unit.steadyAim : 0,
+      closeRangeAccuracyBonus: _closeRangeAccuracyBonus(state, unit, target, weapon),
       angelBaneReduced: pvAngelBaneReduced,
       angelBaneBonus: (weapon.angelBane && target.templateId === 'apex_vanguard') ? (weapon.angelBane.accuracyBonus || 0) : 0,
       angelApPenalty: (weapon.angelBane && target.templateId === 'apex_vanguard') ? (weapon.angelBane.apPenalty || 0) : 0,

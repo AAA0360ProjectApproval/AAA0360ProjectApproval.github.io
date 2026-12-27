@@ -1026,6 +1026,21 @@
           }
         }
       }
+      // v0.61：驱逐舰优先打占着高价值据点（尤其深空中继 3VP）的敌舰（如裂星炮船）；鱼雷别浪费在低价值步兵上
+      if (attacker.templateId === 'concord_destroyer' && target.side === 'apex') {
+        if (target.ship) {
+          var tdCells = unitCellsNow(target), tdBestVp = 0;
+          for (var tdoi = 0; tdoi < (ctx.objectives || []).length; tdoi++) {
+            var tdo = ctx.objectives[tdoi];
+            if (!tdo || tdo.destroyed) continue;
+            for (var tdci = 0; tdci < tdCells.length; tdci++) {
+              if (tdCells[tdci].x === tdo.x && tdCells[tdci].y === tdo.y) { tdBestVp = Math.max(tdBestVp, tdo.vp || 1); }
+            }
+          }
+          if (tdBestVp > 0) b += 10 + tdBestVp * 3; // 占点舰：中继/高价值据点优先
+        }
+        if (weapon && weapon.closeRangeAccuracy && target.infantry && target.templateId !== 'apex_bulwark') b -= 6; // 鱼雷不浪费在普通步兵
+      }
       // v0.55：交叉火力目标权重（仅帝国侧）——强武器优先吃已拉好的交叉；弱武器先建立交叉
       var cfV = crossfirePenaltyFor(target, attacker.x, attacker.y, target.x, target.y);
       var wDmg = (weapon && weapon.damage) || 0;
@@ -1283,6 +1298,17 @@
     // v0.45：妖灵噪音威慑——步兵在噪音半径内命中 −15（不叠层；只步兵）
     var noisePen = noisePenaltyFor(ctx, attacker);
     if (noisePen > 0) p -= noisePen;
+    // v0.61：抵近射击——目标占格最近距离 ≤ closeRangeAccuracy.range → 命中 +bonus；
+    // 与引擎 _closeRangeAccuracyBonus 同口径；候选落点用 mover（攻击者）/ tx,ty（目标）
+    if (weapon && weapon.closeRangeAccuracy) {
+      var craR = Number(weapon.closeRangeAccuracy.range), craB = Number(weapon.closeRangeAccuracy.bonus);
+      if (craR > 0 && craB > 0) {
+        var craAX = mover ? mover.x : attacker.x, craAY = mover ? mover.y : attacker.y;
+        var craAC = unitCellsAt(attacker, craAX, craAY);
+        var craTC = unitCellsAt(target, tx, ty);
+        if (minDistBetweenCells(craAC, craTC) <= craR) p += craB;
+      }
+    }
     return Math.round(clamp(p, 5, 95));
   }
 
@@ -1526,6 +1552,17 @@
       }
       if (eMaxShipR >= 26) ideal = Math.max(ideal, eMaxShipR + 1);
     }
+    // v0.61：带抵近射击（closeRangeAccuracy）的武器（如驱逐舰重型鱼雷 r14 / 5 格 +30）——
+    // 理想距离压到抵近范围附近，别站在 12 格外把 +30 浪费掉。航母/天谴/炮船/护卫无此字段，不受影响。
+    var crRangeI = 0, crBonusI = 0;
+    for (var cri = 0; cri < weapons.length; cri++) {
+      var cw = weapons[cri];
+      if (!cw || !cw.closeRangeAccuracy) continue;
+      try { if (!weaponUsable(unit, cri, ctx.state)) continue; } catch (eCri) { /* ignore */ }
+      var crr = Number(cw.closeRangeAccuracy.range) || 0, crb = Number(cw.closeRangeAccuracy.bonus) || 0;
+      if (crr > 0 && crb > 0 && (crb > crBonusI || (crb === crBonusI && crr > crRangeI))) { crRangeI = crr; crBonusI = crb; }
+    }
+    if (crRangeI > 0) ideal = Math.min(ideal, crRangeI);
     return Math.max(1, ideal);
   }
 
