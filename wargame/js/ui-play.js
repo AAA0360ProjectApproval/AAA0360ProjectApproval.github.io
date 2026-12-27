@@ -1044,10 +1044,12 @@
     var scCards = scenarios.map(function (s) {
       var camp = s.campaign || {};
       var arenas = Object.keys(s.arenas || {}).length;
+      var osN = UI.objectiveSummaryOf ? UI.objectiveSummaryOf(s) : { count: 0, text: '' };
       return '<button class="ng-scn' + (s.id === ng.scenarioId ? ' is-sel' : '') + '" data-ng-scn="' + UI.attr(s.id) + '">' +
         '<span class="ng-scn-top"><span class="mode-badge mode-' + UI.esc(s.mode || 'tactical') + '">' + UI.esc(UI.modeName(s.mode)) + '</span><span class="diff-badge' + (s.difficulty === '硬核' ? ' diff-hard' : s.difficulty === '进阶' ? ' diff-mid' : '') + '">' + UI.esc(s.difficulty || '标准') + '</span></span>' +
         '<span class="ng-scn-name"><span class="sel-tick">' + UI.icon('check') + '</span>' + UI.esc(s.name || s.id) + '</span>' +
         '<span class="ng-scn-tag">' + UI.esc(s.tagline || s.desc || '') + '</span>' +
+        (osN.count ? '<span class="ng-scn-obj"><span class="chip gold">' + UI.icon('target') + ' ' + UI.esc(osN.text) + '</span></span>' : '') +
         '<span class="ng-scn-meta"><span>' + (camp.maxRounds || '—') + ' 回合</span><span>' + (camp.vpChoices && camp.vpChoices.length ? camp.vpChoices.join('/') : (camp.vpToWin || '—')) + ' VP 获胜</span><span>' + arenas + ' 战场</span>' + (s.factionSelect ? '<span class="faction-hint">双方阵营可选</span>' : '') + '</span>' +
       '</button>';
     }).join('');
@@ -1055,12 +1057,14 @@
     if (sc) {
       var c2 = sc.campaign || {};
       var arenaNames = Object.keys(sc.arenas || {}).map(function (aid) { return UI.esc(sc.arenas[aid].name || UI.arenaTypeName(sc.arenas[aid].type)); }).join(' · ');
+      var osSc = UI.objectiveSummaryOf ? UI.objectiveSummaryOf(sc) : { count: 0, total: 0, parts: [], text: '' };
       scInfo = '<div class="ng-selected-info">' +
         '<div><b>' + UI.esc(sc.name || '') + '</b>' + (sc.tagline ? ' · ' + UI.esc(sc.tagline) : '') + '</div>' +
         '<div style="margin-top:7px;display:flex;flex-wrap:wrap;gap:5px"><span class="chip">' + (c2.maxRounds || '—') + ' 回合上限</span><span class="chip gold">' + (ng.vpToWin || c2.vpToWin || '—') + ' VP 获胜' + (c2.vpMargin ? ' · 领先 ' + c2.vpMargin : '') + '</span>' +
+          (osSc.count ? '<span class="chip">' + UI.icon('target') + ' ' + UI.esc(osSc.text) + '</span>' : '') +
           (fOpts ? '<span class="chip heaven">双方阵营：' + UI.esc(UI.sideShort(sidesNow[0])) + '（A） vs ' + UI.esc(UI.sideShort(sidesNow[1])) + '（B）</span>' : '') +
           '<span class="chip">起始 CP ' + UI.esc(UI.sideShort(sidesNow[0])) + ' ' + ((c2.startCP && c2.startCP[sidesNow[0]]) || 0) + ' / ' + UI.esc(UI.sideShort(sidesNow[1])) + ' ' + ((c2.startCP && c2.startCP[sidesNow[1]]) || 0) + '</span><span class="chip">预备队 ' + ((sc.reserves && sc.reserves[sidesNow[0]]) || []).length + ' / ' + ((sc.reserves && sc.reserves[sidesNow[1]]) || []).length + '</span></div>' +
-        '<div style="margin-top:6px" class="dim">战场：' + arenaNames + '</div>' +
+        '<div style="margin-top:6px" class="dim">战场：' + arenaNames + (osSc.count ? ' · ' + UI.esc(osSc.text) + '（' + UI.esc(osSc.parts.join('、')) + '）' : '') + '</div>' +
         (fOpts ? '<div style="margin-top:6px" class="dim">联动 = 与别的世界观交汇；本想让定由你在下方选择<b>双方阵营</b>（不可选相同阵营）；默认 ' + UI.esc(UI.sideName(fCur.a)) + '（左 · A）vs ' + UI.esc(UI.sideName(fCur.b)) + '（右 · B）。</div>' : '') +
       '</div>';
     }

@@ -226,12 +226,14 @@
       var arenas = Object.keys(s.arenas || {}).length;
       var modeIcon = s.mode === 'orbit' ? 'orbit' : s.mode === 'linked' ? 'layers' : s.mode === 'theater' ? 'flag' : 'crosshair';
       var diffClass = s.difficulty === '硬核' ? 'diff-hard' : (s.difficulty === '进阶' ? 'diff-mid' : '');
+      var objSum = UI.objectiveSummaryOf ? UI.objectiveSummaryOf(s) : { count: 0, total: 0, parts: [], text: '' };
       return '<button class="scn-card mode-' + UI.esc(s.mode || 'tactical') + '" data-action="start-scenario" data-scenario="' + UI.attr(s.id) + '">' +
         '<span class="scn-top"><span class="mode-badge mode-' + UI.esc(s.mode || 'tactical') + '">' + UI.icon(modeIcon) + UI.esc(UI.modeName(s.mode)) + '</span>' +
         '<span class="diff-badge ' + diffClass + '">' + UI.esc(s.difficulty || '标准') + '</span>' +
         (arenas > 1 ? '<span class="diff-badge">' + arenas + ' 战场联动</span>' : '') + '</span>' +
         '<span class="scn-name">' + UI.esc(s.name || s.id) + '</span>' +
         '<span class="scn-tag">' + UI.esc(s.tagline || s.desc || '') + '</span>' +
+        (objSum.count ? '<span class="scn-tag scn-objectives" title="' + UI.attr(objSum.parts.join('；')) + '">' + UI.icon('target') + ' ' + UI.esc(objSum.text) + '</span>' : '') +
         '<span class="scn-meta"><span>' + UI.icon('clock') + ' ' + (camp.maxRounds || '—') + ' 回合</span><span>' + UI.icon('target') + ' ' + ((camp.vpChoices && camp.vpChoices.length > 1) ? camp.vpChoices.join('/') : (camp.vpToWin || '—')) + ' VP 获胜' + (camp.vpMargin ? ' · 且领先 ' + camp.vpMargin : '') + '</span><span>' + UI.icon('users') + ' ' + UI.esc(s.mode === 'linked' ? '三层联动' : UI.modeName(s.mode)) + '</span></span>' +
         (camp.support ? '<span class="scn-tag scn-support">第 ' + (camp.support.afterRound || 5) + ' 回合结束无胜者 → 双方支援（仅一次）：帝国 ' + ((camp.support.concord && camp.support.concord.base && camp.support.concord.base.concord_frigate) || 3) + ' 护卫舰 + ' + ((camp.support.concord && camp.support.concord.base && camp.support.concord.base.concord_paladin) || 2) + ' 拟造圣骑 + ' + ((camp.support.concord && camp.support.concord.base && camp.support.concord.base.concord_cruiser) || 1) + ' 巡洋舰（此前每击杀 1 天使额外 +1 护卫舰 +1 圣骑）；高萌 ' + ((camp.support.apex && camp.support.apex.base && camp.support.apex.base.apex_vanguard) || 2) + ' 天使之羽 + ' + ((camp.support.apex && camp.support.apex.base && camp.support.apex.base.apex_fireboat) || 8) + ' 裂星炮舰；撤离缴获舰修好返回（帝国原值，不削弱）</span>' : '') +
         '<span class="scn-cta">开始推演' + UI.icon('arrow-right') + '</span>' +

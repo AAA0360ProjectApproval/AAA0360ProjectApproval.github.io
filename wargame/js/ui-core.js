@@ -36,6 +36,20 @@
     if (G && Array.isArray(G.sides) && G.sides.length >= 2) return G.sides.slice(0, 2);
     return ['concord', 'apex'];
   };
+  /* v0.65：想定目标点摘要（地图/场景卡/新对局/帮助用；多战场取 factionSelect.armyArena 或全部） */
+  UI.objectiveSummaryOf = function (sc, arenaId) {
+    if (!sc || !sc.arenas) return { count: 0, total: 0, parts: [], text: '' };
+    var aids = arenaId ? [arenaId] : (sc.factionSelect && sc.factionSelect.armyArena ? [sc.factionSelect.armyArena] : Object.keys(sc.arenas));
+    var count = 0, total = 0, parts = [];
+    aids.forEach(function (aid) {
+      ((sc.arenas[aid] || {}).objectives || []).forEach(function (o) {
+        var vp = o.vp != null ? Number(o.vp) : 1;
+        count++; total += vp;
+        parts.push((o.name || o.id) + ' ' + vp + ' VP');
+      });
+    });
+    return { count: count, total: total, parts: parts, text: count ? (count + ' 个目标点 · 每轮共 ' + total + ' 分') : '' };
+  };
   UI.sideName = function (side) { return side === 'concord' ? '黑棱帝国' : side === 'apex' ? '高萌联合体' : side === 'heaven' ? '天堂航空' : side === 'railway' ? '天堂铁路' : side === 'draw' ? '平局' : '—'; };
   UI.sideShort = function (side) { return side === 'concord' ? '黑棱' : side === 'apex' ? '高萌' : side === 'heaven' ? '天堂' : side === 'railway' ? '铁路' : side === 'draw' ? '平局' : '—'; };
   UI.sideClass = function (side) { return side === 'concord' ? 'concord' : side === 'apex' ? 'apex' : side === 'heaven' ? 'heaven' : side === 'railway' ? 'railway' : 'neutral'; };
@@ -1111,8 +1125,8 @@
 
   /* ============================== 内容与本地存储 ============================== */
   /* v0.3：内容存档升到 v3，旧 v2 / v1 存档一律忽略（v0.3 设定与用户的天使之羽等修改已并入新默认内容）；v0.27：key 升到 v27，旧 v26 及更早存档忽略；v0.28：key 升到 v28，旧 v27 及更早存档忽略；v0.29：key 升到 v29，旧 v28 及更早存档忽略；v0.30：key 升到 v30，旧 v29 及更早存档忽略 */
-  UI.KEYS = { content: 'xinghai.content.v64', settings: 'xinghai.settings.v1', lastGame: 'xinghai.lastgame.v1' };
-  UI.LEGACY_CONTENT_KEYS = ['xinghai.content.v63', 'xinghai.content.v62', 'xinghai.content.v61', 'xinghai.content.v60', 'xinghai.content.v59', 'xinghai.content.v58', 'xinghai.content.v57', 'xinghai.content.v55', 'xinghai.content.v54', 'xinghai.content.v53', 'xinghai.content.v48', 'xinghai.content.v47', 'xinghai.content.v46', 'xinghai.content.v45', 'xinghai.content.v44', 'xinghai.content.v43', 'xinghai.content.v42', 'xinghai.content.v41', 'xinghai.content.v40', 'xinghai.content.v39', 'xinghai.content.v38', 'xinghai.content.v37', 'xinghai.content.v36', 'xinghai.content.v35', 'xinghai.content.v34', 'xinghai.content.v33', 'xinghai.content.v32', 'xinghai.content.v31', 'xinghai.content.v30', 'xinghai.content.v29', 'xinghai.content.v28', 'xinghai.content.v27', 'xinghai.content.v26', 'xinghai.content.v25', 'xinghai.content.v24', 'xinghai.content.v23', 'xinghai.content.v22', 'xinghai.content.v21', 'xinghai.content.v20', 'xinghai.content.v19', 'xinghai.content.v18', 'xinghai.content.v17', 'xinghai.content.v16', 'xinghai.content.v15', 'xinghai.content.v14', 'xinghai.content.v13', 'xinghai.content.v12', 'xinghai.content.v11', 'xinghai.content.v10', 'xinghai.content.v9', 'xinghai.content.v8', 'xinghai.content.v7', 'xinghai.content.v6', 'xinghai.content.v5', 'xinghai.content.v4', 'xinghai.content.v3', 'xinghai.content.v2', 'xinghai.content.v1'];
+  UI.KEYS = { content: 'xinghai.content.v65', settings: 'xinghai.settings.v1', lastGame: 'xinghai.lastgame.v1' };
+  UI.LEGACY_CONTENT_KEYS = ['xinghai.content.v64', 'xinghai.content.v63', 'xinghai.content.v62', 'xinghai.content.v61', 'xinghai.content.v60', 'xinghai.content.v59', 'xinghai.content.v58', 'xinghai.content.v57', 'xinghai.content.v55', 'xinghai.content.v54', 'xinghai.content.v53', 'xinghai.content.v48', 'xinghai.content.v47', 'xinghai.content.v46', 'xinghai.content.v45', 'xinghai.content.v44', 'xinghai.content.v43', 'xinghai.content.v42', 'xinghai.content.v41', 'xinghai.content.v40', 'xinghai.content.v39', 'xinghai.content.v38', 'xinghai.content.v37', 'xinghai.content.v36', 'xinghai.content.v35', 'xinghai.content.v34', 'xinghai.content.v33', 'xinghai.content.v32', 'xinghai.content.v31', 'xinghai.content.v30', 'xinghai.content.v29', 'xinghai.content.v28', 'xinghai.content.v27', 'xinghai.content.v26', 'xinghai.content.v25', 'xinghai.content.v24', 'xinghai.content.v23', 'xinghai.content.v22', 'xinghai.content.v21', 'xinghai.content.v20', 'xinghai.content.v19', 'xinghai.content.v18', 'xinghai.content.v17', 'xinghai.content.v16', 'xinghai.content.v15', 'xinghai.content.v14', 'xinghai.content.v13', 'xinghai.content.v12', 'xinghai.content.v11', 'xinghai.content.v10', 'xinghai.content.v9', 'xinghai.content.v8', 'xinghai.content.v7', 'xinghai.content.v6', 'xinghai.content.v5', 'xinghai.content.v4', 'xinghai.content.v3', 'xinghai.content.v2', 'xinghai.content.v1'];
   UI.DEFAULT_CONTENT = null;
   UI.masterContent = null;
   UI.content = null;

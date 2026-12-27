@@ -3386,9 +3386,9 @@
       sum += worthOf(ctx, t); n++;
     }
     if (!n) return null;
-    // 魅惑1轮：拿走敌方一回合 + 制造火力/站位差；未 blocked 且 targets>0 就值得施放（尤其2+目标）。
-    // 给较高底分，避免被“跑点/打一枪”的边际价值压过（2AP 的控场价值不是单次伤害）。
-    var value = sum * 1.2 + n * 6 + 24;
+    // 魅惑1轮：拿走敌方一回合 + 制造火力/站位差；未 blocked 且 targets>0 就施放（5目标点地图的跑点价值也不能压过2AP控场）。
+    // 给强底分，确保“预览有可魅惑目标”时优先 52；blocked/无目标仍是 null。
+    var value = sum * 1.2 + n * 6 + 200;
     return { value: value, target: { arenaId: unit.arenaId, x: unit.x, y: unit.y }, targets: pv.targets };
   }
   // ================================================================ v0.5 轨道 AoE（damageByDistance / footprint / 天使反应）

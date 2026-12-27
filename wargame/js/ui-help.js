@@ -1652,7 +1652,8 @@
       '<p class="dim" style="font-size:11px">UI：key <code>xinghai.content.v63</code>（旧 v62 及更早按旧档）；帮助 71 节；v0.62 节保留史实。</p>'
     );
 
-    sec('v64', 'flag', '七十二、v0.64：天堂铁路（铁道兵锁血 / 安妮 8号·35号·52号 / 环轨·护甲·魅惑·冲锋悬赏）· crossover 4 阵营选择 · key v64',
+    sec('v64', 'flag', '七十二、v0.64（历史）：天堂铁路（铁道兵锁血 / 安妮 8号·35号·52号 / 环轨·护甲·魅惑·冲锋悬赏）· crossover 4 阵营选择 · key v64',
+      '<p class="help-callout"><b>v0.65 已更新</b>：联动「异界交汇」改为 <b>5 个目标点</b>（中央信标 2 分 + 四角前哨各 1 分 = 每轮 6 分；仍 8 VP / 6 轮）；高萌联合体全员免疫 52 魅惑（合成人 / 机器人；预览自动排除）。详见「七十三、v0.65」。</p>' +
       '<p><b>v0.64（天堂铁路 / 4 阵营选择）</b>：<b>① 新阵营「天堂铁路」</b>（<code>railway</code>，短名「铁路」，紫罗兰主题 <code>#a855f7 / #ede9fe</code>）：新想定「联动 · 异界交汇」的双方阵营可选 <b>黑棱帝国 / 高萌联合体 / 天堂航空 / 天堂铁路</b>（4 选 1，仍不可镜像；默认仍 <b>天堂航空（A） vs 黑棱帝国（B）</b>）；编成 <code>units 38 / abilities 31 / 想定 6</code>，crossover 的 railway 每方 6 单位；无预备队。<b>② 铁道兵</b>（<code>railway_soldier</code>）：HP <b>22</b> / 甲 <b>3</b> / 闪 <b>5</b> / 移 <b>6</b> / AP <b>2</b> / 占格 <b>7</b>（与主战坦克同 7 格 footprint）/ 步兵班组（吃步兵 cap 5、可占点）；武器「航空步枪」<b>10 发 × 2 伤 / 60% / 射程 8</b>；新字段 <code>lockBlood</code>（被动）：首次受到致命伤后 <b>HP 永久锁定 1</b>、不会死，触发后武器变为 <b>每发 1 伤 / 射程 3</b>（运行时 <code>u.lockBloodActive</code>）；单位卡显示「锁血（被动）」与「锁血已触发 · HP 锁定 1 · 每发 1 伤 / 射程 3」，武器卡/预览随运行时武器自动更新（不会显示能一击杀）。<b>③ 安妮</b>（<code>railway_annie</code>，<code>unique</code> 唯一英雄）：HP <b>28</b> / 甲 3 / 闪 10 / 移 8 / AP 3；武器自卫手枪；三技能：</p>' +
       '<ul>' +
       '<li><b>8号</b>（<code>railway_train8</code>，<code>effect:trainRing</code>）：<b>1 AP / 0 CP / 冷却 2 / 半径 4 / 8 伤 / 持续至第 N+2 轮</b>；以安妮为中心、恰好 4 格的环形轨道；<b>施放时立即</b>对占格碰到环轨的所有单位（<b>敌我皆伤</b>）造成 8 伤；持续期间任何单位移动到环轨上（占格任意一格）立刻再受 8 伤；<code>state.rings</code> 条目 <code>{ownerUid,side,radius,damage,untilRound}</code>；地图紫色环轨高亮（<code>.hl-train</code>，每帧按安妮当前占格重算，安妮死亡/过期消失）；按钮「使用」。</li>' +
@@ -1661,6 +1662,19 @@
       '</ul>' +
       '<p><b>④ UI/其他</b>：4 个阵营按钮在 A/B 两组与固定想定选择器（仅固定想定仍二选一）中显示，2×2 换行；镜像自动交换对 4 选项通用；<code>UI.sideName/Short/Class/Color/Bg</code> 支持 railway；编辑器阵营分组/下拉加 railway 并按 4 方显示场景概览；批次与在线继续排除 <code>factionSelect</code> 的 crossover（railway 只能通过 crossover 选）；帮助 72 节。</p>' +
       '<p class="dim" style="font-size:11px">UI：key <code>xinghai.content.v64</code>（旧 v63 及更早按旧档）；帮助 72 节；v0.63 节保留史实。</p>'
+    );
+
+    sec('v65', 'flag', '七十三、v0.65：联动「异界交汇」5 个目标点（中央信标 2 + 四角前哨各 1 = 每轮 6 分；仍 8VP/6轮）· 高萌全员免疫 52 魅惑（合成人/机器人；预览自动排除）· key v65',
+      '<p><b>v0.65（联动 5 目标点 / 高萌免疫魅惑）</b>：<b>① 联动「异界交汇」改为 5 个目标点</b>：<b>中央信标 (12,8) 2 VP</b>；四角前哨 <b>西北前哨 (7,3)</b>、<b>东北前哨 (17,3)</b>、<b>西南前哨 (7,12)</b>、<b>东南前哨 (17,12)</b> 各 <b>1 VP</b>；共 <b>5 个目标点、每轮合计 6 分</b>（占领规则不变：轮末据点格仅一方单位则得分、争夺/无人不得分）；胜利条件仍 <b>8 VP / 6 轮</b>（<code>vpToWin=8</code>、<code>maxRounds=6</code>），无预备队、无轨道/战区层。场景卡与新对局信息会显示「5 个目标点 · 每轮共 6 分」及目标明细；地图上 5 个据点标记与占点/VP 显示按 <code>objectives</code> 自动生成。<b>② 高萌联合体全员免疫 52 号魅惑</b>：合成人与机器人（apex 全员）不能被 52 号魅惑；引擎 <code>getSermonPreview</code> 的 targets 自动排除 apex，技能卡「可魅惑 N 个目标」会自然更少；黑棱帝国 / 天堂航空 / 天堂铁路仍可被魅惑；不额外显示免疫 trait/横幅。轨道激光反制与冲锋悬赏规则不变（默认地图没有轨道激光，需要在带轨道激光的想定/编辑器中使用）。<b>③ 不变</b>：旧内容 / 旧想定、4 阵营选择（默认仍天堂航空 vs 黑棱帝国）、铁道兵锁血、安妮 8号/35号/52号、天堂航空/铁路主题等全部保留。</p>' +
+      '<table class="help-table"><thead><tr><th>目标点</th><th>坐标</th><th>VP / 轮</th></tr></thead><tbody>' +
+      '<tr><td><b>中央信标</b>（beacon）</td><td class="num">(12,8)</td><td class="num">2</td></tr>' +
+      '<tr><td><b>西北前哨</b>（nw_post）</td><td class="num">(7,3)</td><td class="num">1</td></tr>' +
+      '<tr><td><b>东北前哨</b>（ne_post）</td><td class="num">(17,3)</td><td class="num">1</td></tr>' +
+      '<tr><td><b>西南前哨</b>（sw_post）</td><td class="num">(7,12)</td><td class="num">1</td></tr>' +
+      '<tr><td><b>东南前哨</b>（se_post）</td><td class="num">(17,12)</td><td class="num">1</td></tr>' +
+      '<tr><td><b>合计</b></td><td class="num">5 个目标点</td><td class="num"><b>6</b> / 轮</td></tr>' +
+      '</tbody></table>' +
+      '<p class="dim" style="font-size:11px">UI：key <code>xinghai.content.v65</code>（旧 v64 及更早静默忽略；首页/编辑器不显示旧内容横幅）；帮助 73 节；v0.64 节保留史实。</p>'
     );
 
     var nav = sections.map(function (s, i) {

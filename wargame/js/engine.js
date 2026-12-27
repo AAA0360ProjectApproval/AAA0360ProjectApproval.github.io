@@ -3747,12 +3747,21 @@
     if (blockers.length) return { blocked: true, reason: '附近' + blockers.map(function (u) { return u.name; }).join('、') + '被轨道激光锁定' };
     return { blocked: false, reason: '' };
   }
+  // v0.65：高萌联合体全员免疫 52 号魅惑——Apex 阵营（按当前 side 或模板 side；合成人/机器人一律免疫，机器人不会信教）。
+  // 免疫不是反制：不触发 chargeBounty；仅影响可魅惑目标列表（预览与实际共用本过滤）。
+  function _isCharmImmune(state, u) {
+    if (!u) return false;
+    if (u.side === 'apex') return true;
+    var tpl = state && state.content && state.content.units && state.content.units[u.templateId];
+    return !!(tpl && tpl.side === 'apex');
+  }
   function _sermonCharmTargets(state, annie, radius) {
     var arena = state.arenas[annie.arenaId];
     var out = [];
     ((arena && arena.units) || []).forEach(function (u) {
       if (!u || u.uid === annie.uid || u.arenaId !== annie.arenaId) return;
       if (u.side === annie.side || u.hp <= 0) return;
+      if (_isCharmImmune(state, u)) return;
       if (u.structure || u.autoTurret || u.orbitalDefense || u.mission || u.boarded || u.boardedBy || u.cleared) return;
       if (_unitMinDistance(annie, u) > radius) return;
       out.push(u);
