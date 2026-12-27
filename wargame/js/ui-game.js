@@ -121,6 +121,13 @@
   };
 
   UI.vpTarget = function (G) { return (G && G.campaign && G.campaign.vpToWin) || 0; };
+  /* v0.61：抵近射击有效配置（优先引擎 WG.getCloseRangeAccuracy：显式字段优先，否则通用自动规则） */
+  UI.closeRangeOf = function (wd) {
+    if (!wd) return null;
+    try { if (global.WG && typeof global.WG.getCloseRangeAccuracy === 'function') { var r = global.WG.getCloseRangeAccuracy(wd); if (r && r.range != null && r.bonus != null) return r; } } catch (e) {}
+    if (wd.closeRangeAccuracy && wd.closeRangeAccuracy.range != null && wd.closeRangeAccuracy.bonus != null) return { range: Number(wd.closeRangeAccuracy.range), bonus: Number(wd.closeRangeAccuracy.bonus), auto: false };
+    return null;
+  };
   UI.maxRounds = function (G) { return (G && G.campaign && G.campaign.maxRounds) || 0; };
 
   /* ============================== 顶栏 ============================== */
@@ -2378,9 +2385,10 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
           var fAwayTag = fAwayP < 0 ? '<span class="ign-mini" title="目标为空天战机，且你本次移动远离了它 → 直到它下次移动前对你 −20 命中（已计入命中率）">被远离 −20</span>' : '';
           var steadyTagT = (steadyValU > 0 && tuT) ? (steadyOnU ? '<span class="hit-mini" title="稳态射击 steadyAim：本回合未移动 → 命中 +' + steadyValU + '（已计入命中率）">未移动 +' + steadyValU + '</span>' : '<span class="ign-mini" title="稳态射击 steadyAim 已失效：本回合已移动">steadyAim 失效</span>') : '';
           /* v0.61：抵近射击 closeRangeAccuracy（引擎已给出 closeRangeAccuracyBonus；未给时用 previewAttack 补） */
-          var crCfgT = wd.closeRangeAccuracy || null;
+          var crCfgT = UI.closeRangeOf(wd);
+          var crModeT = crCfgT ? (crCfgT.auto ? '自动' : '自定义') : '';
           var crBonusT = Number(t.closeRangeAccuracyBonus != null ? t.closeRangeAccuracyBonus : (pvT && pvT.closeRangeAccuracyBonus != null ? pvT.closeRangeAccuracyBonus : 0)) || 0;
-          var closeTagT = crCfgT ? (crBonusT > 0 ? '<span class="hit-mini cr-close" title="抵近射击（v0.61）：≤' + crCfgT.range + ' 格命中 +' + crCfgT.bonus + '（已生效；已计入命中率）">抵近 +' + crCfgT.bonus + '（已生效）</span>' : '<span class="ign-mini cr-far" title="抵近射击（v0.61）：≤' + crCfgT.range + ' 格命中 +' + crCfgT.bonus + '；当前距离未生效">抵近 +' + crCfgT.bonus + '（未生效）</span>') : '';
+          var closeTagT = crCfgT ? ((crBonusT > 0 ? '<span class="hit-mini cr-close" title="抵近射击（v0.61/' + crModeT + '）：≤' + crCfgT.range + ' 格命中 +' + crCfgT.bonus + '（已生效；已计入命中率）">抵近 +' + crCfgT.bonus + '（已生效）</span>' : '<span class="ign-mini cr-far" title="抵近射击（v0.61/' + crModeT + '）：≤' + crCfgT.range + ' 格命中 +' + crCfgT.bonus + '；当前距离未生效">抵近 +' + crCfgT.bonus + '（未生效）</span>') + '<span class="cap-mini cr-mode">' + crModeT + '</span>') : '';
           var tuIsAngelT = !!(tuT && tuT.templateId === 'apex_vanguard');
           var baneTagT = (wd.angelBane && tuT) ? (tuIsAngelT ? '<span class="hit-mini" title="圣裁 angelBane：对天使之羽命中 +' + (wd.angelBane.accuracyBonus || 0) + '、全额伤害（已计入命中率）">对天使 +' + (wd.angelBane.accuracyBonus || 0) + ' · 全额</span>' : (wd.angelBane.nonAngelMult != null && Number(wd.angelBane.nonAngelMult) < 1 ? '<span class="cap-mini" title="圣裁 angelBane：对非天使目标伤害 ×' + wd.angelBane.nonAngelMult + '（已计入伤害预览）">非天使 ×' + wd.angelBane.nonAngelMult + '</span>' : '<span class="cap-mini" title="v0.57 圣裁：对非天使目标不再 ×0.25；全额伤害（命中 +20 仍仅对天使）">对非天使 · 全额</span>') + (wd.ignoreInfantryCap ? '<span class="cap-mini" title="v0.57 ignoreInfantryCap：对步兵/机器人不吃单次 5/12 上限，20 点全额打下去">无视步兵单次上限</span>' : '')) : '';
           var huntNowT = tuT ? (Number(tuT.angelHuntPenalty) || 0) : 0;
@@ -2523,7 +2531,7 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
       if (isLaser) notes += '<div class="w-note laser">' + UI.icon('zap') + '激光：目标无掩体时必中（100%）；有掩体按普通公式。烟幕不再硬挡激光——烟幕内目标仍可被命中，但激光伤害 −75%（按掩体 2 计命中）。</div>';
       if (isShipU && wd) notes += '<div class="w-note aa">' + UI.icon('target') + '<b>舰船火力（v0.19）</b>：对<b>空中 / 太空</b>目标命中 <b>+10</b>（原 +20；v0.15 为 +30；已计入目标命中率）；Angel 太空闪避 75 仍按命中公式计算（不因 +10 直接归零/必中）；对地面目标不加。</div>';
       if (steadyValU > 0) notes += '<div class="w-note steady">' + UI.icon('target') + '<b>稳态射击（steadyAim，v0.26）</b>：本回合<b>未移动</b> → 命中 <b>+' + steadyValU + '</b>（当前' + (steadyOnU ? '生效' : '已失效') + '；已计入目标命中率/预览）；本回合一旦移动（任意一次，含免费舰移）即失效；目标列表标「未移动 +' + steadyValU + '」/「steadyAim 失效」。</div>';
-      if (wd && wd.closeRangeAccuracy) notes += '<div class="w-note close-range">' + UI.icon('target') + '<b>抵近射击：≤' + wd.closeRangeAccuracy.range + ' 格命中 +' + wd.closeRangeAccuracy.bonus + '</b>（closeRangeAccuracy，v0.61；目标在 ≤' + wd.closeRangeAccuracy.range + ' 格内 → 命中 +' + wd.closeRangeAccuracy.bonus + '，已计入命中率/预览；目标列表标「抵近 +' + wd.closeRangeAccuracy.bonus + '（已生效）」；超出则标「（未生效）」）；按占格最近距离判断；与稳态射击 / 圣裁等加成都叠加。</div>';
+      if (UI.closeRangeOf(wd)) { var crNote = UI.closeRangeOf(wd); var crNoteMode = crNote.auto ? '自动/通用规则' : '自定义覆盖'; notes += '<div class="w-note close-range">' + UI.icon('target') + '<b>抵近射击：≤' + crNote.range + ' 格命中 +' + crNote.bonus + '</b>（v0.61 · ' + crNoteMode + '；目标在 ≤' + crNote.range + ' 格内 → 命中 +' + crNote.bonus + '，已计入命中率/预览；目标列表标「抵近 +' + crNote.bonus + '（已生效/未生效）」+ 自动/自定义）；按占格最近距离判断；与稳态射击 / 圣裁等加成都叠加。' + (crNote.auto ? '自动规则：range=max(1,round(射程/4))，bonus=clamp(round(20−(基础命中−40)×10/60),10,20)（40%→+20，100%→+10）；不适用于间射/近战/有最小射程武器。' : '显式 closeRangeAccuracy 优先于自动规则。') + '</div>'; }
       if (wd && wd.angelBane) { var baneAccN = wd.angelBane.accuracyBonus != null ? wd.angelBane.accuracyBonus : 20; var baneApN = wd.angelBane.apPenalty != null ? wd.angelBane.apPenalty : 0; var baneMultN = wd.angelBane.nonAngelMult != null ? wd.angelBane.nonAngelMult : null; notes += '<div class="w-note bane">' + UI.icon('target') + '<b>圣裁（angelBane，v0.57）</b>：对<b>天使之羽</b>命中 <b>+' + baneAccN + '</b>' + (baneMultN != null && Number(baneMultN) < 1 ? '；对<b>非天使</b>目标伤害 <b>×' + baneMultN + '</b>（命中 +' + baneAccN + ' 仅对天使；两种加成都已计入目标命中/伤害预览）' : '；对<b>非天使</b>目标<b>不减伤</b>（v0.57 已移除 nonAngelMult ×0.25；命中 +' + baneAccN + ' 仍仅对天使）') + (wd.ignoreInfantryCap ? '；<b>无视步兵/机器人单次上限</b>（<code>ignoreInfantryCap</code>：20 点全额打下去，不再吃单次 5/12 上限）' : '') + '；<b>圣印</b>：命中天使 → 其下次激活 AP−' + baneApN + '（同轮最多累计 −2；下次激活开始时扣 AP 并清零；日志【圣印】）；本武器 ' + (wd.apCost != null ? wd.apCost : 1) + ' AP。</div>'; }
       if (isFighterU) notes += '<div class="w-note fighter">' + UI.icon('target') + '<b>空天战机（v0.17）</b>：本次移动后比起点更接近目标 → 对该目标命中 <b>+15</b>；本次移动后比起点更远离的敌方单位，在你下次移动前对你 <b>−20 命中</b>（目标列表标「接近 +15」/「被远离 −20」；命中率已计入）；武器较弱，主要靠<b>交叉火力支援</b>。</div>';
       if (isAutoHitW) notes += '<div class="w-note auto">' + UI.icon('target') + '<b>必中（v0.14）</b>：命中 = 100；不掷骰、不计算闪避 / 掩体 / 压制 / 警戒 / 转向（必中仍可被「刀劈导弹」等特例处理）。</div>';

@@ -1490,11 +1490,31 @@
     }
     return total;
   }
-  // v0.61：抵近射击加成——目标（占格最近距离）≤ closeRangeAccuracy.range 时命中 +bonus；
-  // 与射程/近战同口径用 _unitMinDistance（边缘距离）。只在武器显式配置时生效；缺省不影响旧武器。
+  // v0.61 追加：通用抵近射击（直瞄 + 非近战 + 远程 range>1 + 无最近射程 minRange=0；显式 closeRangeAccuracy 覆盖）
+  // 距离 = 最大射程/4（四舍五入，至少 1 格）；加成按基础命中率线性：40%→+20、100%→+10，取整并夹在 10~20；
+  // 基础命中越高加成越低。间射（indirect）、近战/range<=1、有最小射程的武器不参与。
+  function _autoCloseRangeAccuracy(weapon) {
+    if (!weapon || weapon.indirect || weapon.melee) return null;
+    var r = Number(weapon.range);
+    if (!(r > 1)) return null;
+    if ((Number(weapon.minRange) || 0) > 0) return null;
+    var acc = Number(weapon.accuracy);
+    if (!isFinite(acc)) acc = 60;
+    acc = Math.max(0, Math.min(100, acc));
+    var range = Math.max(1, Math.round(r / 4));
+    var bonus = Math.max(10, Math.min(20, Math.round(20 - (acc - 40) * 10 / 60)));
+    return { range: range, bonus: bonus, auto: true };
+  }
+  function _effectiveCloseRangeAccuracy(weapon) {
+    if (!weapon) return null;
+    if (weapon.closeRangeAccuracy) return weapon.closeRangeAccuracy;
+    return _autoCloseRangeAccuracy(weapon);
+  }
+  // v0.61：抵近射击加成——目标（占格最近距离）≤ 有效抵近射程时命中 +bonus；
+  // 与射程/近战同口径用 _unitMinDistance（边缘距离）。显式 closeRangeAccuracy 仍优先（如驱逐舰 +30/5 格）；否则用通用规则。
   function _closeRangeAccuracyBonus(state, attacker, target, weapon) {
-    if (!attacker || !target || !weapon || !weapon.closeRangeAccuracy) return 0;
-    var c = weapon.closeRangeAccuracy;
+    if (!attacker || !target || !weapon) return 0;
+    var c = _effectiveCloseRangeAccuracy(weapon);
     var range = Number(c && c.range), bonus = Number(c && c.bonus);
     if (!(range > 0) || !(bonus > 0)) return 0;
     return _unitMinDistance(attacker, target) <= range ? bonus : 0;
@@ -4622,6 +4642,14 @@
     getUnitCells: function (unit) { return _unitCells(unit); },
     unitLayer: function (domain) { return _placeLayer(domain); },
     getUnitMinDistance: function (a, b) { return _unitMinDistance(a, b); },
+    getCloseRangeAccuracy: function (weapon) {
+      if (!weapon) return null;
+      var c = _effectiveCloseRangeAccuracy(weapon);
+      if (!c) return null;
+      var range = Number(c.range), bonus = Number(c.bonus);
+      if (!(range > 0) || !(bonus > 0)) return null;
+      return { range: range, bonus: bonus, auto: !weapon.closeRangeAccuracy };
+    },
     hexToUnitMinDistance: function (cx, cy, unit) { return _hexToUnitMinDistance(cx, cy, unit); },
     getBeams: getBeams,
     getCommandStatus: getCommandStatus,

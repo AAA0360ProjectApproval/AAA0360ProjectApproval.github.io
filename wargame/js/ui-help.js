@@ -240,6 +240,7 @@
       '<ul>' +
       '<li><b>围猎光环</b>：若目标处于敌方单位的 <code>evasionAura</code> 范围内，其<b>有效闪避</b>会先按 <code>max(0, 闪避 − 所有光环之和)</code> 计算，命中率随之提高；多台光环可叠加（见「围猎光环」）。上面的公式适用于普通武器；激光另见下一条。</li>' +
       '<li><b>相邻远程惩罚（v0.27）</b>：用<b>远程武器</b>（<code>!(weapon.melee === true || range ≤ 1)</code>）攻击时，若你与任一<b>敌方单位相邻</b>（同战场存活、未跳帮，最近格距 ≤1，含同格），且<b>目标不是贴身敌人</b>（最近格距 &gt;1）→ 命中 <b>−' + adjRanged27 + '</b>（<code>rules.adjacentRangedPenalty</code>）。目标就是贴身敌人（包括多个贴身敌人之一）→ 不扣；<code>autoHit</code>（必中）与激光无掩体 100% 不变；其余远程（含间射 / 导弹）都扣；同战场按领域内几何距离算，分层不改变距离。命中率已由引擎计入；目标列表标「相邻远程 −' + adjRanged27 + '」。</li>' +
+      '<li><b>通用抵近射击（v0.61）</b>：所有 <code>!indirect</code>、<code>!melee</code>、<code>range&gt;1</code>、<code>minRange=0</code> 的武器，若没有显式 <code>closeRangeAccuracy</code>，自动获得抵近：<code>range=max(1,round(射程/4))</code>、<code>bonus=clamp(round(20−(基础命中−40)×10/60),10,20)</code>（基础命中 40%→+20，100%→+10；越高越低）；目标占格最近距离 ≤ range 时命中加 bonus（与稳态/圣裁等叠加；最终命中仍按闪避、舰船+10、掩体等结算；引擎字段 <code>closeRangeAccuracyBonus</code>）；显式 closeRangeAccuracy 优先（如驱逐舰 +30/5）；不适用于间射、近战、有最小射程武器。UI 武器卡/目标行按 WG.getCloseRangeAccuracy 显示并标「自动/自定义」（旧武器不写字段）。</li>' +
       '<li><b>激光武器</b>：<code>laser:true</code> 的武器，目标无掩体时命中率直接 <b>100%</b>（不受闪避 / 压制 / 警戒惩罚影响）；目标有掩体时按上面的普通公式。<b>v0.8 起烟幕不再硬挡激光</b>：烟幕内目标仍可被命中，但激光伤害 <b>−75%</b>（<code>laserResist:0.75</code>，按掩体 2 计命中；见「激光与烟幕」）。</li>' +
       '<li><b>普通攻击的范围伤害（v0.32）</b>：任何 <code>splash &gt; 0</code> 的武器命中后，除直击外还会在目标锚点格产生半径 <code>splashRadius</code>（默认 1）的范围伤害，基础 <code>splash</code>；范围内所有单位（含主目标、友军、敌军、射手自己）都吃；<b>重叠每多一格 +' + splPct32 + '%</b>（范围与单位占格的重叠格数；单格保底基础；不设上限；只放大范围伤害、直击不放大）；主目标先吃直击、再吃一份范围；范围伤害不吃步兵 cap、不加压制。空中命中时目标以外的地面单位不吃（v0.29）。若目标会<b>刀劈导弹</b>（<code>deflectMissiles</code>），直击伤害为 0，仅结算范围伤害（见「刀劈导弹」）。详见「四十七、v0.32」。</li>' +
       '<li><b>专业防空</b>：<code>antiAir:true</code> 只是标签，不额外乘伤——数值已直接写在伤害上；仍按 targets / maxAltitude 判定能否命中（见「专业防空与导弹」）。</li>' +
@@ -1617,7 +1618,7 @@
       '<tr><td><b>驱逐舰</b></td><td class="num">HP64 / 盾32 / 甲3 / 闪15 / 移9 / 轨道力2 / 4格 / 永警戒 / 击沉1VP</td><td>concord_destroyer；轨道与联动轨道各 +1</td></tr>' +
       '<tr><td><b>重型鱼雷</b></td><td class="num">r14 / 42伤 / 40% / 弹药2 / 导弹 / 溅射4 / 抵近≤5 +30</td><td>可被刀劈（直击 0、仅范围）；2 发；抵近 ≤5 格武器基础 40%→70%，最终仍按目标闪避/舰船+10 结算（对裂星炮船预览 50%）</td></tr>' +
       '<tr><td><b>舰炮 / 近防炮</b></td><td class="num">舰炮 r12 16/65% min3；近防炮 10×6 r3 65% 对地空太 CIWS</td><td>近防炮永警戒/CIWS 可用</td></tr>' +
-      '<tr><td><b>抵近射击</b></td><td class="num">closeRangeAccuracy {range:5,bonus:30}；目标行「已生效/未生效」</td><td>占格最近距离 ≤5；已计入命中率/预览；可与 steadyAim/圣裁叠加</td></tr>' +
+      '<tr><td><b>抵近射击</b></td><td class="num">通用自动：range=max(1,round(射程/4))，bonus=clamp(round(20−(基础命中−40)×10/60),10,20)；显式优先（驱逐舰 +30/5）</td><td>非间射/非近战/射程&gt;1/无最小射程自动；目标行「已生效/未生效」+「自动/自定义」；已计入命中率/预览；可与 steadyAim/圣裁叠加</td></tr>' +
       '<tr><td><b>轨道编成</b></td><td class="num">轨道 +1 驱逐舰 +2 裂星炮船；联动轨道 +1 驱逐舰 +2 裂星炮船</td><td>驱逐舰轨道力 2；炮船数量增加</td></tr>' +
       '</tbody></table>' +
       '<p class="dim" style="font-size:11px">UI：单位卡自动显示驱逐舰面板/武器/永警戒；重型鱼雷行显示导弹/弹药/溅射/抵近射击；目标列「抵近 +30（已生效/未生效）」；编辑器武器表单可编辑抵近射程/命中加成（留空不写空字段）；帮助 69 节；key <code>xinghai.content.v61</code>（旧 v60 及更早按旧档）；v0.60 节保留史实。</p>'

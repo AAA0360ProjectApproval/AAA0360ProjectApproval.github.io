@@ -1298,10 +1298,17 @@
     // v0.45：妖灵噪音威慑——步兵在噪音半径内命中 −15（不叠层；只步兵）
     var noisePen = noisePenaltyFor(ctx, attacker);
     if (noisePen > 0) p -= noisePen;
-    // v0.61：抵近射击——目标占格最近距离 ≤ closeRangeAccuracy.range → 命中 +bonus；
+    // v0.61 通用抵近：目标占格最近距离 ≤ 有效抵近范围 → 命中 +bonus；
+    // 显式 closeRangeAccuracy 优先，否则用引擎通用自动规则（WG.getCloseRangeAccuracy）；
     // 与引擎 _closeRangeAccuracyBonus 同口径；候选落点用 mover（攻击者）/ tx,ty（目标）
-    if (weapon && weapon.closeRangeAccuracy) {
-      var craR = Number(weapon.closeRangeAccuracy.range), craB = Number(weapon.closeRangeAccuracy.bonus);
+    var cra = null;
+    if (typeof WG.getCloseRangeAccuracy === 'function') {
+      try { cra = WG.getCloseRangeAccuracy(weapon); } catch (eCra) { cra = null; }
+    } else if (weapon && weapon.closeRangeAccuracy) {
+      cra = weapon.closeRangeAccuracy;
+    }
+    if (cra) {
+      var craR = Number(cra.range), craB = Number(cra.bonus);
       if (craR > 0 && craB > 0) {
         var craAX = mover ? mover.x : attacker.x, craAY = mover ? mover.y : attacker.y;
         var craAC = unitCellsAt(attacker, craAX, craAY);
