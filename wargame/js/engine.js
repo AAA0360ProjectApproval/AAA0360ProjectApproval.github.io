@@ -232,7 +232,15 @@
     var airAltitude = clamp(opts.altitude != null ? opts.altitude : (tpl.altitude != null ? tpl.altitude : 1), 1, airCap);
     var altitude = 0;
     if (domain === 'air') altitude = airAltitude;
-    var weapons = (tpl.weapons || []).map(function (w) { return Object.assign({}, w); });
+    // v0.61 追加：合成人（铁壁 / 灵能者 / 工程师 / 天使；天使原本已 unlimited）的所有近战/range≤1 攻击
+    // 不再受“每回合一次”的 weaponUsed 限制——只要还有 AP 就能重复使用（重盾冲撞也算近战）。
+    // 机器人（突击/侦察/支援）不是合成人，不在此列；纠缠反应仍每台每回合 1 次。
+    var synthMeleeUnlimited = (type === 'apex_vanguard' || type === 'apex_bulwark' || type === 'apex_mage' || type === 'apex_commander');
+    var weapons = (tpl.weapons || []).map(function (w) {
+      var cw = Object.assign({}, w);
+      if (synthMeleeUnlimited && (w.melee === true || Number(w.range) <= 1)) cw.unlimited = true;
+      return cw;
+    });
     var abilities = (tpl.abilities || []).slice();
     var maxHp = isNum(tpl.hp) ? tpl.hp : 1;
     var maxShield = isNum(tpl.shield) ? tpl.shield : 0;
