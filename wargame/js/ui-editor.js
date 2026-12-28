@@ -21,17 +21,70 @@
     { value: 'blink', label: 'blink · 跃迁' },
     { value: 'heal', label: 'heal · 治疗自身' },
     { value: 'wreckPush', label: 'wreckPush · 推坠舰' },
-    { value: 'launchFighter', label: 'launchFighter · 放飞空天战机（v0.36）' },
-    { value: 'deployTurret', label: 'deployTurret · 布置自动炮塔（v0.35）' },
-    { value: 'salvageCharge', label: 'salvageCharge · 废物利用充能（v0.35）' },
-    { value: 'salvageTurret', label: 'salvageTurret · 旧废物利用（v0.34）' },
-    { value: 'moveBoost', label: 'moveBoost · 开足马力（v0.35）' }
+    { value: 'launchFighter', label: 'launchFighter · 放飞空天战机' },
+    { value: 'deployTurret', label: 'deployTurret · 布置自动炮塔' },
+    { value: 'salvageCharge', label: 'salvageCharge · 废物利用充能' },
+    { value: 'salvageTurret', label: 'salvageTurret · 旧废物利用' },
+    { value: 'moveBoost', label: 'moveBoost · 开足马力' },
+    { value: 'evasionBuff', label: 'evasionBuff · 过载机动（闪避加成）' },
+    { value: 'rangeDebuff', label: 'rangeDebuff · 精神干扰（射程削弱）' },
+    { value: 'markTarget', label: 'markTarget · 目标标记' },
+    { value: 'restoreAP', label: 'restoreAP · 委以重任（回 AP）' },
+    { value: 'sabotage', label: 'sabotage · 断点破坏' },
+    { value: 'boardShip', label: 'boardShip · 跳帮' },
+    { value: 'clearedShipStrike', label: 'clearedShipStrike · 清空舰冲地' },
+    { value: 'trainRing', label: 'trainRing · 8号环轨' },
+    { value: 'umbrella', label: 'umbrella · 35号高防' },
+    { value: 'sermon', label: 'sermon · 52号传教/魅惑' },
+    { value: 'teleportShot', label: 'teleportShot · 瞬移弹' }
   ];
   var TARGETS = [
     { value: 'hex', label: 'hex · 格 / 落点' },
     { value: 'emptyHex', label: 'emptyHex · 空格' },
-    { value: 'self', label: 'self · 自身' }
+    { value: 'self', label: 'self · 自身' },
+    { value: 'unit', label: 'unit · 敌方单位' },
+    { value: 'ship', label: 'ship · 敌方战舰' },
+    { value: 'objective', label: 'objective · 据点' }
   ];
+  /* v0.68：技能编辑参数元数据（全部当前 effect 的字段；friendlyFireWhen/bonusVs/requiresWreckToken/ignoreInfantryCap 走原始 JSON） */
+  var AB_CORE = ['name', 'desc', 'effect', 'apCost', 'cpCost', 'cooldown', 'target', 'usesPerRound', 'enabled'];
+  var AB_RAW_ONLY = ['friendlyFireWhen', 'bonusVs', 'requiresWreckToken', 'ignoreInfantryCap'];
+  var AB_ALREADY = {
+    heal: ['heal', 'shield'],
+    blink: ['range'],
+    strike: ['targetArena', 'range', 'minRange', 'radius', 'damage', 'affects', 'addTerrain', 'terrainRadius', 'requiresOrbitalControl', 'groundOnly', 'targetDomains', 'damageByDistance'],
+    orbitalLaser: ['targetArena', 'radius', 'duration', 'damageByDistance', 'affects', 'requiresOrbitalControl', 'targetDomains'],
+    wreckPush: ['range', 'impactRadius', 'damage', 'terrainRadius', 'terrain', 'affects', 'requiresWreckAdjacent', 'wreckRange']
+  };
+  var AB_PARAMS = {
+    strike: ['directRadius', 'targets', 'sourceArenaType', 'noOrbitalReaction', 'clearedShipOnly', 'selfDive', 'requiresAngel', 'angelRange', 'outOfTurn', 'requiresClearedShipAPZero'],
+    orbitalLaser: ['range', 'minRange', 'damage', 'directRadius', 'impactRadius', 'terrainRadius', 'addTerrain', 'groundOnly', 'targets', 'sourceArenaType', 'noOrbitalReaction', 'clearedShipOnly', 'selfDive', 'requiresAngel', 'angelRange', 'outOfTurn', 'requiresClearedShipAPZero'],
+    wreckPush: ['targetArena', 'minRange', 'radius', 'directRadius', 'addTerrain', 'damageByDistance', 'targetDomains', 'targets', 'requiresOrbitalControl', 'groundOnly', 'sourceArenaType', 'noOrbitalReaction', 'clearedShipOnly', 'selfDive', 'requiresAngel', 'angelRange', 'outOfTurn', 'requiresClearedShipAPZero'],
+    evasionBuff: ['range', 'evasionBonus', 'durationRounds'],
+    rangeDebuff: ['range', 'radius', 'rangeMultiplier', 'minWeaponRange', 'durationRounds', 'affects', 'targetArena'],
+    markTarget: ['range', 'targets', 'markBonus', 'durationRounds', 'targetArena'],
+    restoreAP: ['range', 'apGain', 'oncePerUnit'],
+    sabotage: ['vp', 'range', 'targetArena'],
+    boardShip: ['threshold', 'range', 'targetArena'],
+    clearedShipStrike: ['targetArena', 'range', 'minRange', 'radius', 'damage', 'damageByDistance', 'directRadius', 'impactRadius', 'terrainRadius', 'terrain', 'addTerrain', 'targetDomains', 'targets', 'affects', 'requiresOrbitalControl', 'groundOnly', 'sourceArenaType', 'noOrbitalReaction', 'clearedShipOnly', 'selfDive', 'requiresAngel', 'angelRange', 'outOfTurn', 'requiresClearedShipAPZero'],
+    deployTurret: ['range', 'minRange', 'groundOnly', 'targetTerrain', 'chargeCost'],
+    salvageCharge: ['range', 'minRange', 'groundOnly', 'targetTerrain', 'chargeGain'],
+    salvageTurret: ['range', 'minRange', 'groundOnly', 'targetTerrain'],
+    launchFighter: ['usesPerRound'],
+    moveBoost: ['moveAP', 'evasionBonus'],
+    trainRing: ['radius', 'damage', 'durationRounds', 'affects'],
+    umbrella: ['armorBonus', 'heal', 'hpRegen', 'durationRounds'],
+    sermon: ['radius', 'armorBonus', 'durationRounds', 'charmDurationRounds', 'chargeBountyDurationRounds'],
+    teleportShot: ['targetArena', 'range', 'targets', 'damage', 'ignoreShield', 'ignoreArmor']
+  };
+  var AB_LABELS = {
+    range: '射程（格）', minRange: '最小射程', radius: '半径', damage: '伤害', directRadius: '直击半径', impactRadius: '冲击半径', terrainRadius: '地形半径',
+    targetArena: '目标战场', targets: '目标领域（targets）', targetDomains: '目标领域限制（targetDomains）', affects: '影响对象', terrain: '生成地形（terrain）', addTerrain: '生成地形（addTerrain）', targetTerrain: '目标地形（targetTerrain）',
+    sourceArenaType: '来源战场类型', requiresOrbitalControl: '需要轨道控制权', groundOnly: '仅地面战场', noOrbitalReaction: '不触发轨道反应', clearedShipOnly: '仅清空舰', selfDive: '自坠（selfDive）', requiresAngel: '需要天使', outOfTurn: '回合外可用', angelRange: '天使射程', requiresClearedShipAPZero: '清空舰 AP 0 才可用',
+    durationRounds: '持续回合', charmDurationRounds: '魅惑持续回合', chargeBountyDurationRounds: '冲锋悬赏持续回合', armorBonus: '护甲加成', heal: '治疗', hpRegen: '每轮回血', markBonus: '标记命中加成', moveAP: '额外移动 AP', evasionBonus: '闪避加成', rangeMultiplier: '射程倍率', minWeaponRange: '最低武器射程', apGain: '获得 AP', oncePerUnit: '每单位一次', vp: 'VP', threshold: '跳帮阈值', chargeCost: '充能消耗', chargeGain: '充能获得', ignoreShield: '无视护盾', ignoreArmor: '无视护甲', usesPerRound: '每回合次数', duration: '持续回合（duration）'
+  };
+  var AB_BOOLS = ['requiresOrbitalControl', 'groundOnly', 'noOrbitalReaction', 'clearedShipOnly', 'selfDive', 'requiresAngel', 'outOfTurn', 'requiresClearedShipAPZero', 'requiresWreckAdjacent', 'oncePerUnit', 'ignoreShield', 'ignoreArmor'];
+  var AB_NUMS = ['range', 'minRange', 'radius', 'damage', 'directRadius', 'impactRadius', 'terrainRadius', 'duration', 'durationRounds', 'charmDurationRounds', 'chargeBountyDurationRounds', 'armorBonus', 'heal', 'hpRegen', 'markBonus', 'moveAP', 'evasionBonus', 'rangeMultiplier', 'minWeaponRange', 'apGain', 'vp', 'threshold', 'chargeCost', 'chargeGain', 'usesPerRound', 'angelRange', 'wreckRange', 'shield'];
   var AFFECTS = [
     { value: 'enemies', label: 'enemies · 敌方单位' },
     { value: 'allies', label: 'allies · 友方单位' },
@@ -546,7 +599,7 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
     } else if (eff === 'strike') {
       var anyG = ab.targetArena === 'anyGround';
       h += field({ label: '目标战场', type: 'select', attrs: 'data-ed-ab-field="targetArena"', value: anyG ? 'anyGround' : 'same', options: [{ value: 'same', label: 'same · 当前战场' }, { value: 'anyGround', label: 'anyGround · 任一地面战场（如轨道轰炸）' }] }) +
-        (anyG ? '' : numField('射程（格）', 'data-ed-ab-field="range" data-ed-num="range" min="0" max="99"', ab.range != null ? ab.range : 0, '选择落点的最大距离', 1)) +
+        numField('射程（格）', 'data-ed-ab-field="range" data-ed-num="range" min="0" max="99"', ab.range != null ? ab.range : 0, '选择落点的最大距离（anyGround 也生效）', 1) +
         numField('最小射程', 'data-ed-ab-field="minRange" data-ed-num="minRange" min="0" max="99"', ab.minRange || 0, '0 = 无限制', 1) +
         numField('效果半径', 'data-ed-ab-field="radius" data-ed-num="radius" min="0" max="5"', ab.radius != null ? ab.radius : 0, '落点周围多少格内的单位受影响', 1) +
         numField('伤害', 'data-ed-ab-field="damage" data-ed-num="damage" min="0" max="99"', ab.damage || 0, '先扣护盾再扣生命（受护甲减免）', 1) +
@@ -585,8 +638,60 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
         (ab.requiresWreckToken ? '<div class="field span-4"><span class="field-hint">旧字段 <code>requiresWreckToken</code>（v0.8–v0.39 舰骸标记）仅旧内容兼容保留；v0.40 起隐藏、不再需要/显示（残骸留在原地，无标记）。</span></div>' : '') +
         '<div class="field span-2" style="justify-content:center"><span class="field-hint">v0.40：残骸留在原地（无标记、不自动坠）；须同战场相邻才能推；推后原地残骸消失；无相邻残骸时自动不可用。</span></div>';
     }
+    /* v0.68：其余参数 + 全部 effect 的当前字段（通用字段；已渲染/核心/原始专用键排除） */
+    var alreadyAb = (AB_ALREADY[eff] || []).slice();
+    var declaredAb = (AB_PARAMS[eff] || []).slice();
+    var derivedAb = [];
+    Object.keys(m.abilities || {}).forEach(function (aid2) {
+      var a2 = m.abilities[aid2];
+      if (a2 && a2.effect === eff && aid2 !== id) Object.keys(a2).forEach(function (k2) { derivedAb.push(k2); });
+    });
+    var extraKeys = [];
+    declaredAb.concat(derivedAb).forEach(function (k2) {
+      if (AB_CORE.indexOf(k2) >= 0 || AB_RAW_ONLY.indexOf(k2) >= 0 || alreadyAb.indexOf(k2) >= 0 || extraKeys.indexOf(k2) >= 0) return;
+      extraKeys.push(k2);
+    });
+    var terrainOptsAb = Object.keys(m.terrains || {}).map(function (tid) { return { value: tid, label: (m.terrains[tid].name || tid) + '（' + tid + '）' }; });
+    extraKeys.forEach(function (k2) {
+      var lbl2 = AB_LABELS[k2] || k2;
+      var val2 = ab[k2];
+      if (k2 === 'targets' || k2 === 'targetDomains') {
+        var attr2 = k2 === 'targets' ? 'data-ed-ab-targets' : 'data-ed-ab-targetdom';
+        var arr2 = Array.isArray(val2) ? val2 : [];
+        h += '<div class="field span-4"><span class="field-label">' + esc(lbl2) + '（不勾选 = 不限制；targets = 可打击领域）</span><div class="ed-targets" style="margin-top:0;padding-top:0;border-top:0">' + ['ground', 'air', 'space'].map(function (dom2) {
+          return '<label class="ed-target-check"><input type="checkbox" ' + attr2 + '="' + dom2 + '"' + (arr2.indexOf(dom2) >= 0 ? ' checked' : '') + '><span>' + esc(UI.domainName(dom2)) + '（' + dom2 + '）</span></label>';
+        }).join('') + '</div></div>';
+        return;
+      }
+      if (k2 === 'damageByDistance') {
+        h += field({ label: lbl2 + '（按距离伤害）', hint: '逗号分隔：中心 / 环1 / 环2 …，如 12,4；留空 = 用「伤害」', span: 4, attrs: 'data-ed-ab-distance placeholder="12,4"', value: Array.isArray(val2) ? val2.join(', ') : '' });
+        return;
+      }
+      if (k2 === 'affects') { h += field({ label: lbl2, type: 'select', attrs: 'data-ed-ab-field="affects"', value: val2 || 'enemies', options: AFFECTS }); return; }
+      if (k2 === 'targetArena') { h += field({ label: lbl2, type: 'select', attrs: 'data-ed-ab-field="targetArena"', value: val2 || 'same', options: [{ value: 'same', label: 'same · 当前战场' }, { value: 'anyGround', label: 'anyGround · 任一地面战场' }] }); return; }
+      if (k2 === 'sourceArenaType') { h += field({ label: lbl2, type: 'select', attrs: 'data-ed-ab-field="sourceArenaType"', value: val2 || '', options: [{ value: '', label: '（无限制）' }, { value: 'orbit', label: 'orbit · 轨道层' }, { value: 'theater', label: 'theater · 战区' }, { value: 'tactical', label: 'tactical · 战术层' }] }); return; }
+      if (k2 === 'terrain' || k2 === 'addTerrain' || k2 === 'targetTerrain') {
+        var top2 = (k2 === 'terrain') ? terrainOptsAb.slice() : [{ value: '', label: '（不限制 / 不改）' }].concat(terrainOptsAb);
+        h += field({ label: lbl2, type: 'select', attrs: 'data-ed-ab-field="' + k2 + '"', value: val2 != null ? val2 : (k2 === 'terrain' ? 'wreck' : ''), options: top2 });
+        return;
+      }
+      if (AB_BOOLS.indexOf(k2) >= 0 || typeof val2 === 'boolean') {
+        h += '<div class="field span-2" style="justify-content:center">' + toggle(lbl2, 'data-ed-ab-bool="' + k2 + '"', !!val2, '') + '</div>';
+        return;
+      }
+      if (AB_NUMS.indexOf(k2) >= 0 || typeof val2 === 'number') {
+        h += numField(lbl2, 'data-ed-ab-field="' + k2 + '" data-ed-num="' + k2 + '" min="0" max="999"', val2 != null ? val2 : '', '', 1);
+        return;
+      }
+      h += field({ label: lbl2, attrs: 'data-ed-ab-field="' + k2 + '"', value: val2 != null ? String(val2) : '' });
+    });
     h += '</div></div>';
-    h += '<div class="ed-note-bar" style="margin:14px 0 0">' + UI.icon('info') + '效果实现：strike 范围伤害（可改地形）；blink 跃迁至空格；heal 仅自身；wreckPush 消费一艘待处理坠舰。冷却按轮结算。</div>';
+    var rawSnapAb = JSON.stringify(ab, null, 2);
+    st._abRawSnap = rawSnapAb;
+    h += '<div class="ed-section" data-ed-ab-raw-wrap><div class="ed-section-title"><h4>' + UI.icon('sliders') + '原始 JSON（高级）</h4><span class="es-note">整段技能对象；显式点击「应用 JSON」才生效（JSON.parse 校验；支持任意额外字段）</span></div>' +
+      '<textarea class="input" data-ed-ab-raw rows="12" spellcheck="false" style="width:100%;min-height:190px;font-family:var(--mono);font-size:11px;line-height:1.5">' + esc(rawSnapAb) + '</textarea>' +
+      '<div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn btn-sm" data-ed-action="apply-ab-raw">' + UI.icon('check') + '应用 JSON</button><span class="field-hint">解析失败或不是对象时会提示并保持原技能不变；应用后保留当前技能 id。</span></div></div>';
+    h += '<div class="ed-note-bar" style="margin:14px 0 0">' + UI.icon('info') + 'v0.68：全部 21 个 effect 的参数均可见可改；friendlyFireWhen / bonusVs / requiresWreckToken / ignoreInfantryCap 等旧/稀疏字段仍通过上方「原始 JSON」编辑。冷却按轮结算。</div>';
     return h;
   };
 
@@ -901,6 +1006,18 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
       else abT.targetDomains = pickedT;
       st.applyNow(); st.render(); return;
     }
+    if (t.hasAttribute('data-ed-ab-targets')) {
+      /* v0.68：技能 targets（可打击领域）复选框组 */
+      var abTg = m.abilities[st.abilityId]; if (!abTg) return;
+      var pickedTg = [];
+      UI.$$('[data-ed-ab-targets]').forEach(function (b) {
+        if (b.checked) { var dmTg = b.getAttribute('data-ed-ab-targets'); if (UI.DOMAIN_ORDER.indexOf(dmTg) >= 0 && pickedTg.indexOf(dmTg) < 0) pickedTg.push(dmTg); }
+      });
+      pickedTg.sort(function (a, b) { return UI.DOMAIN_ORDER.indexOf(a) - UI.DOMAIN_ORDER.indexOf(b); });
+      if (!pickedTg.length) { try { delete abTg.targets; } catch (e) { abTg.targets = undefined; } }
+      else abTg.targets = pickedTg;
+      st.applyNow(); st.render(); return;
+    }
     if (t.hasAttribute('data-ed-ab-distance')) {
       /* 按距离伤害：逗号分隔的数字数组（中心/环1/环2…） */
       var abD = m.abilities[st.abilityId]; if (!abD) return;
@@ -1011,7 +1128,14 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
         if (af === 'friendlyFireWhen' && !t.value) { try { delete ab.friendlyFireWhen; } catch (e) { ab.friendlyFireWhen = undefined; } }
         // 切换效果时自动配对目标类型，并补齐必要默认值
         if (af === 'effect') {
-          var targetMap = { heal: 'self', blink: 'emptyHex', strike: 'hex', wreckPush: 'hex', orbitalLaser: 'hex' };
+          /* v0.68：全部 effect 的目标类型自动配对 */
+          var targetMap = {
+            heal: 'self', blink: 'emptyHex', strike: 'hex', wreckPush: 'hex', orbitalLaser: 'hex',
+            launchFighter: 'self', deployTurret: 'hex', salvageCharge: 'hex', salvageTurret: 'hex',
+            moveBoost: 'self', evasionBuff: 'self', rangeDebuff: 'self', markTarget: 'unit',
+            restoreAP: 'self', sabotage: 'objective', boardShip: 'ship', clearedShipStrike: 'hex',
+            trainRing: 'self', umbrella: 'self', sermon: 'self', teleportShot: 'unit'
+          };
           if (targetMap[t.value]) ab.target = targetMap[t.value];
           if (t.value === 'strike' && ab.targetArena == null) ab.targetArena = 'same';
           if (t.value === 'wreckPush' && ab.terrain == null) ab.terrain = 'wreck';
@@ -1031,8 +1155,14 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
         st.applyNow(); st.render(); return;
       }
       if (t.type === 'checkbox') { ab[af] = t.checked; st.applyNow(); st.render(); return; }
-      t.value = ab[af] == null ? '' : ab[af];
-      st.flush(); return;
+      /* v0.68：文本 / 数字 / textarea 的 change 也落盘（不依赖 input 事件） */
+      var isNumAb2 = t.hasAttribute('data-ed-num');
+      var av2;
+      if (isNumAb2) { av2 = st.clampNum(t.value, t.getAttribute('min'), t.getAttribute('max')); if (av2 == null) return; }
+      else av2 = t.value;
+      ab[af] = av2;
+      if (af === 'name') st.syncName(av2 || st.abilityId);
+      st.applyNow(); return;
     }
     if (t.hasAttribute('data-ed-ab-bool')) {
       var ab2 = m.abilities[st.abilityId]; if (!ab2) return;
@@ -1115,6 +1245,7 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
       case 'fp-add-shape': st.addShape(); return;
       case 'fp-del-shape': st.delShape(); return;
       case 'fp-default': st.setDefaultShape(); return;
+      case 'apply-ab-raw': st.applyAbilityRaw(); return;
       default: return;
     }
   };
@@ -1300,6 +1431,34 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
     };
     reader.onerror = function () { UI.toast('读取文件失败。', 'error'); };
     reader.readAsText(file, 'utf-8');
+  };
+
+  /* v0.68：原始 JSON 应用（校验 JSON / 对象 / 基本字段；保持 abilityId，不破坏其它技能） */
+  st.applyAbilityRaw = function () {
+    var m = master(); if (!m || !m.abilities) return;
+    var ta = UI.$('[data-ed-ab-raw]'); if (!ta) return;
+    if (st._abRawSnap != null && ta.value === st._abRawSnap) { UI.toast('原始 JSON 没有改动，未覆盖当前技能', 'info', { duration: 2400 }); return; }
+    if (st._abRawSnap != null && st.abilityId != null && m.abilities[st.abilityId] && JSON.stringify(m.abilities[st.abilityId]) !== st._abRawSnap) UI.toast('提示：标签字段已改动，应用原始 JSON 将覆盖这些改动', 'warn', { duration: 3200 });
+    var parsed;
+    try { parsed = JSON.parse(ta.value); } catch (e) {
+      UI.toast('原始 JSON 解析失败：' + ((e && e.message) || e) + '（未改动当前技能）', 'error', { duration: 4600 });
+      return;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      UI.toast('原始 JSON 必须是一个技能对象（不是数组 / 数字 / 字符串）；未改动当前技能', 'error', { duration: 4200 });
+      return;
+    }
+    if (typeof parsed.name !== 'string' || !parsed.name.trim() || typeof parsed.effect !== 'string' || !parsed.effect.trim()) {
+      UI.toast('技能对象至少需要字符串字段 name 与 effect；未改动当前技能', 'error', { duration: 4200 });
+      return;
+    }
+    var aid = st.abilityId;
+    if (!aid || !m.abilities[aid]) { UI.toast('当前没有选中的技能，未应用', 'warn'); return; }
+    try { delete parsed.id; } catch (e2) {}
+    m.abilities[aid] = parsed;
+    st.applyNow();
+    st.render();
+    UI.toast('已应用原始 JSON 到技能「' + aid + '」', 'ok', { duration: 2400 });
   };
 
   // 供页面其他部分调用
