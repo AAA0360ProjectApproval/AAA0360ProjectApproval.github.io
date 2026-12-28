@@ -3306,7 +3306,8 @@
     var base = ab.effect === 'wreckPush' ? (10 + cp * 8) : (7 + cp * 11);
     return base / (0.65 + 0.55 * ctx.w.ability);
   }
-  // v0.63：天堂航空「瞬移弹」（teleportShot）——直接 HP 伤害，无视盾/甲/步兵 cap。
+  // v0.63：天堂航空「瞬移弹」（teleportShot）——直接 HP 伤害，无视盾/甲。
+  // v0.67：受步兵单发上限影响（除非旧内容显式 ignoreInfantryCap:true）；射程变短后只信引擎 getAbilityTargets。
   // 目标只信引擎 getAbilityTargets；按期望直接 HP 伤害×worth + 击杀奖励 + 通用目标权重估值。
   function bestTeleportShot(ctx, unit, info, ab) {
     var state = ctx.state;
@@ -3321,7 +3322,11 @@
       if (!tb || !tb.targetUid) continue;
       var t = WG.getUnit(state, tb.targetUid);
       if (!t || t.hp <= 0 || t.boarded || t.arenaId !== unit.arenaId) continue;
-      var hpLoss = Math.min(dmg, t.hp); // 直接 HP：不扣盾、不扣甲、不受步兵 cap
+      var hpLoss = Math.min(dmg, t.hp); // 直接 HP：不扣盾、不扣甲；v0.67 起受步兵 cap
+      if (ab.ignoreInfantryCap !== true && t.infantry) {
+        var tpCap = t.infantryDamageCap != null ? t.infantryDamageCap : 12;
+        if (tpCap > 0) hpLoss = Math.min(hpLoss, tpCap);
+      }
       if (!(hpLoss > 0)) continue;
       var worth = worthOf(ctx, t);
       var v = hpLoss * worth;
@@ -5579,6 +5584,7 @@
     if (effect === 'moveBoost') return bestMoveBoost(ctx, u, info, ab);
     if (effect === 'markTarget') return bestMarkTarget(ctx, u, info, ab);
     if (effect === 'rangeDebuff') return bestSpiritJam(ctx, u, info, ab);
+    if (effect === 'teleportShot') return bestTeleportShot(ctx, u, info, ab); // v0.67：测试用估值（步兵 cap/射程）
     return null;
   }
 

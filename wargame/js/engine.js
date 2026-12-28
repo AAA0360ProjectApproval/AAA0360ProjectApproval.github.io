@@ -3751,10 +3751,12 @@
     return { blocked: false, reason: '' };
   }
   // v0.65：高萌联合体全员免疫 52 号魅惑——Apex 阵营（按当前 side 或模板 side；合成人/机器人一律免疫，机器人不会信教）。
+  // v0.67：指挥车 / 拟造圣骑 / 陆行巡洋舰本身也不受魅惑（按模板；即使附近反制之外也排除）。
   // 免疫不是反制：不触发 chargeBounty；仅影响可魅惑目标列表（预览与实际共用本过滤）。
   function _isCharmImmune(state, u) {
     if (!u) return false;
     if (u.side === 'apex') return true;
+    if (['concord_cmd', 'concord_paladin', 'concord_landcruiser'].indexOf(u.templateId) >= 0) return true;
     var tpl = state && state.content && state.content.units && state.content.units[u.templateId];
     return !!(tpl && tpl.side === 'apex');
   }
@@ -3933,12 +3935,18 @@
       result.targetUid = mu.uid; result.marked = true; result.markedUntilRound = mu.markedUntilRound; result.markBonus = mu.markedBonus;
       _log(state, '【标记】' + unit.name + ' 标记了 ' + mu.name + '：' + SIDE_NAMES[unit.side] + ' 对其攻击命中 +' + mu.markedBonus + '（至第 ' + mu.markedUntilRound + ' 轮结束）', { type: 'ability', side: unit.side });
     } else if (ab.effect === 'teleportShot') {
-      // v0.63：瞬移弹——直接对目标 HP 造成 ab.damage；无视护盾/护甲/步兵 cap；不掷命中、不压制、不溅射。
+      // v0.63：瞬移弹——直接对目标 HP 造成 ab.damage；无视护盾/护甲；不掷命中、不压制、不溅射。
+      // v0.67：受步兵单发上限影响（ab.ignoreInfantryCap === true 仅保留给旧快照/特例；当前内容已移除该字段）。
       var tmu = getUnit(state, target.targetUid);
       if (!tmu) return { ok: false, error: '瞬移弹目标不存在' };
       var tDmg = ab.damage != null ? Math.max(0, roundInt(Number(ab.damage))) : 0;
       var tNoShield = ab.ignoreShield !== false;
       var tNoArmor = ab.ignoreArmor !== false;
+      var tCap = 0;
+      if (ab.ignoreInfantryCap !== true && tmu.infantry) {
+        tCap = tmu.infantryDamageCap != null ? tmu.infantryDamageCap : 12;
+        if (tCap > 0 && tDmg > tCap) tDmg = tCap;
+      }
       var tRes = _damageUnit(state, tmu, tDmg, unit.side, { ignoreShield: tNoShield, ignoreArmor: tNoArmor });
       result.targetUid = tmu.uid;
       result.targetName = tmu.name;
@@ -3948,7 +3956,8 @@
       result.killed = !!tRes.killed;
       result.ignoreShield = tNoShield;
       result.ignoreArmor = tNoArmor;
-      result.ignoreInfantryCap = ab.ignoreInfantryCap !== false;
+      result.ignoreInfantryCap = ab.ignoreInfantryCap === true;
+      result.infantryCap = tCap || undefined;
       result.lockBlood = !!tRes.lockBlood;
       result.lockBloodActive = !!tRes.lockBloodActive;
       _log(state, unit.name + ' 使用「' + ab.name + '」：瞬移弹穿过护盾与装甲命中 ' + tmu.name + '（穿甲/无视护盾，HP-' + tRes.hpDamage + '）' + (tRes.killed ? ' → 击毁' : '（HP ' + tmu.hp + '/' + tmu.maxHp + '）'), { type: 'ability', side: unit.side });
