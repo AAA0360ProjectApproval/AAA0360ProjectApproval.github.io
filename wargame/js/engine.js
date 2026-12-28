@@ -328,6 +328,7 @@
       wreckOnDeath: tpl.wreckOnDeath != null ? !!tpl.wreckOnDeath : (domains.length === 1 && domains[0] === 'space'),
       deflectMissiles: !!tpl.deflectMissiles,
       orbitalReaction: !!tpl.orbitalReaction,
+      overdrawOnLethal: !!tpl.overdrawOnLethal, // v0.71：任意致命伤害自动透支保命（天使之羽）
       commandNode: !!tpl.commandNode,
       flagship: !!tpl.flagship,
       turret: !!tpl.turret,
@@ -1931,26 +1932,58 @@
     }
     return true;
   }
+  // v0.71 天使之羽「透支灵能」：任意一次 HP 伤害足以致死时自动发动。
+  // 规则：扣完护盾/护甲后的身体伤害若 >= 当前 HP → 本次 HP 伤害减半（四舍五入）；下次行动 AP −2（可累计）；闪避减半至本轮+1。
+  // 每个独立伤害事件各判定一次（多段每段、范围每次命中、直击与自溅射分别）；减半后仍致死则照常死亡。
+  // 口径开关：目标须带 overdrawOnLethal（v0.71 天使之羽）。opts.legacyAngelKiller=true 仅供天使歼击炮兼容旧快照
+  // （旧内容没有该字段时，仍按 v0.8 只在天使歼击炮致死时触发）。
+  // 注意：hpRaw 是**未按当前 HP 截断**的本次身体伤害（如 HP20 吃 29：29→15，而不是 20→10）；条件与减半都按它算。
+  function _applyOverdrawOnLethal(state, target, hpRaw, opts) {
+    opts = opts || {};
+    var raw = Math.max(0, Number(hpRaw) || 0);
+    var eligible = !!(target && target.hp > 0 && (target.overdrawOnLethal === true || opts.legacyAngelKiller === true));
+    if (!eligible || raw < target.hp) return { hpLoss: Math.min(target.hp, Math.max(0, roundInt(raw))), overdraw: false, overdrawRawHpLoss: 0 };
+    var halved = Math.max(0, roundInt(raw / 2));
+    var actual = Math.min(target.hp, halved);
+    target.nextApPenalty = (target.nextApPenalty || 0) + 2;
+    target.evasionDebuffUntil = state.round + 1;
+    _log(state, '【透支灵能】' + target.name + ' 受到致命伤害，自动透支保命：本次 HP 伤害 ' + Math.round(raw) + ' → ' + halved + '（减半，实际扣 HP ' + actual + '）；下次行动 AP −2（累计 −' + target.nextApPenalty + '），闪避减半至第 ' + target.evasionDebuffUntil + ' 轮', { type: 'ability', side: target.side });
+    return { hpLoss: actual, overdraw: true, overdrawRawHpLoss: raw };
+  }
+  // v0.71：攻击结果里汇总透支（主目标 / 范围单位 / 每个单位触发次数）。
+  function _addOverdrawResult(result, uid, name, d, isCenter) {
+    if (!result || !d || !d.overdraw) return;
+    if (!result.overdrawTargets) result.overdrawTargets = [];
+    var rec = null;
+    for (var i = 0; i < result.overdrawTargets.length; i++) {
+      if (result.overdrawTargets[i].uid === uid) { rec = result.overdrawTargets[i]; break; }
+    }
+    if (!rec) {
+      rec = { uid: uid, name: name, count: 0, cost: 0, rawHpLoss: 0 };
+      result.overdrawTargets.push(rec);
+    }
+    rec.count += 1; rec.cost += 2; rec.rawHpLoss += Number(d.overdrawRawHpLoss) || 0;
+    result.overdrawAny = true;
+    if (isCenter) {
+      result.overdraw = true;
+      result.overdrawCount = (result.overdrawCount || 0) + 1;
+      result.overdrawCost = (result.overdrawCost || 0) + 2;
+    }
+  }
   // v0.8 天使歼击炮：伤害 > 剩余护盾/2 → 护盾过载清空，身体伤害 = 伤害 - 剩余护盾/2（不扣护甲）。
-  // 天使可透支灵能：身体伤害会致死时自动触发（v0.8 策略），伤害减半，下次行动 AP-2，1 回合内闪避减半。
+  // 天使可透支灵能：身体伤害会致死时自动触发（v0.8 策略；v0.71 起任意致命伤害均可触发），伤害减半，下次行动 AP-2，1 回合内闪避减半。
   function _damageAngelKiller(state, target, amount, killerSide) {
     var dmg = Math.max(0, roundInt(amount || 0));
     var sh = target.shield || 0;
     if (dmg <= sh / 2) return _damageUnit(state, target, dmg, killerSide);
     var body = dmg - sh / 2;
-    var lethal = body >= target.hp;
-    var overdraw = lethal;
-    if (overdraw) {
-      body = Math.round(body / 2);
-      target.nextApPenalty = (target.nextApPenalty || 0) + 2;
-      target.evasionDebuffUntil = state.round + 1;
-    }
     target.shield = 0;
-    var hpLoss = Math.min(target.hp, Math.max(0, roundInt(body)));
+    var od = _applyOverdrawOnLethal(state, target, body, { legacyAngelKiller: true });
+    var hpLoss = od.hpLoss;
     target.hp = Math.max(0, target.hp - hpLoss);
     var killed = target.hp <= 0;
     if (killed) _destroyUnit(state, target, killerSide);
-    return { damage: dmg, shieldDamage: sh, hpDamage: hpLoss, killed: killed, overload: true, overloadBody: hpLoss, overdraw: overdraw };
+    return { damage: dmg, shieldDamage: sh, hpDamage: hpLoss, killed: killed, overload: true, overloadBody: hpLoss, overdraw: od.overdraw, overdrawCost: od.overdraw ? 2 : 0, overdrawRawHpLoss: od.overdrawRawHpLoss };
   }
   // v0.64：有效护甲（base armor + 技能护甲 buff；灵能无视全部技能护甲；ignoreArmor 归零）。
   function _effectiveArmor(state, unit, opts) {
@@ -1998,7 +2031,12 @@
     var hpBeforeArmor = pierce + remain;
     // v0.64：护甲用有效护甲（含技能 buff）；opts.ignoreArmor 归零；opts.psychic 只看基础护甲。
     var effArmor = _effectiveArmor(state, target, opts);
-    var hpLoss = Math.min(target.hp, Math.max(0, hpBeforeArmor - effArmor));
+    var bodyRaw = Math.max(0, hpBeforeArmor - effArmor);
+    var hpLoss = Math.min(target.hp, bodyRaw);
+    // v0.71：任意致命伤害均可触发透支（目标带 overdrawOnLethal）；旧快照无该字段则不触发。
+    // 传入未截断的身体伤害 bodyRaw：减半按实际来伤算（HP20 吃 29 → 29/2=15，而非 20/2=10）。
+    var od = _applyOverdrawOnLethal(state, target, bodyRaw);
+    hpLoss = od.hpLoss;
     var lockTriggered = false;
     if (target.lockBlood) {
       var lb = target.lockBlood || {};
@@ -2033,7 +2071,7 @@
     }
     var killed = target.hp <= 0;
     if (killed) _destroyUnit(state, target, killerSide);
-    return { damage: dmg, shieldDamage: absorbed, hpDamage: hpLoss, killed: killed, shieldPierced: pierce > 0 ? Math.min(pierce, hpBeforeArmor) : 0, lockBlood: lockTriggered, lockBloodActive: !!target.lockBloodActive };
+    return { damage: dmg, shieldDamage: absorbed, hpDamage: hpLoss, killed: killed, shieldPierced: pierce > 0 ? Math.min(pierce, hpBeforeArmor) : 0, lockBlood: lockTriggered, lockBloodActive: !!target.lockBloodActive, overdraw: od.overdraw, overdrawCost: od.overdraw ? 2 : 0, overdrawRawHpLoss: od.overdraw ? od.overdrawRawHpLoss : 0 };
   }
   // v0.64 魅惑/固定/悬赏/环形轨道的清理辅助。
   function _restoreCharmedUnit(state, u, why) {
@@ -2360,10 +2398,13 @@
       if (weapon.bonusVsInfantry && u.infantry) amount = Math.max(1, Math.round(amount * Math.max(1, Number(weapon.bonusVsInfantry))));
       // v0.64：灵能武器的范围伤害同样无视技能护甲（星火术直击/溅射口径一致）。
       var d = _damageUnit(state, u, amount, attacker.side, { psychic: _isPsychicAttack(attacker, weapon) });
+      var isCenter = u.uid === target.uid;
+      _addOverdrawResult(result, u.uid, u.name, d, isCenter);
       result.splashTargets.push({
-        uid: u.uid, name: u.name, isTarget: u.uid === target.uid,
+        uid: u.uid, name: u.name, isTarget: isCenter,
         overlap: overlaps, extraOverlap: extra, factor: Math.round(factor * 100) / 100,
-        damage: d.damage, shieldDamage: d.shieldDamage, hpDamage: d.hpDamage, killed: d.killed
+        damage: d.damage, shieldDamage: d.shieldDamage, hpDamage: d.hpDamage, killed: d.killed,
+        overdraw: !!d.overdraw, overdrawCount: d.overdraw ? 1 : 0
       });
     });
     return result.splashTargets;
@@ -2724,7 +2765,8 @@
       splash: profile.values.length ? profile.values[0] : 0, splashRadius: profile.radius,
       splashProfile: { enabled: true, radius: profile.radius, values: profile.values.slice() },
       splashAirOnly: !!((opts && opts.airHit) || target.domain === 'air' || target.domain === 'space'),
-      splashOverlapBonus: _splashOverlapBonus(state), splashTargets: [], wideShieldArea: []
+      splashOverlapBonus: _splashOverlapBonus(state), splashTargets: [], wideShieldArea: [],
+      overdraw: false, overdrawCount: 0, overdrawCost: 0, overdrawAny: false, overdrawTargets: []
     };
     if (weapon.cooldown) attacker.weaponCooldown[weaponIndex] = state.round + weapon.cooldown;
     // v0.12 同格自伤（整次攻击只判一次；自伤量沿用旧式：导弹巢仍 10；触发即返回、不结算范围）
@@ -2733,6 +2775,7 @@
       if (selfRoll <= 25) {
         var sfDmg = Math.max(1, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * _directSegments(weapon, shots) * 0.5));
         var sd = _damageUnit(state, attacker, sfDmg, attacker.side, { psychic: _isPsychicAttack(attacker, weapon) });
+        _addOverdrawResult(result, attacker.uid, attacker.name, sd, true);
         result.selfHit = true; result.hit = false; result.selfRoll = selfRoll; result.damage = sd.damage;
         result.shieldDamage = sd.shieldDamage; result.hpDamage = sd.hpDamage; result.selfKilled = sd.killed;
         _log(state, (opts.overwatch ? '【警戒】' : '') + attacker.name + ' 在同格近战中用「' + weapon.name + '」攻击 ' + target.name + '：**误伤自己**（自伤判定 ' + selfRoll + '≤25），自身承受 ' + sfDmg + ' 伤害' + (sd.killed ? ' → 被击毁' : '（HP ' + attacker.hp + '/' + attacker.maxHp + '）'), { type: 'attack', side: attacker.side });
@@ -2784,7 +2827,7 @@
     if (infCap) result.infantryCap = infCap;
     var dmgOpts = { ignoreShield: !!(weapon.ignoreShieldVsShip && centerTarget.ship), shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0, psychic: _isPsychicAttack(attacker, weapon) };
     if (weapon.shieldPierce != null && Number(weapon.shieldPierce) > 0) result.shieldPierce = Math.max(0, Math.min(1, Number(weapon.shieldPierce)));
-    var direct = { damage: 0, shieldDamage: 0, hpDamage: 0, killed: false };
+    var direct = { damage: 0, shieldDamage: 0, hpDamage: 0, killed: false, overdraw: false, overdrawCount: 0 };
     var deflected = !!(weapon.missile && centerTarget && centerTarget.deflectMissiles);
     var directOnce = (weapon.laser || weapon.angelKiller) && shots > 1;
     var directDone = false;
@@ -2817,11 +2860,15 @@
               if (weapon.angelKiller && centerTarget.orbitalReaction) {
                 var ak = _damageAngelKiller(state, centerTarget, dmg, attacker.side);
                 direct.damage += ak.damage; direct.shieldDamage += ak.shieldDamage; direct.hpDamage += ak.hpDamage; direct.killed = direct.killed || ak.killed;
-                result.overload = !!ak.overload; result.overloadBody = ak.overloadBody || 0; result.overdraw = !!ak.overdraw; result.overdrawCost = ak.overdraw ? 2 : 0;
+                if (ak.overdraw) { direct.overdraw = true; direct.overdrawCount += 1; }
+                _addOverdrawResult(result, centerTarget.uid, centerTarget.name, ak, true);
+                result.overload = !!ak.overload; result.overloadBody = ak.overloadBody || 0;
               } else {
                 var singleDmg = infCap ? Math.min(dmg, infCap) : dmg;
                 var one = _damageUnit(state, centerTarget, singleDmg, attacker.side, dmgOpts);
                 direct.damage += one.damage; direct.shieldDamage += one.shieldDamage; direct.hpDamage += one.hpDamage; direct.killed = direct.killed || one.killed;
+                if (one.overdraw) { direct.overdraw = true; direct.overdrawCount += 1; }
+                _addOverdrawResult(result, centerTarget.uid, centerTarget.name, one, true);
               }
               directHits += 1; directDone = true;
             }
@@ -2844,7 +2891,7 @@
               overlap: info.overlap, cellDamage: info.cellDamage,
               chance: _calcHitChance(state, attacker, u, weapon, opts),
               rolls: (function () { var a = []; for (var zi = 0; zi < shots; zi++) a.push(null); return a; })(),
-              hits: 0, damage: 0, shieldDamage: 0, hpDamage: 0, killed: false
+              hits: 0, damage: 0, shieldDamage: 0, hpDamage: 0, killed: false, overdraw: false, overdrawCount: 0
             };
             splashOrder.push(rec);
           }
@@ -2854,6 +2901,8 @@
             rec.hits += 1; areaHit = true;
             var sd2 = _damageUnit(state, u, rec.cellDamage, attacker.side, { psychic: _isPsychicAttack(attacker, weapon) });
             rec.damage += sd2.damage; rec.shieldDamage += sd2.shieldDamage; rec.hpDamage += sd2.hpDamage;
+            if (sd2.overdraw) { rec.overdraw = true; rec.overdrawCount += 1; }
+            _addOverdrawResult(result, u.uid, u.name, sd2, u.uid === centerTarget.uid);
             if (sd2.killed) { rec.killed = true; splashKills += 1; }
           }
         });
@@ -2878,7 +2927,7 @@
     result.hpDamage = direct.hpDamage + (targetRec ? targetRec.hpDamage : 0);
     result.killed = direct.killed || !!(targetRec && targetRec.killed);
     // 旧“直击后效果”：中心至少真正直击一次才触发（刀劈/广域全吞不触发）；整次只一次
-    result.direct = { damage: direct.damage, shieldDamage: direct.shieldDamage, hpDamage: direct.hpDamage, killed: direct.killed };
+    result.direct = { damage: direct.damage, shieldDamage: direct.shieldDamage, hpDamage: direct.hpDamage, killed: direct.killed, overdraw: !!direct.overdraw, overdrawCount: direct.overdrawCount || 0 };
     if (directHits > 0 && centerTarget && centerTarget.hp > 0) {
       if (weapon.angelBane && (weapon.angelBane.apPenalty || 0) > 0 && centerTarget.templateId === 'apex_vanguard') {
         var huntWant = Math.max(0, Math.floor(weapon.angelBane.apPenalty || 0));
@@ -2918,7 +2967,7 @@
     if (splashOrder.length) {
       txt += '：' + splashOrder.map(function (e) {
         return e.name + '：压 ' + e.overlap + ' 格，每命中合计 ' + e.cellDamage + '（各格 P 之和，不乘格数）× 命中 ' + e.hits + '/' + shots + '（' + e.chance + '%，掷 ' + _v2RollsText(e.rolls) + '）' +
-          (e.damage || e.shieldDamage || e.hpDamage ? ' → 护盾-' + e.shieldDamage + ' HP-' + e.hpDamage : '') + (e.killed ? ' 击毁' : '');
+          (e.damage || e.shieldDamage || e.hpDamage ? ' → 护盾-' + e.shieldDamage + ' HP-' + e.hpDamage : '') + (e.killed ? ' 击毁' : '') + (e.overdraw ? '【透支×' + (e.overdrawCount || 1) + '】' : '');
       }).join('；');
     } else {
       txt += '：无单位压到溅射格';
@@ -2926,7 +2975,8 @@
     if (weapon.angelBane && result.angelBaneReduced) txt += '【圣裁：非天使目标伤害×' + ((weapon.angelBane && weapon.angelBane.nonAngelMult != null) ? weapon.angelBane.nonAngelMult : 0.25) + '】';
     if (result.angelHuntApPenalty > 0) txt += '【圣印：' + centerTarget.name + ' 下次激活 AP-' + result.angelHuntApPenalty + '（累计 -' + (centerTarget.angelHuntPenalty || result.angelHuntApPenalty) + '）】';
     if (result.overload) txt += '【护盾过载】';
-    if (result.overdraw) txt += '【透支灵能：下次AP-2，闪避减半1回合】';
+    if (result.overdraw) txt += '【透支灵能' + ((result.overdrawCount || 0) > 1 ? '×' + result.overdrawCount : '') + '：下次AP-' + (2 * (result.overdrawCount || 1)) + '，闪避减半1回合】';
+    if (result.overdrawAny && !result.overdraw) txt += '【范围中有单位透支】';
     if (supAdded > 0) txt += ' 压制+' + supAdded;
     if (result.knockback) {
       if (result.knockback.moved > 0) txt += '【击退：' + centerTarget.name + ' 被推至 (' + centerTarget.x + ',' + centerTarget.y + ')，' + result.knockback.moved + ' 格】';
@@ -2975,7 +3025,8 @@
       closeRangeAccuracyBonus: _closeRangeAccuracyBonus(state, attacker, target, weapon),
       angelBaneReduced: false, angelBaneBonus: 0, angelHuntApPenalty: 0,
       shieldPierce: 0,
-      adjacentRangedPenalty: _adjacentRangedPenalty(state, attacker, target, weapon)
+      adjacentRangedPenalty: _adjacentRangedPenalty(state, attacker, target, weapon),
+      overdraw: false, overdrawCount: 0, overdrawCost: 0, overdrawAny: false, overdrawTargets: []
     };
     if (weapon.cooldown) attacker.weaponCooldown[weaponIndex] = state.round + weapon.cooldown; // v0.8 发射后下一轮禁射
     // v0.14 广域护盾：范围外远程攻击 → 不掷命中/不计规避护甲，全额扣盾（不溢出；护盾归零后失效）。
@@ -3010,6 +3061,7 @@
       if (selfRoll <= 25) {
         var sfDmg = Math.max(1, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * directSegments * 0.5));
         var sd = _damageUnit(state, attacker, sfDmg, attacker.side, { psychic: _isPsychicAttack(attacker, weapon) });
+        _addOverdrawResult(result, attacker.uid, attacker.name, sd, true);
         result.selfHit = true; result.hit = false; result.selfRoll = selfRoll; result.damage = sd.damage;
         result.shieldDamage = sd.shieldDamage; result.hpDamage = sd.hpDamage; result.selfKilled = sd.killed;
         _log(state, (opts.overwatch ? '【警戒】' : '') + attacker.name + ' 在同格近战中用「' + weapon.name + '」攻击 ' + target.name + '：**误伤自己**（自伤判定 ' + selfRoll + '≤25），自身承受 ' + sfDmg + ' 伤害' + (sd.killed ? ' → 被击毁' : '（HP ' + attacker.hp + '/' + attacker.maxHp + '）'), { type: 'attack', side: attacker.side });
@@ -3077,6 +3129,7 @@
     // v0.53：穿盾只作用于直击的每段伤害（范围伤害仍按普通结算）；记录在结果里便于 UI/日志/审计。
     if (weapon.shieldPierce != null && Number(weapon.shieldPierce) > 0) result.shieldPierce = Math.max(0, Math.min(1, Number(weapon.shieldPierce)));
     var d;
+    var directOverdrawCount = 0;
     if (multi) {
       var rawSum = 0, shSum = 0, hpSum = 0, killedAny = false;
       for (var mi = 0; mi < shots; mi++) {
@@ -3088,25 +3141,28 @@
         if (shotDmg <= 0) break;
         var one = _damageUnit(state, target, shotDmg, attacker.side, dmgOpts);
         rawSum += one.damage; shSum += one.shieldDamage; hpSum += one.hpDamage;
+        if (one.overdraw) { directOverdrawCount += 1; _addOverdrawResult(result, target.uid, target.name, one, true); }
         if (one.killed) { killedAny = true; break; }
       }
-      d = { damage: rawSum, shieldDamage: shSum, hpDamage: hpSum, killed: killedAny };
+      d = { damage: rawSum, shieldDamage: shSum, hpDamage: hpSum, killed: killedAny, overdraw: directOverdrawCount > 0, overdrawCount: directOverdrawCount };
       result.damage = d.damage; result.shieldDamage = d.shieldDamage; result.hpDamage = d.hpDamage; result.killed = d.killed;
     } else if (weapon.angelKiller && target.orbitalReaction) {
-      // v0.8 天使歼击炮：护盾过载 + 身体伤害 + 天使透支灵能（只在身体伤害会致死时自动触发）。
+      // v0.8 天使歼击炮：护盾过载 + 身体伤害 + 天使透支灵能（v0.71 起任意致命伤害均可触发；旧快照仅本路径）。
       var ak = _damageAngelKiller(state, target, dmg, attacker.side);
       d = ak;
       result.damage = ak.damage; result.shieldDamage = ak.shieldDamage; result.hpDamage = ak.hpDamage; result.killed = ak.killed;
-      result.overload = !!ak.overload; result.overloadBody = ak.overloadBody || 0; result.overdraw = !!ak.overdraw; result.overdrawCost = ak.overdraw ? 2 : 0;
+      if (ak.overdraw) { directOverdrawCount += 1; _addOverdrawResult(result, target.uid, target.name, ak, true); }
+      result.overload = !!ak.overload; result.overloadBody = ak.overloadBody || 0;
     } else {
       var singleDmg = infCap ? Math.min(dmg, infCap) : dmg;
       d = _damageUnit(state, target, singleDmg, attacker.side, dmgOpts);
       result.damage = d.damage; result.shieldDamage = d.shieldDamage; result.hpDamage = d.hpDamage; result.killed = d.killed;
+      if (d.overdraw) { directOverdrawCount += 1; _addOverdrawResult(result, target.uid, target.name, d, true); }
     }
     // v0.32：普通攻击的范围伤害（直击之外结算；主目标也作为范围内单位吃一份基础范围伤害；范围伤害不吃步兵 cap、不加压制）
     var splashEntries = null;
     if (weapon.splash != null && weapon.splash > 0) {
-      result.direct = { damage: result.damage, shieldDamage: result.shieldDamage, hpDamage: result.hpDamage, killed: result.killed };
+      result.direct = { damage: result.damage, shieldDamage: result.shieldDamage, hpDamage: result.hpDamage, killed: result.killed, overdraw: directOverdrawCount > 0, overdrawCount: directOverdrawCount };
       splashEntries = _applySplashArea(state, attacker, target, weapon, result, opts);
       var targetSplash = null;
       for (var spi = 0; spi < splashEntries.length; spi++) if (splashEntries[spi].uid === target.uid) { targetSplash = splashEntries[spi]; break; }
@@ -3157,7 +3213,8 @@
     if (result.angelBaneReduced) txt += '【圣裁：非天使目标伤害×' + ((weapon.angelBane && weapon.angelBane.nonAngelMult != null) ? weapon.angelBane.nonAngelMult : 0.25) + '】';
     if (result.angelHuntApPenalty > 0) txt += '【圣印：' + target.name + ' 下次激活 AP-' + result.angelHuntApPenalty + '（累计 -' + (target.angelHuntPenalty || result.angelHuntApPenalty) + '）】';
     if (result.overload) txt += '【护盾过载】';
-    if (result.overdraw) txt += '【透支灵能：下次AP-2，闪避减半1回合】';
+    if (result.overdraw) txt += '【透支灵能' + ((result.overdrawCount || 0) > 1 ? '×' + result.overdrawCount : '') + '：下次AP-' + (2 * (result.overdrawCount || 1)) + '，闪避减半1回合】';
+    if (result.overdrawAny && !result.overdraw) txt += '【范围中有单位透支】';
     if (supAdded > 0) txt += '压制+' + supAdded + ' ';
     txt += d.killed ? '→ 击毁' : ('（HP ' + target.hp + '/' + target.maxHp + '）');
     if (result.knockback) {
@@ -3342,7 +3399,8 @@
       angelApPenalty: (weapon.angelBane && target.templateId === 'apex_vanguard') ? (weapon.angelBane.apPenalty || 0) : 0,
       apCost: acPv.cost, baseApCost: acPv.baseCost, meleeDiscount: acPv.discount,
       shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0,
-      adjacentRangedPenalty: _adjacentRangedPenalty(state, unit, target, weapon) };
+      adjacentRangedPenalty: _adjacentRangedPenalty(state, unit, target, weapon),
+      overdrawOnLethal: target.overdrawOnLethal === true };
     if (pvV2) {
       pv.splashProfile = { enabled: true, radius: pvSp.radius, values: pvSp.values.slice() };
       pv.splashSelf = { overlap: pvV2Self.overlap, cellDamage: pvV2Self.cellDamage };
@@ -4181,7 +4239,8 @@
   function _resolveWreckImpact(state, wreck, arenaId, tx, ty, opts) {
     opts = opts || {};
     var arena = state.arenas[arenaId];
-    if (!arena) return { affected: 0 };
+    if (!arena) return { affected: 0, overdrawAny: false, overdrawTargets: [] };
+    var wrResult = { affected: 0, overdrawAny: false, overdrawTargets: [] };
     var radius = opts.impactRadius != null ? opts.impactRadius : (wreck.impactRadius != null ? wreck.impactRadius : 1);
     var tRadius = opts.terrainRadius != null ? opts.terrainRadius : (wreck.terrainRadius != null ? wreck.terrainRadius : 1);
     var terrain = opts.terrain || wreck.terrain || 'wreck';
@@ -4199,6 +4258,7 @@
       var dist = _hexToUnitMinDistance(tx, ty, u);
       var dmgU = dbd ? (dbd[Math.min(dist, dbd.length - 1)] || 0) : damage;
       var d = _damageUnit(state, u, dmgU, killerSide);
+      _addOverdrawResult(wrResult, u.uid, u.name, d, false);
       var s = u.name + '（距' + dist + '，' + dmgU + '伤）' + '：';
       if (d.shieldDamage > 0) s += '护盾-' + d.shieldDamage + ' ';
       if (d.hpDamage > 0) s += 'HP-' + d.hpDamage + ' ';
@@ -4211,7 +4271,8 @@
       (parts.length ? parts.join('；') : '未波及单位') +
       (changed.length ? '；生成 ' + changed.length + ' 格 ' + ((state.content.terrains[terrain] && state.content.terrains[terrain].name) || terrain) + ' 地形' : ''),
       { type: 'wreck', side: killerSide });
-    return { affected: victims.length };
+    wrResult.affected = victims.length;
+    return wrResult;
   }
   function _autoCrashWrecks(state) {
     if (!state.pendingWrecks.length) return;
@@ -4322,6 +4383,7 @@
       var lr = _laserResistOf(state, u);
       if (lr > 0) dmgU = Math.round(dmgU * (1 - lr)); // v0.8 烟雾激光减伤
       var d = _damageUnit(state, u, dmgU, beam.side);
+      _addOverdrawResult(result, u.uid, u.name, d, false);
       var s = u.name + '（距' + dist + '，' + dmgU + '伤）' + '：';
       if (d.shieldDamage > 0) s += '护盾-' + d.shieldDamage + ' ';
       if (d.hpDamage > 0) s += 'HP-' + d.hpDamage + ' ';
@@ -4636,6 +4698,7 @@
         if (tCap > 0 && tDmg > tCap) tDmg = tCap;
       }
       var tRes = _damageUnit(state, tmu, tDmg, unit.side, { ignoreShield: tNoShield, ignoreArmor: tNoArmor });
+      _addOverdrawResult(result, tmu.uid, tmu.name, tRes, true);
       result.targetUid = tmu.uid;
       result.targetName = tmu.name;
       result.damage = tRes.damage;
@@ -4799,6 +4862,7 @@
         var extra = (ab.bonusVs && isNum(ab.bonusVs[u.templateId])) ? ab.bonusVs[u.templateId] : 0;
         var dmgU = dmgByDist ? (dmgByDist[Math.min(dist, dmgByDist.length - 1)] || 0) : (damage + extra);
         var d = _damageUnit(state, u, dmgU, unit.side);
+        _addOverdrawResult(result, u.uid, u.name, d, false);
         var s = u.name + '（距' + dist + '，' + dmgU + '伤）' + '：';
         if (extra) s += '（对' + u.name + ' +' + extra + '）';
         if (d.shieldDamage > 0) s += '护盾-' + d.shieldDamage + ' ';
@@ -4851,6 +4915,8 @@
       result.laser = true;
       result.affected = tick.affected;
       result.reactions = tick.reactions || [];
+      result.overdrawAny = !!tick.overdrawAny;
+      result.overdrawTargets = tick.overdrawTargets || [];
       if (ab.requiresOrbitalControl) state.stats[unit.side].orbitalLasers += 1;
     } else if (ab.effect === 'boardShip') {
       // v0.53 跳帮：2AP，进入“剩余 HP < 最大HP×1/4”的邻近敌方战舰；不再要求天使累计近战伤害。
@@ -5031,6 +5097,8 @@
       result.wreckId = wreck.id;
       result.wreckName = wreck.name;
       result.affected = imp && imp.affected != null ? imp.affected : (result.affected || 0);
+      result.overdrawAny = !!(imp && imp.overdrawAny);
+      result.overdrawTargets = (imp && imp.overdrawTargets) || [];
     } else if (ab.effect === 'clearedShipStrike') {
       var csArenaId = target.arenaId || '';
       var csArena = state.arenas[csArenaId];
@@ -5066,6 +5134,8 @@
       result.shipUid = unit.uid; result.shipName = unit.name;
       result.targetArenaId = csArenaId; result.target = { x: target.x, y: target.y };
       result.affected = csImp && csImp.affected != null ? csImp.affected : 0;
+      result.overdrawAny = !!(csImp && csImp.overdrawAny);
+      result.overdrawTargets = (csImp && csImp.overdrawTargets) || [];
       result.clearedShipLoss = 1; result.noKillVP = true;
       if (ab.requiresAngel) _log(state, '【清空舰】' + (csAngel ? csAngel.name : '附近的天使之羽') + ' 释放陨星之手，把已无 AP 的被清空战舰「' + unit.name + '」砸向 ' + (csArena.name || csArenaId), { type: 'ability', side: csSide });
     } else {

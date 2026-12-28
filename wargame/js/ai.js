@@ -895,23 +895,38 @@
     var hpD2 = Math.min(target.hp, Math.max(0, Math.round(body)));
     return { shieldDamage: sh, hpDamage: hpD2, kills: hpD2 >= target.hp, overdraw: overdraw, overload: true };
   }
+  // v0.71（最终）：hpLoss 必须是“未按当前 HP 截断”的 raw 身体伤害（扣盾/甲后）。
+  // 致命判定 raw >= hp；触发后本次 HP 伤害 = Math.round(raw/2)（不是 round(hp/2)）：
+  //   HP5 吃 10 → 5（仍死）；HP20 吃 29 → 15（剩5）；HP20 吃 40 → 20（仍死）。
+  // 旧内容无 overdrawOnLethal 时完全不触发（旧 AK 过载仍由 angelKillerParts 单独处理）。
+  function overdrawOnLethalHp(target, hpLoss) {
+    var raw = Math.max(0, Number(hpLoss) || 0);
+    var hp = Math.max(0, Number(target && target.hp) || 0);
+    if (target && target.overdrawOnLethal === true && hp > 0 && raw >= hp) {
+      var afterRaw = Math.round(raw / 2);
+      return { hpDamage: Math.min(hp, afterRaw), kills: afterRaw >= hp, overdraw: true, overdrawCost: 2, overdrawRawHpLoss: raw };
+    }
+    var kept = Math.min(hp, raw);
+    return { hpDamage: kept, kills: raw >= hp, overdraw: false, overdrawCost: 0, overdrawRawHpLoss: raw };
+  }
   // 一次命中的实际伤害结果（含刀劈导弹/天使歼击炮；不含 laserResist，由调用方乘）。
   function damageParts(weapon, target, attacker) {
     var ak = angelKillerParts(weapon, target);
-    if (ak) return { shieldDamage: ak.shieldDamage, hpDamage: ak.hpDamage, kills: ak.kills, overdraw: ak.overdraw };
+    if (ak) return { shieldDamage: ak.shieldDamage, hpDamage: ak.hpDamage, kills: ak.kills, overdraw: ak.overdraw, overdrawCost: ak.overdraw ? 2 : 0, overdrawRawHpLoss: ak.overdrawRawHpLoss };
     if (weapon.missile && target.deflectMissiles) {
       var sp = isNum(weapon.splash) ? Math.max(0, weapon.splash) : 0;
       var sh = Math.min(target.shield || 0, sp);
       var hp = Math.min(target.hp, Math.max(0, sp - sh - (target.armor || 0)));
-      return { shieldDamage: sh, hpDamage: hp, kills: hp >= target.hp, overdraw: false };
+      return { shieldDamage: sh, hpDamage: hp, kills: hp >= target.hp, overdraw: false, overdrawCost: 0, overdrawRawHpLoss: hp };
     }
     var dmg = attackerShotDamage(weapon, attacker, target);
     var cap = target.infantry ? (target.infantryDamageCap != null ? target.infantryDamageCap : 12) : 0;
     if (cap) dmg = Math.min(dmg, cap); // v0.14 步兵单次受伤上限（先封顶再盾/甲）；v0.57 ignoreInfantryCap 武器不吃
     var ignoreSh = !!(weapon.ignoreShieldVsShip && target.ship); // v0.14 对舰无视护盾（护甲仍生效）
     var sh2 = ignoreSh ? 0 : Math.min(target.shield || 0, dmg);
-    var hp2 = Math.min(target.hp, Math.max(0, dmg - sh2 - (target.armor || 0)));
-    return { shieldDamage: sh2, hpDamage: hp2, kills: hp2 >= target.hp, overdraw: false };
+    var raw2 = Math.max(0, dmg - sh2 - (target.armor || 0)); // 不按当前 HP 截断；helper 用 raw/2
+    var od2 = overdrawOnLethalHp(target, raw2);
+    return { shieldDamage: sh2, hpDamage: od2.hpDamage, kills: od2.kills, overdraw: od2.overdraw, overdrawCost: od2.overdrawCost, overdrawRawHpLoss: od2.overdrawRawHpLoss };
   }
   // v0.10 多段：每段独立命中/盾/甲；返回期望盾伤/HP伤/击杀概率（单段/特殊走 damageParts 等价）。避免对导弹刀劈/天使歼击炮拆段。
   function expectedDamage(weapon, target, p, attacker) {
@@ -937,9 +952,12 @@
           nxt[k] = (nxt[k] || 0) + pr * (1 - p); // miss
           var shAbs = ignoreShM ? 0 : Math.min(sh, dmg);
           var rem = dmg - shAbs;
-          var hpLoss = Math.min(hp, Math.max(0, rem - armor));
+          var hpLossRaw = Math.max(0, rem - armor); // 不先按当前 hp 截断：透支按 raw/2
+          // v0.71：每段/发是独立 HP 伤害事件；致命→本次 raw/2、可能不死，下一段继续用剩余 hp 判断
+          var odShot = overdrawOnLethalHp({ hp: hp, overdrawOnLethal: target.overdrawOnLethal }, hpLossRaw);
+          var hpLoss = odShot.hpDamage;
           eSh += pr * p * shAbs; eHp += pr * p * hpLoss;
-          if (hp - hpLoss <= 0) { killP += pr * p; } // 击杀：剩余段不再结算
+          if (hp - hpLoss <= 0) { killP += pr * p; } // 击杀（含减半后仍致死）：剩余段不再结算
           else { var nk = (sh - shAbs) + '|' + (hp - hpLoss); nxt[nk] = (nxt[nk] || 0) + pr * p; }
         }
         states = nxt;
@@ -2002,8 +2020,10 @@
     var sh = Math.min(target.shield || 0, dmg);
     var rem = dmg - sh;
     var armor = target.armor || 0;
-    var hpLoss = Math.min(target.hp, Math.max(0, rem - armor));
-    var kills = (rem - armor) >= target.hp;
+    var rawHp = Math.max(0, rem - armor);
+    var odS = overdrawOnLethalHp(target, rawHp); // v0.71：致命→减半；可能不死
+    var hpLoss = odS.hpDamage;
+    var kills = odS.kills;
     return (hpLoss * worth + sh * worth * 0.3 + (kills ? worth * 1.8 : 0)) * sign;
   }
   function pairKills(weapon, target, ctx, hitChance, attacker) {
@@ -2018,13 +2038,13 @@
     if (weapon.missile && target.deflectMissiles) {
       var sp = isNum(weapon.splash) ? Math.max(0, weapon.splash) : 0;
       var sh0 = Math.min(target.shield || 0, sp);
-      return (sp - sh0 - (target.armor || 0)) >= target.hp;
+      return overdrawOnLethalHp(target, Math.max(0, sp - sh0 - (target.armor || 0))).kills;
     }
     var dmg = attackerShotDamage(weapon, attacker, target); // v0.14 步兵火力因子
     if (target.infantry) dmg = Math.min(dmg, target.infantryDamageCap != null ? target.infantryDamageCap : 12); // v0.14 步兵上限
     if (ctx && weapon.laser) dmg = Math.round(dmg * (1 - terrainLaserResist(ctx.content, ctx.arena, target.x, target.y))); // v0.8 烟幕减伤
     var sh = (weapon.ignoreShieldVsShip && target.ship) ? 0 : Math.min(target.shield || 0, dmg); // v0.14 对舰无视护盾
-    return (dmg - sh - (target.armor || 0)) >= target.hp;
+    return overdrawOnLethalHp(target, Math.max(0, dmg - sh - (target.armor || 0))).kills;
   }
   // v0.30：压制价值换算。每层压制让被压制者命中 −rules.suppressionPenalty（v0.29:5 → v0.30:8）；
   // 每层压制价值按 suppressionPenalty×0.22 计（5→1.1、8→1.76）；武器自身压制项 (0.5+0.3×suppression)
@@ -2114,8 +2134,10 @@
     var sh = (weapon.ignoreShieldVsShip && target.ship) ? 0 : Math.min(target.shield || 0, dmg); // v0.14 对舰无视护盾
     var rem = dmg - sh;
     var armor = target.armor || 0;
-    var hpLoss = Math.min(target.hp, Math.max(0, rem - armor));
-    var kills = (rem - armor) >= target.hp;
+    var rawHpLoss = Math.max(0, rem - armor);
+    var odD = overdrawOnLethalHp(target, rawHpLoss); // v0.71：普通致命→减半，可能不杀；不再高估击杀
+    var hpLoss = odD.hpDamage;
+    var kills = odD.kills;
     var val = p * hpLoss * worth + p * sh * worth * 0.3;
     // v0.45：被毁会 spawn（妖灵→铁壁）时，击杀价值扣掉新单位价值，不把妖灵当一次性
     var killW = worth;
@@ -2369,7 +2391,9 @@
       if (chS < 0) return false;
       var shotsS = Math.max(1, Math.floor(wp.shots || 1));
       var pS = Math.max(0, Math.min(1, chS / 100));
-      return pS * cellDmgS * shotsS >= (unit.hp || 0);
+      var expS = pS * cellDmgS * shotsS;
+      if (unit.overdrawOnLethal === true && expS >= (unit.hp || 0)) expS = Math.round(expS / 2); // raw/2
+      return expS >= (unit.hp || 0);
     }
     if (wp.missile && target.deflectMissiles) return false; // 刀劈导弹另有估值
     var sp = isNum(wp.splash) ? Math.max(0, wp.splash) : 0;
@@ -2383,6 +2407,7 @@
     var dmg = Math.round(sp * (1 + Math.max(0, overlap - 1) * bonus));
     var sh = Math.min(unit.shield || 0, dmg);
     var hpDmg = Math.max(0, dmg - sh - (unit.armor || 0));
+    if (unit.overdrawOnLethal === true && hpDmg >= (unit.hp || 0)) hpDmg = Math.round(hpDmg / 2); // raw/2
     return hpDmg >= (unit.hp || 0);
   }
   // 当前站位下、引擎认可的合法攻击（含命中率/射界/视线与动态 AP 折扣）。
@@ -5689,6 +5714,24 @@
   }
 
   // 调试/自检：AI 对一次攻击的期望价值（v0.4 含刀劈导弹 splash 规则）。仅供测试核对。
+  // v0.71 调试：单次伤害/多段期望/贪心击杀判定（验证普通致命被透支减半后不再当击杀）。
+  function debugDamageParts(state, attackerUid, targetUid, wi) {
+    var a = WG.getUnit(state, attackerUid), t = WG.getUnit(state, targetUid);
+    if (!a || !t || !a.weapons[wi]) return null;
+    return damageParts(a.weapons[wi], t, a);
+  }
+  function debugExpectedDamage(state, attackerUid, targetUid, wi, hitChance) {
+    var a = WG.getUnit(state, attackerUid), t = WG.getUnit(state, targetUid);
+    if (!a || !t || !a.weapons[wi]) return null;
+    var hc = hitChance == null ? 100 : Number(hitChance);
+    return expectedDamage(a.weapons[wi], t, hc / 100, a);
+  }
+  function debugPairKills(state, attackerUid, targetUid, wi, hitChance) {
+    var a = WG.getUnit(state, attackerUid), t = WG.getUnit(state, targetUid);
+    if (!a || !t || !a.weapons[wi]) return false;
+    var ctx = buildCtx(state, a.side, resolveDoctrine(a.side, null), a.arenaId);
+    return pairKills(a.weapons[wi], t, ctx, hitChance == null ? 100 : Number(hitChance), a);
+  }
   // v0.70 调试：按格独立范围的明细（每单位自己的命中率/每格叠加/各发数；总值用于测试）。
   function debugSplashV2(state, attackerUid, targetUid, wi) {
     var attacker = WG.getUnit(state, attackerUid), target = WG.getUnit(state, targetUid);
@@ -5910,6 +5953,9 @@
     _debugIdealRange: debugIdealRange,
     _debugAttackValue: debugAttackValue,
     _debugSplashV2: debugSplashV2,
+    _debugDamageParts: debugDamageParts,
+    _debugExpectedDamage: debugExpectedDamage,
+    _debugPairKills: debugPairKills,
     _debugStrike: debugStrike,
     _debugReactionSteps: debugReactionSteps,
     _debugEval: debugEval,

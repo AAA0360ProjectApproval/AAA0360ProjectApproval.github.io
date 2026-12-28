@@ -90,6 +90,24 @@
         if (opts.toast) opts.toast += ' · ' + dTxt;
         else { opts.toast = dTxt + '（详见日志）'; opts.toastType = 'ok'; opts.duration = 4200; }
       }
+      /* v0.71：任意来源触发透支（技能/自伤/广域/刀劈等未在上方 toast 写明的路径）——从新日志补一句，
+         已有攻击 toast 自带「透支」文案时不重复。 */
+      var odLogs = newLogs.filter(function (le) { return le && /【透支灵能】/.test(le.text || ''); });
+      if (odLogs.length && !(opts.toast && /透支/.test(opts.toast))) {
+        var odCounts = {};
+        odLogs.forEach(function (le) {
+          var m = /【透支灵能】(.+?) 受到致命伤害/.exec(le.text || '');
+          var nm = m ? m[1] : '目标';
+          odCounts[nm] = (odCounts[nm] || 0) + 1;
+        });
+        var odParts = Object.keys(odCounts).map(function (nm) {
+          var c = odCounts[nm];
+          return nm + (c > 1 ? '×' + c : '') + '（下次 AP −' + (2 * c) + '）';
+        });
+        var odAuto = '【透支灵能】' + odParts.join('、') + ' 触发保命：本次 HP 伤害减半，闪避减半 1 回合';
+        if (opts.toast) { opts.toast += ' · ' + odAuto; opts.toastType = 'warn'; opts.duration = Math.max(opts.duration || 0, 5400); }
+        else { opts.toast = odAuto; opts.toastType = 'warn'; opts.duration = 5400; }
+      }
       if (UI.state.selectedUid) {
         var u = WG.getUnit(G, UI.state.selectedUid);
         if (!u || !UI.isActionable(u)) UI.state.selectedUid = null;
@@ -166,6 +184,22 @@
     return UI.afterEngineCall(res, mvOpts);
   };
 
+  /* v0.71：透支灵能结果短句（任意来源的致命伤害；攻击/技能结果通用）。
+     结果可带 overdrawTargets[{name,count,cost}]；否则退回到主目标 overdraw 字段。 */
+  UI.overdrawText = function (res) {
+    if (!res || !(res.overdraw || res.overdrawAny || res.overdrawTargets)) return '';
+    var arr = Array.isArray(res.overdrawTargets) ? res.overdrawTargets : [];
+    var parts = [];
+    arr.forEach(function (o) {
+      if (!o) return;
+      var cnt = Math.max(1, Number(o.count) || 1);
+      var nm = o.name || (res.overdraw ? '目标' : '单位');
+      parts.push(nm + (cnt > 1 ? '×' + cnt : '') + '（下次 AP −' + (2 * cnt) + (cnt > 1 ? '，每次 −2' : '') + '）');
+    });
+    if (!parts.length && res.overdraw) parts.push('目标（下次 AP −' + Number(res.overdrawCost || 2) + '）');
+    if (!parts.length) return '';
+    return '【透支灵能】' + parts.join('、') + '；闪避减半 1 回合（本次 HP 伤害减半）';
+  };
   /* v0.70：攻击结果 toast（中心直击与范围分离；每发范围/每单位各自掷；6发；广域/刀劈特例）。
      旧内容（无 splashProfile）仍走 doAttack 里的旧分支。 */
   UI.v70AttackToast = function (res, ctx) {
@@ -243,9 +277,10 @@
       }).join('、');
     }
     var killTxt = (res.killed && !(dr && dr.killed)) ? '；主目标被击毁' : '';
-    var toast = (ffKind ? '【' + ffKind + '】' : '') + lead + (bits.length ? ' ' + bits.join('；') : '') + (areaTxt ? (bits.length ? '；' : ' ') + areaTxt : '') + wsaTxt + killTxt;
+    var odTxt = UI.overdrawText(res);
+    var toast = (ffKind ? '【' + ffKind + '】' : '') + lead + (bits.length ? ' ' + bits.join('；') : '') + (areaTxt ? (bits.length ? '；' : ' ') + areaTxt : '') + wsaTxt + killTxt + (odTxt ? '；' + odTxt : '');
     var good = (hits > 0 || anyArea || !!res.deflected) && !(wideShots > 0 && hits === 0 && !anyArea);
-    return { toast: toast, toastType: (res.overdraw || ffKind || wideShots > 0) ? 'warn' : (good ? 'ok' : 'warn'), duration: Math.min(7600, 3600 + String(toast).length * 9) };
+    return { toast: toast, toastType: (res.overdraw || res.overdrawAny || ffKind || wideShots > 0) ? 'warn' : (good ? 'ok' : 'warn'), duration: Math.min(7600, 3600 + String(toast).length * 9) };
   };
 
   UI.doAttack = function (target) {
@@ -293,7 +328,8 @@
         if (res.killed && tBefore && tBefore.spawnOnDeath) bits.push('【妖灵】被毁 → ' + (tBefore.spawnOnDeathLabel || '铁壁守卫') + ' 原地/就近出现（满状态；不产舰骸）');
         if (res.laserResist && !mShot) bits.push('烟幕减伤 −' + Math.round(Number(res.laserResist) * 100) + '%');
         if (res.overload) bits.push('【护盾过载】' + (res.overloadBody ? '身体 -' + res.overloadBody : ''));
-        if (res.overdraw) bits.push('【透支保命：下次 AP -' + (res.overdrawCost || 2) + '，闪避减半 1 回合】');
+        var odOld = UI.overdrawText(res);
+        if (odOld) bits.push(odOld);
         if (res.crossfireSupp) bits.push('交叉压制 +' + res.crossfireSupp);
         if (res.suppressionAdded) bits.push('压制 +' + res.suppressionAdded);
         if (res.infantryFirepower != null && res.infantryFirepower < 1) bits.push('步兵火力 ' + Math.round(res.infantryFirepower * 100) + '%');
@@ -302,7 +338,7 @@
         var ffKind = res.friendlyFire ? '误伤友军' : (res.collateral ? '误中同格' : '');
         var infNameD = (preDuel && preDuel.inf && preDuel.inf.name) || '同格步兵';
         var leadTxt = ffKind ? ('【' + ffKind + '】命中转为同格步兵「' + infNameD + '」' + (res.ffRoll != null ? '（40% 转打，判定 ' + res.ffRoll + '≤40）' : '') + '：') : '命中！';
-        opts = { toast: leadTxt + (bits.length ? bits.join('，') : '造成伤害') + (wsAreaTxtN ? '；' + wsAreaTxtN : '') + (mShot ? '（逐段结算；总伤 ' + ((res.shieldDamage || 0) + (res.hpDamage || 0)) + '）' : '') + (res.killed ? (ffKind ? ' · 击毁同格步兵' : ' · 击毁目标') : '') + (preAutoW ? '（必中）' : (mShot || res.killed ? '' : (ffKind ? '' : '（掷 ' + res.roll + ' ≤ ' + res.hitChance + '）'))), toastType: (res.overdraw || ffKind) ? 'warn' : 'ok', duration: (res.overdraw || res.overload || mShot || ffKind) ? 4200 : undefined };
+        opts = { toast: leadTxt + (bits.length ? bits.join('，') : '造成伤害') + (wsAreaTxtN ? '；' + wsAreaTxtN : '') + (mShot ? '（逐段结算；总伤 ' + ((res.shieldDamage || 0) + (res.hpDamage || 0)) + '）' : '') + (res.killed ? (ffKind ? ' · 击毁同格步兵' : ' · 击毁目标') : '') + (preAutoW ? '（必中）' : (mShot || res.killed ? '' : (ffKind ? '' : '（掷 ' + res.roll + ' ≤ ' + res.hitChance + '）'))), toastType: (res.overdraw || res.overdrawAny || ffKind) ? 'warn' : 'ok', duration: (res.overdraw || res.overdrawAny || res.overload || mShot || ffKind) ? 4200 : undefined };
       } else {
         var mShot0 = res.shots != null && Number(res.shots) > 1;
         opts = { toast: '未命中' + (mShot0 ? '（' + Number(res.shots) + ' 发中 ' + Number(res.hits != null ? res.hits : 0) + ' 发）' : '（掷出 ' + res.roll + '，需要 ≤ ' + res.hitChance + '）'), toastType: 'warn' };

@@ -553,6 +553,7 @@
       '<div class="field span-2" style="justify-content:center">' + toggle('免疫击退（knockbackImmune，v0.69）', 'data-ed-field="knockbackImmune"', !!u.knockbackImmune, '陆行巡洋舰：不会被击退移动；日志显示免疫击退') + '</div>' +
       '<div class="field span-2" style="justify-content:center">' + toggle('可抢修（repairable，v0.69）', 'data-ed-field="repairable"', !!u.repairable, '铁壁突击兵：工程师「战地抢修」可修复') + '</div>' +
       '<div class="field span-2" style="justify-content:center">' + toggle('空中载具（vehicle，v0.69）', 'data-ed-field="vehicle"', !!u.vehicle, '妖灵 / 拦截者：可被「战地抢修」修复（不能修舰船/建筑/其他步兵）') + '</div>' +
+      '<div class="field span-2" style="justify-content:center">' + toggle('致命伤自动透支（overdrawOnLethal，v0.71）', 'data-ed-field="overdrawOnLethal"', !!u.overdrawOnLethal, '任意致命伤害自动发动透支：身体减半/AP−2/闪避减半；默认 false（旧内容只在 AK 路径触发）') + '</div>' +
       '</div>' +
       '<div class="field-hint" style="margin-top:8px;line-height:1.7">被 <code>missile:true</code> 的武器命中时：直击伤害变为 0、不造成直击压制；改为以该格为中心，对半径 <code>splashRadius</code>（默认 1）内所有单位各造成 <code>splash</code> 点范围伤害（含目标、友军、敌军；护盾/护甲照常）。未命中不触发；非导弹武器不受影响。</div>' +
     '</div>';
