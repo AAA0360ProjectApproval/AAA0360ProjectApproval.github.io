@@ -166,6 +166,88 @@
     return UI.afterEngineCall(res, mvOpts);
   };
 
+  /* v0.70：攻击结果 toast（中心直击与范围分离；每发范围/每单位各自掷；6发；广域/刀劈特例）。
+     旧内容（无 splashProfile）仍走 doAttack 里的旧分支。 */
+  UI.v70AttackToast = function (res, ctx) {
+    ctx = ctx || {};
+    var shots = Math.max(1, Number(res.shots) || 1);
+    var hits = Math.max(0, Number(res.hits) || 0);
+    var preWs = ctx.preWs || null;
+    var lcName = (preWs && preWs.lc && preWs.lc.name) || '陆行巡洋舰';
+    var tBefore = ctx.tBefore || null;
+    var areaSts = (res.splashTargets || []).slice();
+    var areaHitSts = areaSts.filter(function (e) { return e && Number(e.hits) > 0; });
+    var anyArea = areaHitSts.length > 0;
+    var wideShots = Math.max(0, Number(res.wideShieldShots) || 0);
+    var wideAbs = Math.max(0, Number(res.wideShieldAbsorb) || 0);
+    var ffKind = res.friendlyFire ? '误伤友军' : (res.collateral ? '误中同格' : '');
+    var bits = [];
+    var lead;
+    if (res.deflected) lead = '刀劈导弹！';
+    else if (wideShots > 0 && hits === 0 && anyArea) lead = '【广域护盾】全吞直击，范围命中！';
+    else if (wideShots > 0 && hits === 0) lead = '【广域护盾】全吞直击！';
+    else if (hits > 0) lead = '命中！';
+    else if (anyArea) lead = '中心未中，范围命中！';
+    else lead = '未命中';
+    if (res.deflected) bits.push('刀劈：' + (shots > 1 ? ('中心 ' + shots + ' 发中 ' + hits + ' 发') + '，' : '') + '直击 0');
+    else if (hits > 0) { if (shots > 1) bits.push('中心 ' + shots + ' 发中 ' + hits + ' 发'); }
+    else if (!wideShots && shots > 1) bits.push('中心 ' + shots + ' 发全失');
+    if (wideShots > 0) {
+      bits.push((hits > 0 ? '【广域护盾】' : '') + lcName + ' 全吞 ' + wideShots + ' 发直击，共 ' + wideAbs + '（' + (res.wideShieldShared ? '与自身护盾共用，' : '') + '剩 ' + (res.wideShieldLeft != null ? res.wideShieldLeft : '?') + '/' + ((preWs && preWs.max) || '?') + '）');
+    }
+    var dr = res.direct || null;
+    if (dr) {
+      var db = [];
+      if (dr.shieldDamage) db.push('盾-' + dr.shieldDamage);
+      if (dr.hpDamage) db.push('HP-' + dr.hpDamage);
+      if (dr.killed) db.push('击毁');
+      if (db.length) bits.push('直击：' + db.join(' '));
+      else if (hits > 0 && !res.deflected && !wideShots) bits.push('直击：0');
+    }
+    var areaTxt;
+    if (areaHitSts.length) {
+      var sorted = areaHitSts.slice().sort(function (a, b) {
+        var ak = a.killed ? 1 : 0, bk = b.killed ? 1 : 0;
+        if (ak !== bk) return bk - ak;
+        var da = (Number(a.hpDamage) || 0) + (Number(a.shieldDamage) || 0);
+        var db2 = (Number(b.hpDamage) || 0) + (Number(b.shieldDamage) || 0);
+        return db2 - da;
+      });
+      var top = sorted.slice(0, 2);
+      var rest = sorted.slice(2);
+      var terms = top.map(function (e) {
+        var who = e.isTarget ? '主目标' : (e.name || '单位');
+        var seg = who + ' 压' + e.overlap + '格，每命中合计' + e.cellDamage + '，命中' + e.hits + '/' + shots;
+        var dd = [];
+        if (e.shieldDamage) dd.push('盾-' + e.shieldDamage);
+        if (e.hpDamage) dd.push('HP-' + e.hpDamage);
+        if (e.killed) dd.push('击毁');
+        return seg + (dd.length ? ' → ' + dd.join(' ') : '');
+      });
+      if (rest.length) {
+        var rHp = 0, rSh = 0, rKills = 0;
+        rest.forEach(function (e) { rHp += Number(e.hpDamage) || 0; rSh += Number(e.shieldDamage) || 0; if (e.killed) rKills++; });
+        terms.push('另 ' + rest.length + ' 个单位（合计盾-' + rSh + ' HP-' + rHp + (rKills ? '，击毁 ' + rKills : '') + '）');
+      }
+      areaTxt = '范围：' + terms.join('；');
+    } else if (areaSts.length) {
+      areaTxt = '范围：' + areaSts.length + ' 个单位压到溅射格，但全部未命中';
+    } else {
+      areaTxt = '';
+    }
+    var wsa = res.wideShieldArea || [];
+    var wsaTxt = '';
+    if (wsa.length) {
+      wsaTxt = '；范围额外削盾：' + wsa.map(function (a) {
+        return (a.lcName || '陆行巡洋舰') + ' ' + (a.times || 1) + ' 次共 ' + (a.damage || 0);
+      }).join('、');
+    }
+    var killTxt = (res.killed && !(dr && dr.killed)) ? '；主目标被击毁' : '';
+    var toast = (ffKind ? '【' + ffKind + '】' : '') + lead + (bits.length ? ' ' + bits.join('；') : '') + (areaTxt ? (bits.length ? '；' : ' ') + areaTxt : '') + wsaTxt + killTxt;
+    var good = (hits > 0 || anyArea || !!res.deflected) && !(wideShots > 0 && hits === 0 && !anyArea);
+    return { toast: toast, toastType: (res.overdraw || ffKind || wideShots > 0) ? 'warn' : (good ? 'ok' : 'warn'), duration: Math.min(7600, 3600 + String(toast).length * 9) };
+  };
+
   UI.doAttack = function (target) {
     var G = UI.state.game, d = UI.state.derived || {};
     if (!G || !d.sel || !d.actionable || !target) return false;
@@ -186,7 +268,10 @@
     if (res && res.ok) {
       if (UI.fxQueue) UI.fxQueue.push({ type: 'attack', result: res, ax: aFrom.x, ay: aFrom.y, tx: aTo.x, ty: aTo.y });
       var wsAreaTxtN = (res.wideShieldArea && res.wideShieldArea.length) ? res.wideShieldArea.map(function (a) { return '【广域护盾】范围额外吸收 ' + a.damage + '（重叠 ' + a.overlap + ' 格 → 基础 splash × ' + Number(a.factor).toFixed(2) + '；护盾 -' + a.absorbed + '，剩 ' + a.left + '/' + (a.max != null ? a.max : '?') + '；与自身护盾共用；最后一击 floor 0、不溢出；范围内单位仍照常吃范围伤害）'; }).join('；') : '';
-      if (res.selfHit) {
+      var isV2Res = !res.selfHit && !!(res.splashProfile && res.splashProfile.enabled);
+      if (isV2Res) {
+        opts = UI.v70AttackToast(res, { tBefore: tBefore, preWs: preWs });
+      } else if (res.selfHit) {
         opts = { toast: '同格近战误伤自己（自伤判定 ' + res.selfRoll + '≤25）：自身承受 ' + (res.damage || 0) + ' 伤害' + (res.selfKilled ? ' → 被击毁' : '') + (res.shieldDamage ? '（护盾 -' + res.shieldDamage + '）' : '') + '；攻击不命中目标', toastType: 'warn', duration: 4400 };
       } else if (res.wideShield) {
         var wsLcN = (preWs && preWs.lc && preWs.lc.name) || '陆行巡洋舰';

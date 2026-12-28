@@ -915,8 +915,24 @@
             if (r.killed || (r.hpDamage || 0) >= 10) UI.fxShake(true); else UI.fxShake(false);
             if (r.killed) { boom(T); floater(T, '击毁', 'kill', 20); }
           } else {
-            tracer(A, T); spark(T, 'fx-spark-miss'); floater(T, '未命中', 'miss');
+            tracer(A, T);
+            var areaOnlyFx = !!(r.areaHit && (r.damage || 0) > 0);
+            if (areaOnlyFx) {
+              spark(T, 'fx-spark-gold'); ring(T, 'fx-ring-soft');
+              floater(T, '中心未中 · 范围命中', 'hit');
+              var stFx = (r.splashTargets || []).filter(function (t) { return t && (t.hits || 0) > 0; });
+              stFx.slice(0, 4).forEach(function (t, ii) {
+                if (t.x == null || t.y == null) return;
+                var Pp = pt(t.x, t.y); if (!Pp) return;
+                spark(Pp, 'fx-spark-gold');
+                floater(Pp, (t.name || '单位') + (t.killed ? ' 击毁' : (' 范围 -' + ((t.shieldDamage || 0) + (t.hpDamage || 0) || t.damage || 0))), t.killed ? 'kill' : 'hit', 26 + ii * 16);
+              });
+              if (r.splashKills) floater(T, '范围击毁 ' + r.splashKills, 'kill', 40);
+            } else {
+              spark(T, 'fx-spark-miss'); floater(T, '未命中', 'miss');
+            }
           }
+          if (r.hit && r.areaHit && r.splashKills && !r.killed) floater(T, '范围击毁 ' + r.splashKills, 'kill', 42);
           if (r.crossfirePenalty > 0) floater(T, '交叉火力 −' + r.crossfirePenalty, 'cross', 34);
           if (r.recoil && (r.recoil.fromX !== r.recoil.x || r.recoil.fromY !== r.recoil.y)) {
             var RA = pt(r.recoil.fromX, r.recoil.fromY), RB = pt(r.recoil.x, r.recoil.y);
@@ -1991,7 +2007,7 @@
     if (curForm === 'air' && tr.airApPenalty > 0) html += '<span class="chip">空中 AP 上限 −' + tr.airApPenalty + '</span>';
     if (ownAura) html += '<span class="chip gold" title="同战场内、半径 ' + ownAura.radius + ' 格内的敌方单位闪避 −' + ownAura.penalty + '；多台可叠加">围猎光环 R' + ownAura.radius + ' · −' + ownAura.penalty + ' 闪避</span>';
     if (evNow.penalty > 0) html += '<span class="chip danger" title="受敌方围猎光环影响；有效闪避 ' + evNow.effective + '%（基础 ' + evNow.base + '%）">受围猎 −' + evNow.penalty + ' 闪避</span>';
-    if (ownDeflect) html += '<span class="chip gold" title="刀劈导弹：被导弹命中时直击伤害为 0，仅受范围伤害；未命中不触发">刀劈导弹</span>';
+    if (ownDeflect) html += '<span class="chip gold" title="刀劈导弹（v0.70）：中心直击 0；每发范围照常独立结算（中心未中也算）；单格目标在中心不吃自身范围、多格按占格；范围单位各自按自己命中率掷">刀劈导弹</span>';
     if (isDesc) html += '<span class="chip gold" title="本轮由太空降下：防空武器可把你当空中目标打（掩体按 0、无视地面视线阻挡）；本轮结束后失效">下降中</span>';
     if (ownReaction) html += '<span class="chip gold" title="轨道反应：轨道伤害结算前按有效闪避向远离中心方向移动（压制/围猎会减少步数）；普通合成人无反应">轨道反应</span>';
     if (crossDirs.length) html += '<span class="chip danger" title="交叉火力：已受 ' + crossDirs.length + ' 次攻击（来向 ' + UI.attr(UI.attackDirsHtml(u)) + '）；再被不同方向攻击时闪避 −8/60°（0/8/16/24）；命中后额外交叉压制 +' + cfSuppTextU + ' 层（不吃压制抗性；v0.30：每层压制命中 −' + supPenaltyU + '%）；结束自己激活后清空">交叉火力 ×' + crossDirs.length + '</span>';
@@ -2175,7 +2191,7 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
       if (crossDirs.length) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>交叉火力</b>：已受 ' + crossDirs.length + ' 次攻击（来向：' + UI.esc(UI.attackDirsHtml(u)) + '）；下次从不同方向再攻击时，方向每差 60° 闪避再降 <b>8</b>（0/8/16/24）；命中后按最大夹角档位额外施加<b>交叉压制 ' + cfSuppTextU + ' 层</b>（不受压制抗性抵减，与武器压制叠加到上限 5；v0.30：每层压制命中 −' + supPenaltyU + '%）；结束自己激活后清空。</span></div>';
       if (supNowU > 0) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>受压制（v0.30）</b>：每 1 层使你的攻击命中 <b>−' + supPenaltyU + '</b>（当前 <b>' + supNowU + '</b> 层 → 命中 <b>−' + (supNowU * supPenaltyU) + '</b>；上限 5 层 → −' + (5 * supPenaltyU) + '%）；每轮结束 −1；武器压制先扣目标压制抗性，交叉额外压制不受抗性抵减；必中 / 激光打无掩体仍 100%。</span></div>';
       if (isDesc) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('orbit') + '</span><span><b>下降中</b>：本轮从太空降下；防空武器可把你当作空中目标打（掩体按 0、无视地面视线阻挡）；本轮结束后失效。</span></div>';
-      if (ownDeflect) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>刀劈导弹</b>：被导弹命中时直击伤害为 0、不造成直击压制，仅受范围伤害（<code>splash</code>）；未命中不触发。</span></div>';
+      if (ownDeflect) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>刀劈导弹（v0.70）</b>：导弹中心直击变为 0、不造成直击压制；<b>每发范围照常独立结算</b>（中心未中也算；范围单位各自按自己命中率掷；单格目标在中心不吃自身范围、多格目标按占格吃范围）；旧“未命中不触发”已作废。</span></div>';
       if (ownAura) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>围猎光环</b>：同战场、半径 ' + ownAura.radius + ' 格内的敌方单位闪避 −' + ownAura.penalty + '%（多台可叠加；不影响移动与占点）。</span></div>';
       if (evNow.penalty > 0) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>受围猎压制</b>：有效闪避 ' + evNow.base + '% → <b>' + evNow.effective + '%</b>（' + UI.esc(evNow.sources.map(function (s) { return s.name + ' −' + s.penalty; }).join('、')) + '）。</span></div>';
       html += '</div>';
@@ -2288,10 +2304,10 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
         if (fAwayN) wNote += ' 被远离（v0.17）：目标为空天战机，且你本次移动远离了它 → 直到它下次移动前对你 −20 命中。';
       }
       if (d.sel.turnPenalty) wNote += ' 转向惩罚：本次激活命中 −' + d.sel.turnPenalty + '（转向 0 AP，不叠加；引擎已计入命中率）。';
-      if (wd && wd.weapon && (Number(wd.weapon.splash) || 0) > 0) wNote += ' 普通攻击范围伤害（v0.32）：命中后在目标锚点格产生半径 ' + (wd.weapon.splashRadius != null ? wd.weapon.splashRadius : 1) + '、基础 ' + (wd.weapon.splash || 0) + ' 的范围伤害；范围内所有单位（含主目标、友军、射手自己）都吃；与范围重叠每多 1 格 +' + Math.round((UI.splashOverlapBonusOf ? UI.splashOverlapBonusOf(G) : 0.25) * 100) + '%（不设上限；直击不放大）；主目标先吃直击再吃一份范围伤害；范围伤害不吃步兵 cap、不加压制；空中命中时目标以外的地面单位不吃。';
+      if (wd && wd.weapon && (Number(wd.weapon.splash) || 0) > 0) { var wp70 = UI.splashProfileOf ? UI.splashProfileOf(wd.weapon, G.rules) : null; wNote += (wp70 && wp70.mode === 'v2') ? (' 范围伤害（v0.70）：中心直击；周围每格 ' + wp70.values.map(function (v, i) { return '半径' + (i + 1) + ' ' + v; }).join('/') + '；范围内每个单位各自按自己命中率掷；压到多格叠加；中心未中仍结算；不吃步兵 cap、不加压制。') : (' 普通攻击范围伤害（v0.32）：命中后在目标锚点格产生半径 ' + (wd.weapon.splashRadius != null ? wd.weapon.splashRadius : 1) + '、基础 ' + (wd.weapon.splash || 0) + ' 的范围伤害；范围内所有单位（含主目标、友军、射手自己）都吃；与范围重叠每多 1 格 +' + Math.round((UI.splashOverlapBonusOf ? UI.splashOverlapBonusOf(G) : 0.25) * 100) + '%（不设上限；直击不放大）；主目标先吃直击再吃一份范围伤害；范围伤害不吃步兵 cap、不加压制；空中命中时目标以外的地面单位不吃。'); }
       if (wd && wd.weapon && wd.weapon.passThrough) wNote += ' 借过一下：攻击后穿过目标到对侧第一个合法落点（无合法落点则只攻击不穿过）；不消耗 AP、不触发警戒、不改 moved / 朝向。';
       if (wd && wd.weapon && (wd.weapon.melee === true || (wd.weapon.range != null && Number(wd.weapon.range) <= 1))) wNote += ' 近战只打同层（v0.33）：地面近战打不到空中 / 太空；空中 / 太空近战也打不到地面 / 另一层；同层照旧；远程跨层不变。';
-      if (wd && wd.weapon && wd.weapon.missile) wNote += ' 导弹：若目标会「刀劈导弹」，直击伤害为 0、仅按范围伤害结算；未命中不触发。';
+      if (wd && wd.weapon && wd.weapon.missile) wNote += (G.rules && G.rules.splashDecayDefault != null) ? ' 导弹：若目标会「刀劈导弹」，中心直击 0；范围照常每发独立结算。' : ' 导弹：若目标会「刀劈导弹」，直击伤害为 0、仅按范围伤害结算；未命中不触发。';
       if (wd && wd.weapon && wd.weapon.recoil) wNote += ' 后坐力：开火后沿反方向后退 ' + wd.weapon.recoil + ' 格（命中与否都退）；无合法格则原地不动。';
       var anyCrossDirs = Object.keys(d.attackTargets).some(function (tuid) { var tuCr = WG.getUnit(G, tuid); return tuCr && tuCr.attackDirs && tuCr.attackDirs.length; });
       if (anyCrossDirs) wNote += ' 交叉火力：目标已受其它方向攻击，命中率已按夹角降低其闪避（方向每差 60° −8，最大 −24）；命中后额外交叉压制 +' + cfSuppTextU + ' 层（不吃压制抗性；v0.30：每层压制命中 −' + supPenaltyU + '%）。';
@@ -2367,8 +2383,11 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
       var isLaser = !!w.laser;
       var isAntiAir = !!wd.antiAir;
       var isMissile = !!wd.missile;
-      var splashV = wd.splash != null ? Number(wd.splash) : 0;
-      var splashR = wd.splashRadius != null ? wd.splashRadius : 1;
+      var splashProf = UI.splashProfileOf ? UI.splashProfileOf(wd, G.rules) : null;
+      var splashV2 = !!(splashProf && splashProf.mode === 'v2');
+      var splashVals = splashV2 ? (splashProf.values || []).slice() : [];
+      var splashV = splashV2 ? (splashVals[0] || 0) : (wd.splash != null ? Number(wd.splash) : 0);
+      var splashR = splashV2 ? (splashProf.radius || 1) : (wd.splashRadius != null ? wd.splashRadius : 1);
       var isPassThroughW = wd.passThrough === true;
       var isMeleeLayerW = wd.melee === true || (wd.range != null && Number(wd.range) <= 1);
       var splashBonusPct = Math.round((UI.splashOverlapBonusOf ? UI.splashOverlapBonusOf(G) : 0.25) * 100);
@@ -2408,7 +2427,7 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
       if (wd.ignoreCover) meta += ' · 无视掩体';
       if (w.meleeDiscount > 0) meta += ' · AP ' + w.apCost + '（基础 ' + w.baseApCost + '，移动后近战 −' + w.meleeDiscount + '）';
       else if (w.apCost !== 1) meta += ' · AP ' + w.apCost;
-      if (splashV > 0) meta += ' · 范围 ' + splashV + '（半径 ' + splashR + '）';
+      if (splashV > 0) meta += splashV2 ? (' · 范围 ' + splashVals.map(function (v, i) { return '半径' + (i + 1) + ' ' + v; }).join(' / ')) : (' · 范围 ' + splashV + '（半径 ' + splashR + '）');
       var targetsLine = '';
       if (actionable && w.targets.length) {
         targetsLine = '<div class="w-meta">可攻击：' + w.targets.slice().sort(function (a, b) { return b.hitChance - a.hitChance; }).slice(0, 3).map(function (t) {
@@ -2556,7 +2575,8 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
       if (isLaser) tags += ' <span class="cost-chip laser" title="激光：目标无掩体时必中；有掩体按普通公式；烟幕不再挡激光，但激光伤害 −75%">激光</span>';
       if (isAntiAir) tags += ' <span class="cost-chip aa" title="专业防空武器：对空中目标伤害高（数值已直接写在伤害上，不额外乘伤）；仍受对空高度限制">防空</span>';
       if (isMissile) tags += ' <span class="cost-chip missile" title="导弹：命中后溅射半径内所有单位；可被刀劈导弹——直击 0、仅受范围伤害">导弹</span>';
-      if (splashV > 0) tags += ' <span class="cost-chip fire" title="普通攻击范围伤害（v0.32）：命中后半径内所有单位（含主目标/友军/射手自己）吃范围伤害；与范围重叠每多 1 格 +' + splashBonusPct + '%（不设上限，直击不放大）；范围伤害不吃步兵 cap、不加压制">范围 ' + splashV + ' · 重叠 +' + splashBonusPct + '%/格</span>';
+      if (splashV > 0 && splashV2) tags += ' <span class="cost-chip fire" title="范围伤害（v0.70）：中心直击；周围每格按半径伤害；范围内每个单位各自按自己命中率掷；压到多格叠加；中心未中仍结算；不吃步兵 cap、不加压制">范围 ' + splashVals.map(function (v, i) { return '半径' + (i + 1) + ' ' + v; }).join(' / ') + ' · 每单位各自掷</span>';
+      else if (splashV > 0) tags += ' <span class="cost-chip fire" title="普通攻击范围伤害（v0.32）：命中后半径内所有单位（含主目标/友军/射手自己）吃范围伤害；与范围重叠每多 1 格 +' + splashBonusPct + '%（不设上限，直击不放大）；范围伤害不吃步兵 cap、不加压制">范围 ' + splashV + ' · 重叠 +' + splashBonusPct + '%/格</span>';
       if (isPassThroughW) tags += ' <span class="cost-chip gold" title="穿过目标（v0.32，passThrough:true）：攻击后落到目标对侧第一个合法落点；无合法落点则只攻击不穿过；不消耗 AP、不触发警戒、不改 moved/朝向">穿过目标</span>';
       if (wd.alwaysOverwatch === true) tags += ' <span class="cost-chip gold" title="永远警戒（v0.29，武器级 alwaysOverwatch）：无需开警戒、不占 AP；每阶段 1 发；自己行动结束后 / 下一轮重新装填；开火不改变 unit.overwatch">永警戒</span>';
       if (recoilV > 0) tags += ' <span class="cost-chip recoil" title="后坐力：开火后沿反方向后退 ' + recoilV + ' 格（命中与否）；无合法格则原地">后坐力 ' + recoilV + '</span>';
@@ -2595,9 +2615,10 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
     if (isCiws) notes += '<div class="w-note ciws">' + UI.icon('shield') + '<b>近防炮（CIWS，v0.14）</b>：每发 <b>' + (Number(wd.damage) || 0) + ' 伤 × ' + shotsN + ' 发 = ' + ((Number(wd.damage) || 0) * shotsN) + '</b>（主战坦克主炮威力 × ' + shotsN + '）；' + (wd.accuracy || 0) + '%；r' + (wd.range != null ? wd.range : '?') + '；arc ' + (wd.arc != null ? wd.arc : 360) + '°；对空 / 对地；0 AP；近程点防御——<b>警戒射击优先使用</b>，不吃警戒射击 −10 命中惩罚（普通武器仍 −10）；一轮一次警戒。</div>';
       if (cdActive) notes += '<div class="w-note warn">' + UI.icon('alert') + '武器冷却中：发射后下一轮禁射（' + (w.cdUntil === G.round ? '本轮' : '下一轮') + '不能开火；至第 ' + (w.cdUntil + 1) + ' 轮恢复）。</div>';
       if (isAntiAir) notes += '<div class="w-note aa">' + UI.icon('target') + '专业防空：可攻击空中目标，以及本轮从太空降下、处于「下降中」的地面单位（掩体按 0、无视地面视线阻挡）；不额外乘伤。</div>';
-      if (splashV > 0) notes += '<div class="w-note splash-overlap">' + UI.icon('target') + '<b>普通攻击范围伤害（v0.32）</b>：命中后在目标锚点格产生半径 <b>' + splashR + '</b> 的范围伤害（基础 <b>' + splashV + '</b>）：范围内<b>所有单位</b>（含主目标本人、友军、敌军、<b>射手自己</b>若在范围内）都吃；<b>与范围重叠每多 1 格伤害 +' + splashBonusPct + '%</b>（不设上限；' + splashOvTxt + '；基础 ' + splashV + ' → ' + [1, 2, 3, 7].map(function (n) { return (UI.splashOverlapDamage ? UI.splashOverlapDamage(G, splashV, n) : Math.max(1, Math.round(splashV * (1 + (splashBonusPct / 100) * (n - 1))))); }).join(' / ') + ' 伤）；<b>只放大范围伤害，直击不放大</b>；主目标先吃直击、再吃一份范围伤害；<b>范围伤害不吃步兵 cap、不加压制</b>；空中命中（目标 air/space 或转场）时<b>目标以外的地面单位不吃</b>；打地面目标则范围内全吃；未命中不触发。</div>';
-      if (isMissile) notes += '<div class="w-note missile">' + UI.icon('target') + '导弹：可被「刀劈导弹」→ 直击 0、仅受范围伤害（命中但直击被劈开，范围照旧结算；未命中不触发）。</div>';
-    if (isMissile && shotsN > 1) notes += '<div class="w-note missile">' + UI.icon('target') + '<b>导弹巢（v0.69）：' + shotsN + ' 次命中掷骰（几乎必中一次）；命中后只结算 <b>1 次 ' + (Number(wd.damage) || 0) + ' 直击 + 1 次 ' + (Number(wd.splash) || 0) + ' 溅射</b>（半径 ' + (wd.splashRadius != null ? wd.splashRadius : 1) + '）；导弹不拆 ' + shotsN + ' 段伤害，不是速射多段。</b></div>';
+      if (splashV > 0 && splashV2) notes += '<div class="w-note splash-overlap">' + UI.icon('target') + '<b>范围伤害（v0.70）</b>：中心格只掷直击；周围半径 ' + splashR + ' 每格伤害为 <b>' + splashVals.map(function (v, i) { return '半径' + (i + 1) + ' ' + v; }).join(' / ') + '</b>；<b>范围内每个单位</b>（含主目标占格压到溅射格、友军、射手自己）各自按自己的命中率掷；<b>压到多格就叠加多格伤害</b>；<b>中心没中时范围仍照算</b>；范围不吃步兵逐发上限、不加压制。每发范围独立' + (shotsN > 1 ? '（本武器 ' + shotsN + ' 发逐发各算一次）' : '') + '。</div>';
+      if (splashV > 0 && !splashV2) notes += '<div class="w-note splash-overlap">' + UI.icon('target') + '<b>普通攻击范围伤害（v0.32）</b>：命中后在目标锚点格产生半径 <b>' + splashR + '</b> 的范围伤害（基础 <b>' + splashV + '</b>）：范围内<b>所有单位</b>（含主目标本人、友军、敌军、<b>射手自己</b>若在范围内）都吃；<b>与范围重叠每多 1 格伤害 +' + splashBonusPct + '%</b>（不设上限；' + splashOvTxt + '；基础 ' + splashV + ' → ' + [1, 2, 3, 7].map(function (n) { return (UI.splashOverlapDamage ? UI.splashOverlapDamage(G, splashV, n) : Math.max(1, Math.round(splashV * (1 + (splashBonusPct / 100) * (n - 1))))); }).join(' / ') + ' 伤）；<b>只放大范围伤害，直击不放大</b>；主目标先吃直击、再吃一份范围伤害；<b>范围伤害不吃步兵 cap、不加压制</b>；空中命中（目标 air/space 或转场）时<b>目标以外的地面单位不吃</b>；打地面目标则范围内全吃；未命中不触发。</div>';
+      if (isMissile) notes += '<div class="w-note missile">' + UI.icon('target') + (splashV2 ? '导弹：可被「刀劈导弹」→ 该发中心直击 0，<b>每发范围照常独立结算</b>（单格目标在中心不会吃到自身范围；多格目标按占格）。</div>' : '导弹：可被「刀劈导弹」→ 直击 0、仅受范围伤害（命中但直击被劈开，范围照旧结算；未命中不触发）。</div>');
+    if (isMissile && shotsN > 1) notes += '<div class="w-note missile">' + UI.icon('target') + (splashV2 ? '<b>导弹巢（v0.70，' + shotsN + ' 发逐发）：</b>每发各掷一次中心直击（命中 ' + (Number(wd.damage) || 0) + '）；<b>每发都产生一套独立范围</b>（半径1 ' + (splashVals[0] != null ? splashVals[0] : (Number(wd.splash) || 0)) + '；范围单位各自按自己命中率掷；多格叠加；中心没中范围照算）。不是旧口径（逐发直击 + 逐发范围），也不是速射多段。</div>' : '<b>导弹巢（v0.69）：' + shotsN + ' 次命中掷骰（几乎必中一次）；命中后只结算 <b>1 次 ' + (Number(wd.damage) || 0) + ' 直击 + 1 次 ' + (Number(wd.splash) || 0) + ' 溅射</b>（半径 ' + (wd.splashRadius != null ? wd.splashRadius : 1) + '）；导弹不拆 ' + shotsN + ' 段伤害，不是速射多段。</b></div>');
       if (isMeleeLayerW) notes += '<div class="w-note melee-layer">' + UI.icon('sword') + '<b>近战只打同层（v0.33）</b>：本武器是近战（<code>melee:true</code> 或 <code>range ≤ 1</code>）——只能攻击与攻击者<b>同一层</b>的目标：地面近战打不到空中 / 太空；空中 / 太空近战也打不到地面 / 另一层；同层照旧（地面→地面、空中→空中、太空→太空）；<b>远程（range&gt;1 且非 melee）跨层不变</b>；<code>targets</code> 保留，不靠改 targets 实现。</div>';
       if (wd.entangle) notes += '<div class="w-note entangle">' + UI.icon('target') + '<b>纠缠（v0.39）</b>：1 伤 × 5 枪 / 80% / 近战 / 压制 0；<b>命中（至少 1 发）且目标存活</b> → 目标被本机器人纠缠（<code>entangledBy</code> 记录）。目标<b>主动移动</b>时，每一步比较与机器人锚点距离：<b>距离变大</b>才算远离 → 本机器人立即用「机器人群」做一次<b>高精度警戒射击</b>（命中 <b>+' + (Number(w.entangleAccuracyBonus != null ? w.entangleAccuracyBonus : 20) || 20) + '</b>；不吃警戒 −10）；<b>每台机器人每回合 1 次</b>；若已在警戒，这次反应<b>顶替普通警戒、不双重射击</b>；无论是否开出这一枪，该机器人对目标的纠缠解除；<b>机器人主动移动 / 被毁</b>解除其全部纠缠；目标靠近 / 绕行 / 不移动不触发、不解除；强制位移（后坐力 / 陨星 / 传送）不触发；反应不耗 AP / 不占激活 / 不置 weaponUsed；缠结不跨回合自动清（每回合仍最多 1 次）。</div>';
       if (isPassThroughW) notes += '<div class="w-note pass-through">' + UI.icon('move') + '<b>借过一下（v0.32）</b>：伤害 ' + (Number(wd.damage) || 6) + ' / <b>' + (wd.apCost != null ? wd.apCost : 1) + ' AP</b> / 必中 / 无压制 / 无限；<b>移动后下一次近战 −' + meleeDiscRuleW + ' → 本次 ' + Math.max(0, (wd.apCost != null ? wd.apCost : 1) - meleeDiscRuleW) + ' AP</b>（只作用于下一次行动，与斩舰刀斩击共用同一个折扣；再移动刷新；其他行动会消耗）；<b>攻击后穿过目标</b>：沿天使→目标方向跳过目标，落到<b>对侧第一个合法落点</b>（不消耗 AP、不触发警戒、不额外算移动、不改 moved 与朝向）；<b>无合法落点（边角 / 被占 / 地形不可入）→ 只攻击、不穿过</b>，仍可正常使用；目标被击毁仍按原位置照常穿过；同格自伤时不穿；<b>穿过后位置 = 目标对侧第一个合法格</b>（地图上你会出现在目标另一侧）。</div>';
@@ -3024,7 +3045,7 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
       var wd = d.weapons[mode.weaponIndex];
       var wExtraH = '';
       if (wd && wd.laser) wExtraH += '；激光：无掩体必中；烟幕内仍可命中但伤害 −75%（不再硬挡）';
-      if (wd && wd.weapon && wd.weapon.missile) wExtraH += '；导弹：刀劈目标仅受范围伤害 ' + (wd.weapon.splash || 0) + '（半径 ' + (wd.weapon.splashRadius != null ? wd.weapon.splashRadius : 1) + '），未命中不触发';
+      if (wd && wd.weapon && wd.weapon.missile) { var wpz = UI.splashProfileOf ? UI.splashProfileOf(wd.weapon, G.rules) : null; wExtraH += (wpz && wpz.mode === 'v2') ? ('；导弹：刀劈时中心直击 0，范围照常每发独立（' + wpz.values.map(function (v, i) { return '半径' + (i + 1) + ' ' + v; }).join('/') + '）') : ('；导弹：刀劈目标仅受范围伤害 ' + (wd.weapon.splash || 0) + '（半径 ' + (wd.weapon.splashRadius != null ? wd.weapon.splashRadius : 1) + '），未命中不触发'); }
       if (wd && wd.weapon && wd.weapon.recoil) wExtraH += '；后坐力：开火后退 ' + wd.weapon.recoil + ' 格';
       if (wd && wd.ammo && !wd.ammo.infinite) wExtraH += '；剩余弹药 ' + wd.ammo.left + '/' + wd.ammo.max;
       main = UI.icon('target') + '<span>点击地图上红色高亮的敌方单位发动「' + UI.esc(wd ? wd.weapon.name : '武器') + '」攻击（命中率标在目标上方' + wExtraH + '）；点击其他位置取消。</span>';

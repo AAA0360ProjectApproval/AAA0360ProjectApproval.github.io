@@ -99,7 +99,8 @@
         { key: 'baseAP', label: '每单位行动点（AP）', hint: '单位每次激活可用的行动点。移动、攻击、转向、警戒、技能都会消耗 AP。', type: 'num', min: 1, max: 6, unit: 'AP' },
         { key: 'stackingMode', label: '占格模式', hint: 'slots：按容量叠加；single：每格最多 1 个单位；unlimited：不限。', type: 'select', options: [{ id: 'slots', name: 'slots · 按容量' }, { id: 'single', name: 'single · 每格 1 个' }, { id: 'unlimited', name: 'unlimited · 不限' }] },
         { key: 'hexCapacity', label: '每格占格容量（同格容量权重）', hint: 'slots 模式下，一格最多容纳多少“占格”权重（v0.4 默认 7）。单位 size 1~7 是同一格内的容量权重，不是跨多格；棋子会按 size 放大。', type: 'num', min: 1, max: 10, unit: '格' },
-        { key: 'airMaxAltitude', label: '最大高度层', hint: '空中单位可设置的高度上限（1～N），也决定单位编辑器中高度字段的上限。', type: 'num', min: 1, max: 5, unit: '层' }
+        { key: 'airMaxAltitude', label: '最大高度层', hint: '空中单位可设置的高度上限（1～N），也决定单位编辑器中高度字段的上限。', type: 'num', min: 1, max: 5, unit: '层' },
+        { key: 'splashDecayDefault', label: '默认范围伤害衰减系数（%）', hint: 'v0.70：新范围规则开关（字符串，默认 50%）；武器没有单独 splashDecay 时用它从直击伤害推导各半径伤害；可写 30%、25%*x 等。', type: 'text', placeholder: '50%' },
       ]
     },
     {
@@ -163,6 +164,82 @@
     var d = defaultRules()[key];
     if (d !== undefined) return d;
     return ruleGet(defaultRules(), key);
+  }
+  /* v0.70：范围伤害衰减（编辑器；优先用引擎 WG.evalSplashDecay / fitSplashDecay，未就绪时用等价本地实现） */
+  function splashEval(expr, x) {
+    if (typeof WG !== 'undefined' && WG && typeof WG.evalSplashDecay === 'function') {
+      try { var ev = WG.evalSplashDecay(expr, x); if (ev != null && isFinite(ev)) return Number(ev); } catch (e) {}
+    }
+    if (expr == null) return null;
+    var raw = String(expr).trim(); if (!raw) return null;
+    var js = raw.replace(/%/g, '').replace(/\^/g, '**');
+    if (!/^[0-9xX+\-*/().\s*]+$/.test(js)) return null;
+    try { var fn = new Function('x', 'return (' + js + ');'); var v = fn(Number(x)); if (v == null || !isFinite(v)) return null; return Number(v); } catch (e2) { return null; }
+  }
+  function splashValuesFrom(expr, direct, radius) {
+    var D = Number(direct) || 0, R = Math.max(0, Math.min(5, Math.floor(Number(radius) || 0))), out = [];
+    if (typeof WG !== 'undefined' && WG && typeof WG.evalSplashDecay === 'function') {
+      try {
+        var arr = [];
+        for (var rr = 1; rr <= R; rr++) {
+          var coef = WG.evalSplashDecay(expr, rr);
+          if (coef == null || !isFinite(coef)) return null;
+          arr.push(Math.max(0, Math.floor(D - rr * (Number(coef) / 100) * D + 1e-6)));
+        }
+        return arr;
+      } catch (e) {}
+    }
+    for (var r = 1; r <= R; r++) {
+      var c = splashEval(expr, r);
+      if (c == null) return null;
+      out.push(Math.max(0, Math.floor(D - r * (c / 100) * D + 1e-6)));
+    }
+    return out;
+  }
+  function splashFitLocal(values, direct) {
+    if (typeof WG !== 'undefined' && WG && typeof WG.fitSplashDecay === 'function') {
+      try { var f = WG.fitSplashDecay(values, direct); if (f) return f; } catch (e) {}
+    }
+    var D = Number(direct) || 0, vals = (values || []).map(Number);
+    if (!(D > 0) || !vals.length || vals.some(function (v) { return !isFinite(v); })) return { ok: false, expr: null };
+    var R = vals.length, ps = [];
+    for (var r = 1; r <= R; r++) ps.push(((D - vals[r - 1]) / (r * D)) * 100);
+    function fmt(n) { var q = Math.round(n * 1000) / 1000; return (q < 0 ? '-' : '') + Math.abs(q) + '%'; }
+    function mkExpr(coefs) {
+      var parts = [];
+      for (var i = 0; i < coefs.length; i++) {
+        var c = Math.round(coefs[i] * 1000) / 1000; if (c === 0) continue;
+        var sign = parts.length ? (c < 0 ? '-' : '+') : (c < 0 ? '-' : '');
+        var abs = Math.abs(c);
+        var term = (i === 0) ? (abs + '%') : (abs + '%*' + (i === 1 ? 'x' : 'x^' + i));
+        parts.push(sign + term);
+      }
+      return parts.length ? parts.join('') : '0%';
+    }
+    function solve(A, b) {
+      var n = b.length, M = A.map(function (row, i) { return row.concat([b[i]]); });
+      for (var c = 0; c < n; c++) {
+        var piv = c; for (var r2 = c + 1; r2 < n; r2++) if (Math.abs(M[r2][c]) > Math.abs(M[piv][c])) piv = r2;
+        if (Math.abs(M[piv][c]) < 1e-12) return null;
+        var tmp = M[c]; M[c] = M[piv]; M[piv] = tmp;
+        for (var r3 = 0; r3 < n; r3++) { if (r3 === c) continue; var f2 = M[r3][c] / M[c][c]; for (var k2 = c; k2 <= n; k2++) M[r3][k2] -= f2 * M[c][k2]; }
+      }
+      return M.map(function (row, i2) { return row[n] / row[i2]; });
+    }
+    for (var deg = 0; deg <= 2 && deg < R; deg++) {
+      var coefs = null;
+      if (deg === 0) { var sum = 0; for (var a = 0; a < R; a++) sum += ps[a]; coefs = [sum / R]; }
+      else {
+        var n = deg + 1, A = [], b = [];
+        for (var i = 0; i < n; i++) { A.push([]); for (var j = 0; j < n; j++) { var ssum = 0; for (var rr = 1; rr <= R; rr++) ssum += Math.pow(rr, i + j); A[i].push(ssum); } var bs = 0; for (var rr2 = 1; rr2 <= R; rr2++) bs += Math.pow(rr2, i) * ps[rr2 - 1]; b.push(bs); }
+        coefs = solve(A, b);
+      }
+      if (!coefs) continue;
+      var expr = mkExpr(coefs);
+      var check = splashValuesFrom(expr, D, R);
+      if (check && check.length === R && check.every(function (v, idx) { return v === vals[idx]; })) return { ok: true, expr: expr };
+    }
+    return { ok: false, expr: null };
   }
   function unitIds() { return Object.keys((master() && master().units) || {}); }
   function abilityIds() { return Object.keys((master() && master().abilities) || {}); }
@@ -485,6 +562,18 @@
     if (!weapons.length) h += '<div class="ed-empty">该单位没有武器。点击下方按钮添加第一把武器。</div>';
     weapons.forEach(function (w, wi) {
       var shotsNow = (w.shots != null && isFinite(Number(w.shots))) ? Math.max(1, Math.floor(Number(w.shots))) : 1;
+      var splashR0 = (w.splashRadius != null && Math.floor(Number(w.splashRadius)) >= 1) ? Math.floor(Number(w.splashRadius)) : (Array.isArray(w.splashByRadius) ? w.splashByRadius.length : 0);
+      var splashD0 = Number(w.damage) || 0;
+      var splashDef0 = ruleVal('splashDecayDefault') || '50%';
+      var splashVals0 = null;
+      if (Array.isArray(w.splashByRadius)) splashVals0 = w.splashByRadius.slice();
+      else if (w.splash != null && splashR0 >= 1) { splashVals0 = []; for (var sr0 = 1; sr0 <= splashR0; sr0++) splashVals0.push(Number(w.splash) || 0); }
+      else if (w.splashRadius != null) splashVals0 = splashValuesFrom(w.splashDecay || splashDef0, splashD0, splashR0);
+      var splashDecay0 = w.splashDecay || '';
+      if (!splashDecay0 && Array.isArray(w.splashByRadius) && splashD0 > 0) { var fitInit = splashFitLocal(w.splashByRadius, splashD0); if (fitInit && fitInit.ok) splashDecay0 = fitInit.expr || ''; }
+      var splashList0 = splashVals0 && splashVals0.length ? splashVals0.join('/') : '';
+      var sdraft0 = (st.splashDraft && st.splashDraft[wi]) || null;
+      if (sdraft0) { if (sdraft0.decay != null) splashDecay0 = sdraft0.decay; if (sdraft0.list != null) splashList0 = sdraft0.list; }
       h += '<div class="ed-weapon">' +
         '<div class="ed-weapon-head"><span class="wn">' + UI.icon('sword') + '武器 <b>' + (wi + 1) + '</b> · ' + esc(w.name || '未命名') + '</span>' +
         '<button class="btn btn-xs btn-ghost" data-ed-action="del-weapon" data-wi="' + wi + '" title="删除这把武器">' + UI.icon('trash') + '删除</button></div>' +
@@ -501,8 +590,12 @@
           field({ label: 'AP 消耗', attrs: 'data-wf="apCost" data-wi="' + wi + '" data-wf-num="apCost" min="0" max="6"', type: 'number', value: w.apCost != null ? w.apCost : 1 }) +
           field({ label: '对空高度上限', hint: '0 = 不能打空中目标', attrs: 'data-wf="maxAltitude" data-wi="' + wi + '" data-wf-num="maxAltitude" min="0" max="' + airMax + '"', type: 'number', value: w.maxAltitude || 0 }) +
           field({ label: '弹药', hint: '留空 = 无限；有限弹药整场累计', span: 2, attrs: 'data-wf="ammo" data-wi="' + wi + '" data-wf-num="ammo" min="0" max="99" placeholder="无限"', type: 'number', value: w.ammo != null ? w.ammo : '' }) +
-          field({ label: '范围伤害（splash）', hint: '导弹/炮弹的范围伤害；留空 = 无', attrs: 'data-wf="splash" data-wi="' + wi + '" data-wf-num="splash" min="0" max="99" placeholder="无"', type: 'number', value: w.splash != null ? w.splash : '' }) +
-          field({ label: '范围半径（splashRadius）', hint: '默认 1', attrs: 'data-wf="splashRadius" data-wi="' + wi + '" data-wf-num="splashRadius" min="0" max="5" placeholder="1"', type: 'number', value: w.splashRadius != null ? w.splashRadius : '' }) +
+          field({ label: '范围半径（splashRadius，1..5；0=无）', hint: 'v0.70：半径 R；各半径伤害按数组/系数推导；修改半径后点击「计算」同步', attrs: 'data-wf="splashRadius" data-wi="' + wi + '" data-wf-num="splashRadius" min="0" max="5" placeholder="1"', type: 'number', value: w.splashRadius != null ? w.splashRadius : '' }) +
+          '<div class="field span-4 ed-splash-calc-field"><span class="field-label">范围伤害（v0.70：衰减系数 ⇄ 各半径溅射伤害；点击「计算」才生效）</span><div class="ed-splash-calc">' +
+            '<div class="ed-splash-col"><label class="ed-splash-lbl">衰减系数（splashDecay；空 = 全局默认 ' + esc(splashDef0) + '）</label><input class="input" type="text" data-ed-splash="decay" data-wi="' + wi + '" value="' + attr(splashDecay0) + '" placeholder="如 30% / 25%*x / 20%+10%*x"></div>' +
+            '<button class="btn btn-sm" type="button" data-ed-action="calc-splash" data-wi="' + wi + '">' + UI.icon('zap') + '计算</button>' +
+            '<div class="ed-splash-col"><label class="ed-splash-lbl">各半径溅射伤害（splashByRadius，/ 或 , 分隔）</label><input class="input" type="text" data-ed-splash="list" data-wi="' + wi + '" value="' + attr(splashList0) + '" placeholder="如 7/4/1 或 5/0"></div>' +
+          '</div><div class="field-hint">左→右：按当前半径 R 与直击 D 算各半径值；右→左：拟合常数/一次/二次并回填系数，拟合失败则系数留空；非法输入会提示且不改数据。</div></div>' +
           field({ label: '后坐力（recoil）', hint: '开火后退格数；留空 = 无', attrs: 'data-wf="recoil" data-wi="' + wi + '" data-wf-num="recoil" min="0" max="4" placeholder="无"', type: 'number', value: w.recoil != null ? w.recoil : '' }) +
         '</div>' +
         '<div class="ed-targets"><span class="field-label">可打击领域</span>' + ['ground', 'air', 'space'].map(function (dom) {
@@ -558,6 +651,10 @@
           ctrl = '<select class="select" data-ed-rule="' + r.key + '" data-ed-rule-type="select">' + r.options.map(function (o) {
             return '<option value="' + attr(o.id) + '"' + (o.id === v ? ' selected' : '') + '>' + esc(o.name) + '</option>';
           }).join('') + '</select>';
+        } else if (r.type === 'text') {
+          ctrl = '<input class="input" type="text" data-ed-rule="' + r.key + '" data-ed-rule-type="text" placeholder="' + attr(r.placeholder || '') + '" value="' + attr(v == null ? '' : v) + '">';
+        } else if (r.type === 'text') {
+          ctrl = '<input class="input" type="text" data-ed-rule="' + r.key + '" data-ed-rule-type="text" placeholder="' + attr(r.placeholder || '') + '" value="' + attr(v == null ? '' : v) + '">';
         } else {
           ctrl = '<input class="input" type="number" data-ed-rule="' + r.key + '" data-ed-rule-type="num" data-ed-num="' + r.key + '" min="' + r.min + '" max="' + r.max + '" value="' + attr(v == null ? '' : v) + '"><span class="unit-tag">' + esc(r.unit || '') + '</span>';
         }
@@ -875,11 +972,16 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
       if (!m.rules) m.rules = {};
       var key = t.getAttribute('data-ed-rule');
       var typ = t.getAttribute('data-ed-rule-type');
-      if (typ !== 'num') return; // bool / select 在 change 里处理
+      if (typ !== 'num') return; // bool / select / text 在 change 里处理
       var nv = st.clampNum(t.value, t.getAttribute('min'), t.getAttribute('max'));
       if (nv == null) return;
       rulePut(m.rules, key, nv);
       st.markDirty(); return;
+    }
+    if (t.hasAttribute('data-ed-splash')) {
+      var sWi = Number(t.getAttribute('data-wi')); var sKind = t.getAttribute('data-ed-splash');
+      st.splashDraft = st.splashDraft || {}; st.splashDraft[sWi] = st.splashDraft[sWi] || {};
+      st.splashDraft[sWi][sKind] = t.value; st.splashLast = st.splashLast || {}; st.splashLast[sWi] = sKind; return;
     }
     // 能力字段
     if (t.hasAttribute('data-ed-ab-field')) {
@@ -1122,6 +1224,11 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
       var typ = t.getAttribute('data-ed-rule-type');
       if (typ === 'bool') { rulePut(m.rules, key, t.checked); st.applyNow(); st.render(); return; }
       if (typ === 'select') { rulePut(m.rules, key, t.value); st.applyNow(); st.render(); return; }
+      if (typ === 'text') {
+        var tv = String(t.value || '').trim();
+        if (key === 'splashDecayDefault' && tv !== '' && splashEval(tv, 1) == null && splashEval(tv, 2) == null) { UI.toast('范围衰减系数表达式非法（如 30%、25%*x、20%+10%*x）；未保存', 'error', { duration: 3600 }); st.render(); return; }
+        rulePut(m.rules, key, tv); st.applyNow(); st.render(); return;
+      }
       t.value = ruleGet(m.rules, key) == null ? '' : ruleGet(m.rules, key);
       st.flush(); return;
     }
@@ -1258,6 +1365,7 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
       case 'fp-del-shape': st.delShape(); return;
       case 'fp-default': st.setDefaultShape(); return;
       case 'apply-ab-raw': st.applyAbilityRaw(); return;
+      case 'calc-splash': st.calcSplash(Number(t.getAttribute('data-wi'))); return;
       default: return;
     }
   };
@@ -1445,6 +1553,38 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
     reader.readAsText(file, 'utf-8');
   };
 
+  /* v0.70：范围伤害双向计算 */
+  st.calcSplash = function (wi) {
+    var m = master(); var u = m && m.units && m.units[st.unitId]; var w = u && u.weapons && u.weapons[wi]; if (!w) return;
+    var D = Number(w.damage) || 0;
+    var decayEl = UI.$('[data-ed-splash="decay"][data-wi="' + wi + '"]'), listEl = UI.$('[data-ed-splash="list"][data-wi="' + wi + '"]');
+    var last = (st.splashLast && st.splashLast[wi]) || 'decay';
+    var defExpr = ruleVal('splashDecayDefault') || '50%';
+    if (last === 'list') {
+      var rawList = String((listEl && listEl.value) || '').trim();
+      var parts = rawList ? rawList.split(/[\/,，;；\s]+/).filter(function (x) { return x !== ''; }) : [];
+      if (!parts.length || parts.length > 5 || parts.some(function (x) { return !/^\d+$/.test(x); })) { UI.toast('各半径伤害应为 1..5 个非负整数，用 / 或 , 分隔（如 7/4/1）', 'error', { duration: 3600 }); return; }
+      var vals = parts.map(Number);
+      w.splashByRadius = vals; w.splashRadius = vals.length; w.splash = vals[0];
+      var fitR = D > 0 ? splashFitLocal(vals, D) : { ok: false, expr: null };
+      if (fitR && fitR.ok && fitR.expr) w.splashDecay = fitR.expr; else { try { delete w.splashDecay; } catch (e) { w.splashDecay = undefined; } }
+      if (decayEl) decayEl.value = (fitR && fitR.ok && fitR.expr) ? fitR.expr : '';
+      if (!fitR || !fitR.ok) UI.toast('拟合不出衰减系数（常数/一次/二次均不成立），系数栏留空', 'info', { duration: 2600 });
+    } else {
+      var expr = String((decayEl && decayEl.value) || '').trim() || defExpr;
+      if (splashEval(expr, 1) == null && splashEval(expr, 2) == null) { UI.toast('衰减系数表达式非法（如 30%、25%*x、20%+10%*x）；未改动', 'error', { duration: 3600 }); return; }
+      var R = Math.max(0, Math.min(5, Math.floor(Number(w.splashRadius) || 0)));
+      if (R < 1) { UI.toast('请先填写范围半径（1..5）', 'warn', { duration: 2800 }); return; }
+      var vals2 = splashValuesFrom(expr, D, R);
+      if (!vals2 || vals2.length !== R) { UI.toast('衰减系数无法按当前半径计算；未改动', 'error', { duration: 3200 }); return; }
+      w.splashByRadius = vals2; w.splash = vals2[0];
+      if (String((decayEl && decayEl.value) || '').trim()) w.splashDecay = String(decayEl.value).trim(); else { try { delete w.splashDecay; } catch (e2) { w.splashDecay = undefined; } }
+    }
+    if (st.splashDraft) delete st.splashDraft[wi];
+    st.applyNow(); st.render();
+  };
+
+  /* v0.70：范围伤害双向计算 */
   /* v0.68：原始 JSON 应用（校验 JSON / 对象 / 基本字段；保持 abilityId，不破坏其它技能） */
   st.applyAbilityRaw = function () {
     var m = master(); if (!m || !m.abilities) return;

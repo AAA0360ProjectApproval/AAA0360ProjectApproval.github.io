@@ -1709,3 +1709,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .faction-pick .side-pick { flex-wrap: wrap; }
 .faction-pick .side-btn { flex: 1 1 calc(50% - 4px); min-width: 0; }
 .side-pick { flex-wrap: wrap; }
+/* v0.70 编辑器范围伤害双向计算 */
+.ed-splash-calc{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:4px}
+.ed-splash-col{flex:1 1 210px;min-width:180px;display:flex;flex-direction:column;gap:4px}
+.ed-splash-lbl{font-size:11px;color:var(--muted);line-height:1.4}
+.ed-splash-calc .btn{align-self:flex-end;margin-bottom:1px}

@@ -518,6 +518,68 @@
   function infantrySplashValue(ctx, attacker, weapon, target, p, selfPos) {
     return splashUnitsValue(ctx, attacker, weapon, target, p, false, selfPos);
   }
+  // ================================================================ v0.70：范围伤害 v2（按格独立结算）估值
+  // 规则（docs/v0.70）：中心格只直击；半径 r=1..R 每格 P[r]；每个压到溅射格的存活单位各用“自己的命中率”
+  // 掷一次（含主目标/友军/自己），压到多格则 cellDamage=ΣP[r]（中心格不加）；每发独立；中心没中也结算；
+  // 一次性导弹巢 shots=6：6 发逐发直击 + 6 套范围（每套都按上面算）。旧规则（无 rules.splashDecayDefault）走旧函数。
+  function splashV2Profile(ctx, weapon) {
+    if (!weapon) return null;
+    if (typeof WG.weaponSplashProfile === 'function') {
+      try {
+        var pr = WG.weaponSplashProfile(weapon, ctx.rules);
+        if (pr && pr.enabled && pr.mode === 'v2' && Array.isArray(pr.values) && pr.values.length) return pr;
+      } catch (e) { /* fallback below */ }
+    }
+    if (ctx.rules && ctx.rules.splashDecayDefault != null) {
+      var arr = Array.isArray(weapon.splashByRadius) ? weapon.splashByRadius : null;
+      if (arr && arr.length) {
+        return { enabled: true, radius: Math.max(1, Number(weapon.splashRadius) || arr.length), values: arr.map(Number), mode: 'v2' };
+      }
+    }
+    return null;
+  }
+  function splashV2Area(ctx, attacker, weapon, target, profile, selfPos) {
+    if (!profile || !target || !ctx.arena) return null;
+    var values = profile.values || [];
+    var radius = Math.max(0, Math.min(values.length, Number(profile.radius) || values.length));
+    if (!(radius > 0)) return null;
+    var shots = Math.max(1, Math.floor(weapon && weapon.shots ? weapon.shots : 1));
+    var bvi = (weapon.bonusVsInfantry > 0) ? Math.max(1, Number(weapon.bonusVsInfantry)) : 1;
+    var ax = selfPos ? selfPos.x : attacker.x, ay = selfPos ? selfPos.y : attacker.y;
+    var airTarget = target.domain !== 'ground';
+    var sum = 0, units = [];
+    for (var i = 0; i < ctx.arena.units.length; i++) {
+      var u = ctx.arena.units[i];
+      if (!u || u.hp <= 0 || u.boarded) continue;
+      if (airTarget && u.domain === 'ground') continue; // 空中/太空中心：只溅射非地面单位（旧 splashAirOnly 口径）
+      var cells = (u.uid === attacker.uid && selfPos) ? unitCellsAt(u, ax, ay) : unitCellsNow(u);
+      var cellDmg = 0, overlap = 0;
+      for (var k = 0; k < cells.length; k++) {
+        var r = WG.hexDistance(cells[k].x, cells[k].y, target.x, target.y);
+        if (r >= 1 && r <= radius) {
+          var v = Math.max(0, Number(values[r - 1]) || 0);
+          if (v > 0) { cellDmg += v; overlap++; }
+        }
+      }
+      if (!(cellDmg > 0)) continue;
+      if (u.infantry && bvi > 1) cellDmg = Math.max(1, Math.round(cellDmg * bvi));
+      // 每个被溅射单位用它自己的命中率（自己的闪避/掩体/压制/交叉/抵近等），不是复制中心命中率。
+      var coverU = (u.domain === 'ground' && !isDescendingNow(ctx, u)) ? coverAt(ctx, ctx.arena, u.x, u.y) : 0;
+      var chance = estimateHit(ctx, attacker, u, weapon, u.x, u.y, coverU, blocksLaserAt(ctx, ctx.arena, u.x, u.y), 0, selfPos || null, crossfirePenaltyFor(u, ax, ay, u.x, u.y));
+      if (chance < 0) chance = 0;
+      var pU = Math.max(0, Math.min(1, chance / 100));
+      if (!(pU > 0)) continue;
+      var sign = u.side === attacker.side ? -1.6 : 1;
+      var unitVal = pU * strikeDamageValue(ctx, u, cellDmg, sign) * shots;
+      sum += unitVal;
+      units.push({ uid: u.uid, templateId: u.templateId, isTarget: u.uid === target.uid, overlap: overlap, cellDamage: cellDmg, chance: chance, shots: shots, value: unitVal, side: u.side });
+    }
+    return { value: sum, units: units, shots: shots, profile: profile };
+  }
+  function splashV2Value(ctx, attacker, weapon, target, profile, selfPos) {
+    var r = splashV2Area(ctx, attacker, weapon, target, profile, selfPos);
+    return r ? r.value : 0;
+  }
   // v0.26：移动 AP 信息（非舰每次 1AP；战舰每回合前 N 次免费；可多次移动）。
   function moveInfoOf(state, unit) {
     if (typeof WG.getMoveInfo === 'function') {
@@ -1891,7 +1953,9 @@
       else if (md <= 1) sum += 1.2;
       else if (md <= 2) sum += 0.35;
     }
-    return -sum * (0.7 + 0.5 * ctx.w.caution);
+    // v0.70：新范围规则下，敌方一次范围（尤其6发导弹）会打一整片；散兵线惩罚提高 35%，避免己方扎堆。
+  var splashMult = (ctx.rules && ctx.rules.splashDecayDefault != null) ? 1.35 : 1;
+  return -sum * (0.7 + 0.5 * ctx.w.caution) * splashMult;
   }
   // v0.64：8号列车环——敌我皆伤；落点任一占格在任意环上（距 owner 锚点恰好 radius）→ 结束单位吃 8 伤。
   // 环只存 ownerUid/radius；中心按 owner 当前锚点（owner 不在则跳过）。用于 evalHex/cheapScore 避免己方踩环。
@@ -1991,6 +2055,12 @@
     var suppLayerVal = suppressionPerLayerValue(ctx.rules);
     // v0.4 刀劈导弹：直击伤害 0，仅以目标格为中心 splashRadius 内全体（含目标/友军/敌军/射手）各吃 splash。
     if (weapon.missile && target.deflectMissiles) {
+      // v0.70：刀劈导弹中心直击 0，但每发仍按 v2 按格范围独立结算（中心没中也算；多格主目标吃自身范围）。
+      var profD = splashV2Profile(ctx, weapon);
+      if (profD) {
+        var areaD = splashV2Value(ctx, attacker, weapon, target, profD, selfPos);
+        return areaD + p * missionTargetBonus(ctx, attacker, target) + p * v08TargetBonus(ctx, attacker, target, weapon);
+      }
       var splash = isNum(weapon.splash) ? Math.max(0, weapon.splash) : 0;
       if (!(splash > 0)) return 0;
       var sr = weapon.splashRadius != null ? weapon.splashRadius : 1;
@@ -2032,6 +2102,9 @@
       if (cfLM > 0 && ctx.rules.crossfireSuppression !== false) valM += p * Math.min(cfLM, Math.max(0, 5 - (target.suppression || 0))) * suppLayerVal;
       valM += p * missionTargetBonus(ctx, attacker, target) + p * v08TargetBonus(ctx, attacker, target, weapon);
       valM += killBonusValue(ctx, attacker, target, exM.killProb);
+      // v0.70：多发导弹/范围武器——每发一套独立范围（6发=6套；每单位各自命中率；按格叠加；含主目标）。
+      var profM = splashV2Profile(ctx, weapon);
+      if (profM) valM += splashV2Value(ctx, attacker, weapon, target, profM, selfPos);
       return valM;
     }
     var worth = worthOf(ctx, target);
@@ -2049,9 +2122,16 @@
     if (target.spawnOnDeath) killW = Math.max(0, worth - spawnWorthOf(ctx, target) * 0.8);
     if (kills) val += p * killW * (1.6 + 1.6 * w.focus);
     val += p * (0.5 + 0.3 * (weapon.suppression || 0)) * suppScale; // v0.30：随 suppressionPenalty/5 缩放
-    // v0.45：反步兵 splash（闪电链）对密集步兵群的额外价值（仅 bonusVsInfantry 武器；其他普通 splash 旧口径不变）
-    var spInfVal = infantrySplashValue(ctx, attacker, weapon, target, p, selfPos);
-    if (spInfVal) val += spInfVal;
+    // v0.45/v0.70：普通 splash。v2 走按格独立范围（不要求中心命中；每单位自己命中率；主目标也吃自身占格）；
+    // 旧规则（没有 rules.splashDecayDefault / weaponSplashProfile v2）才保留旧 infantrySplashValue。
+    var profS = splashV2Profile(ctx, weapon);
+    if (profS) {
+      var areaS = splashV2Value(ctx, attacker, weapon, target, profS, selfPos);
+      if (areaS) val += areaS;
+    } else {
+      var spInfVal = infantrySplashValue(ctx, attacker, weapon, target, p, selfPos);
+      if (spInfVal) val += spInfVal;
+    }
     if (target.hp < target.maxHp) val *= (1 + 0.12 * w.focus);
     // v0.30 交叉压制：命中会给目标额外压制层（旧 +1/+2/+3；v0.30 起 round(交叉/8)+crossfireSuppressionBonus = +2/+3/+4，不受抗性抵减）；
     // 每层价值按 suppressionPenalty×0.22（5→1.1、8→1.76）计，与引擎 _applyAttack 的 cfSupp 同口径。
@@ -2171,7 +2251,9 @@
       // v0.46：直攻被共享盾全吞时，带 splash 的攻击仍结算范围：盾额外吃（预览已扣直攻部分）、单位照常吃范围
       if (wideW.lc.wideShieldShared && weapon.splash > 0 && target.domain === 'ground') {
         valW += wideSplashShieldValue(ctx, attacker, weapon, target, 100);
-        valW += splashUnitsValue(ctx, attacker, weapon, target, 1, true, selfPos);
+        var profW = splashV2Profile(ctx, weapon);
+        if (profW) valW += splashV2Value(ctx, attacker, weapon, target, profW, selfPos); // v0.70：v2 按格范围（每发独立；每单位自己命中率）
+        else valW += splashUnitsValue(ctx, attacker, weapon, target, 1, true, selfPos);
       }
       return valW;
     }
@@ -2270,6 +2352,25 @@
   // 背景：星火术等普通 splash 会伤到射手自己；最后一个单位自爆会让激活结束后的局面“当前方无 ready”——至少避免自杀式攻击。
   function selfSplashLethal(unit, wp, target, hitChance, ctx) {
     if (!wp || !target) return false;
+    // v0.70：按格独立范围后再判断自爆——自己的占格压到溅射格时，用自身命中率×每格伤害×发数估期望致死。
+    var profSelf = splashV2Profile(ctx, wp);
+    if (profSelf) {
+      var valsS = profSelf.values || [];
+      var radS = Math.max(0, Math.min(valsS.length, Number(profSelf.radius) || valsS.length));
+      var cellsS = unitCellsAt(unit, unit.x, unit.y), cellDmgS = 0;
+      for (var si = 0; si < cellsS.length; si++) {
+        var rs = WG.hexDistance(cellsS[si].x, cellsS[si].y, target.x, target.y);
+        if (rs >= 1 && rs <= radS) cellDmgS += Math.max(0, Number(valsS[rs - 1]) || 0);
+      }
+      if (!(cellDmgS > 0)) return false;
+      if (unit.infantry && wp.bonusVsInfantry > 0) cellDmgS = Math.max(1, Math.round(cellDmgS * wp.bonusVsInfantry));
+      var coverS = (unit.domain === 'ground' && !isDescendingNow(ctx, unit)) ? coverAt(ctx, ctx.arena, unit.x, unit.y) : 0;
+      var chS = estimateHit(ctx, unit, unit, wp, unit.x, unit.y, coverS, blocksLaserAt(ctx, ctx.arena, unit.x, unit.y), 0, null, 0);
+      if (chS < 0) return false;
+      var shotsS = Math.max(1, Math.floor(wp.shots || 1));
+      var pS = Math.max(0, Math.min(1, chS / 100));
+      return pS * cellDmgS * shotsS >= (unit.hp || 0);
+    }
     if (wp.missile && target.deflectMissiles) return false; // 刀劈导弹另有估值
     var sp = isNum(wp.splash) ? Math.max(0, wp.splash) : 0;
     if (!(sp > 0) || !(hitChance > 0)) return false;
@@ -5588,6 +5689,18 @@
   }
 
   // 调试/自检：AI 对一次攻击的期望价值（v0.4 含刀劈导弹 splash 规则）。仅供测试核对。
+  // v0.70 调试：按格独立范围的明细（每单位自己的命中率/每格叠加/各发数；总值用于测试）。
+  function debugSplashV2(state, attackerUid, targetUid, wi) {
+    var attacker = WG.getUnit(state, attackerUid), target = WG.getUnit(state, targetUid);
+    if (!attacker || !target) return null;
+    var wp = attacker.weapons[wi];
+    if (!wp) return null;
+    var ctx = buildCtx(state, attacker.side, resolveDoctrine(attacker.side, null), attacker.arenaId);
+    if (!ctx.arena || target.arenaId !== ctx.arena.id) return null;
+    var prof = splashV2Profile(ctx, wp);
+    if (!prof) return null;
+    return splashV2Area(ctx, attacker, wp, target, prof, null);
+  }
   function debugAttackValue(state, attackerUid, targetUid, wi) {
     var attacker = WG.getUnit(state, attackerUid), target = WG.getUnit(state, targetUid);
     if (!attacker || !target) return null;
@@ -5796,6 +5909,7 @@
     _debugEffectiveRange: debugEffectiveRange,
     _debugIdealRange: debugIdealRange,
     _debugAttackValue: debugAttackValue,
+    _debugSplashV2: debugSplashV2,
     _debugStrike: debugStrike,
     _debugReactionSteps: debugReactionSteps,
     _debugEval: debugEval,

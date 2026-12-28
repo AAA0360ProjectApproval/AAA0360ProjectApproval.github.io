@@ -2444,10 +2444,514 @@
     var splash = _targetSplashAmount(state, weapon, target);
     return { total: direct + splash, splash: splash, limited: true };
   }
+  // ================================================================ v0.70 范围伤害 v2：纯函数（UI/引擎/测试共用）
+  // evalSplashDecay(expr,x)：百分数表达式求值（30%、25%*x、20%+10%*x、10%*x^2；支持括号/^/负号；非法返回 null，不抛异常）
+  function evalSplashDecay(expr, x) {
+    if (expr == null) return null;
+    var src = String(expr).replace(/%/g, ' ').trim();
+    if (!src) return null;
+    var xv = Number(x);
+    if (!isFinite(xv)) return null;
+    var pos = 0;
+    function skipWs() { while (pos < src.length && /\s/.test(src[pos])) pos++; }
+    function parseNumber() {
+      skipWs();
+      var m = /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)/.exec(src.slice(pos));
+      if (!m) return NaN;
+      pos += m[0].length;
+      return Number(m[0]);
+    }
+    function parsePrimary() {
+      skipWs();
+      if (src[pos] === '(') {
+        pos++;
+        var v = parseExpr();
+        skipWs();
+        if (src[pos] !== ')') throw new Error('paren');
+        pos++;
+        return v;
+      }
+      if (src[pos] === 'x' || src[pos] === 'X') { pos++; return xv; }
+      return parseNumber();
+    }
+    function parseUnary() {
+      skipWs();
+      if (src[pos] === '+') { pos++; return parseUnary(); }
+      if (src[pos] === '-') { pos++; return -parseUnary(); }
+      return parsePower();
+    }
+    function parsePower() {
+      var base = parsePrimary();
+      skipWs();
+      if (src[pos] === '^') { pos++; return Math.pow(base, parseUnary()); }
+      return base;
+    }
+    function parseTerm() {
+      var v = parseUnary();
+      skipWs();
+      while (src[pos] === '*' || src[pos] === '/') {
+        var op = src[pos++];
+        var r = parseUnary();
+        v = op === '*' ? v * r : v / r;
+        skipWs();
+      }
+      return v;
+    }
+    function parseExpr() {
+      var v = parseTerm();
+      skipWs();
+      while (src[pos] === '+' || src[pos] === '-') {
+        var op = src[pos++];
+        var r = parseTerm();
+        v = op === '+' ? v + r : v - r;
+        skipWs();
+      }
+      return v;
+    }
+    try {
+      var val = parseExpr();
+      skipWs();
+      if (pos !== src.length) return null;
+      if (!isFinite(val)) return null;
+      return val;
+    } catch (e) { return null; }
+  }
+  // 由百分数表达式按半径 r=1..R 计算各半径伤害：P[r]=max(0, floor(D - r*(c/100)*D + 1e-6))
+  function _splashValuesFromDecay(expr, radius, direct) {
+    var D = Number(direct); var R = Math.max(0, Math.floor(Number(radius) || 0));
+    if (!(D > 0) || !(R > 0)) return null;
+    var out = [];
+    for (var r = 1; r <= R; r++) {
+      var c = evalSplashDecay(expr, r);
+      if (c == null) return null;
+      var raw = D - r * (c / 100) * D;
+      out.push(Math.max(0, Math.floor(raw + 1e-6)));
+    }
+    return out;
+  }
+  // 内部：读取规则里的默认系数（空串/缺失=没有）；v2 开关为 rules.splashDecayDefault != null
+  function _splashIsV2(rules) { return !!(rules && rules.splashDecayDefault != null); }
+  // weaponSplashProfile(weapon,rules) → {enabled,radius,direct,values,mode:'v2'|'legacy'}
+  // legacy（旧内容无 rules.splashDecayDefault）：splash 平铺、splashRadius||1；v2：splashByRadius 优先；否则 splashDecay||rules.splashDecayDefault 从 damage 推导。
+  function weaponSplashProfile(weapon, rules) {
+    if (!weapon || typeof weapon !== 'object') return { enabled: false, radius: 0, direct: 0, values: [], mode: _splashIsV2(rules) ? 'v2' : 'legacy' };
+    var v2 = _splashIsV2(rules);
+    var direct = isNum(weapon.damage) ? weapon.damage : 0;
+    var srRaw = weapon.splashRadius;
+    var sr = (srRaw != null && isFinite(Number(srRaw))) ? Math.max(0, Math.floor(Number(srRaw))) : null;
+    var arr = Array.isArray(weapon.splashByRadius) ? weapon.splashByRadius : null;
+    var hasDecay = weapon.splashDecay != null && String(weapon.splashDecay).trim() !== '';
+    var splash = (isNum(weapon.splash) && weapon.splash > 0) ? weapon.splash : 0;
+    var radius = 0;
+    if (sr === 0) radius = 0;
+    else if (sr != null && sr > 0) radius = sr;
+    else if (arr && arr.length > 0) radius = arr.length;
+    else if (splash > 0 || hasDecay) radius = 1;
+    if (sr === 0 || radius <= 0) return { enabled: false, radius: 0, direct: direct, values: [], mode: v2 ? 'v2' : 'legacy' };
+    if (!v2) {
+      if (!(splash > 0)) return { enabled: false, radius: 0, direct: direct, values: [], mode: 'legacy' };
+      var lv = [];
+      for (var li = 0; li < radius; li++) lv.push(splash);
+      return { enabled: true, radius: radius, direct: direct, values: lv, mode: 'legacy' };
+    }
+    var signal = (arr && arr.length > 0) || hasDecay || splash > 0 || (sr != null && sr > 0);
+    if (!signal) return { enabled: false, radius: 0, direct: direct, values: [], mode: 'v2' };
+    var values = null;
+    if (arr && arr.length > 0) {
+      values = [];
+      for (var ai = 0; ai < radius; ai++) {
+        var av = Number(arr[ai]);
+        values.push(isFinite(av) && av > 0 ? av : 0);
+      }
+    } else {
+      var expr = hasDecay ? weapon.splashDecay : (rules && rules.splashDecayDefault != null ? rules.splashDecayDefault : null);
+      values = _splashValuesFromDecay(expr, radius, direct);
+      if (values == null) {
+        // 非法系数表达式：退回旧 splash 平铺（不抛异常；正常内容由校验器/编辑器保证表达式合法）
+        values = [];
+        for (var fi = 0; fi < radius; fi++) values.push(splash > 0 ? splash : 0);
+      }
+    }
+    if (!values || !values.length) return { enabled: false, radius: 0, direct: direct, values: [], mode: 'v2' };
+    return { enabled: true, radius: radius, direct: direct, values: values, mode: 'v2' };
+  }
+  function _fmtSplashNum(n) {
+    if (!isFinite(n)) return '0';
+    if (Math.abs(n) < 1e-9) return '0';
+    var s = n.toFixed(10);
+    s = s.replace(/\.?0+$/, '');
+    if (s === '' || s === '-0') s = '0';
+    return s;
+  }
+  // 多项式拟合（最小二乘，0/1/2 次）；ps[r-1]=p_r；返回系数或 null
+  function _splashPolyFit(ps, deg) {
+    var n = ps.length, m = deg + 1;
+    if (n < m) return null;
+    var A = [], B = [];
+    for (var i = 0; i < m; i++) { A.push([]); B.push(0); }
+    for (var r = 1; r <= n; r++) {
+      var x = r, p = ps[r - 1];
+      for (var i2 = 0; i2 < m; i2++) {
+        B[i2] += p * Math.pow(x, i2);
+        for (var j = 0; j < m; j++) A[i2][j] = (A[i2][j] || 0) + Math.pow(x, i2 + j);
+      }
+    }
+    // 高斯消元
+    for (var col = 0; col < m; col++) {
+      var piv = col;
+      for (var r2 = col + 1; r2 < m; r2++) if (Math.abs(A[r2][col]) > Math.abs(A[piv][col])) piv = r2;
+      if (Math.abs(A[piv][col]) < 1e-12) return null;
+      if (piv !== col) { var ta = A[piv]; A[piv] = A[col]; A[col] = ta; var tb = B[piv]; B[piv] = B[col]; B[col] = tb; }
+      for (var r3 = 0; r3 < m; r3++) {
+        if (r3 === col) continue;
+        var f = A[r3][col] / A[col][col];
+        if (!f) continue;
+        for (var c2 = col; c2 < m; c2++) A[r3][c2] -= f * A[col][c2];
+        B[r3] -= f * B[col];
+      }
+    }
+    var coeffs = [];
+    for (var k = 0; k < m; k++) coeffs.push(B[k] / A[k][k]);
+    return coeffs;
+  }
+  function _splashExprFromCoeffs(coeffs) {
+    var parts = [];
+    for (var i = 0; i < coeffs.length; i++) {
+      var c = coeffs[i];
+      if (Math.abs(c) < 1e-9) continue;
+      var mag = _fmtSplashNum(Math.abs(c));
+      var term = (i === 0) ? (mag + '%') : (mag + '%*x' + (i > 1 ? '^' + i : ''));
+      if (!parts.length) parts.push((c < 0 ? '-' : '') + term);
+      else parts.push((c < 0 ? '-' : '+') + term);
+    }
+    return parts.length ? parts.join('') : '0%';
+  }
+  // fitSplashDecay(values,direct)：p_r=((D-v_r)/(r*D))*100 拟合 0/1/2 次多项式（优先最低次）；回验可复现。
+  function fitSplashDecay(values, direct) {
+    var D = Number(direct);
+    if (!(D > 0) || !Array.isArray(values) || !values.length) return { ok: false, expr: null };
+    var ps = [];
+    for (var r = 1; r <= values.length; r++) {
+      var v = Number(values[r - 1]);
+      if (!isFinite(v)) return { ok: false, expr: null };
+      ps.push(((D - v) / (r * D)) * 100);
+    }
+    for (var deg = 0; deg <= 2; deg++) {
+      if (ps.length < deg + 1) break;
+      var coeffs = _splashPolyFit(ps, deg);
+      if (!coeffs) continue;
+      // 残差检查（p 空间）
+      var okP = true;
+      for (var ri = 0; ri < ps.length; ri++) {
+        var px = 0; for (var ci = 0; ci < coeffs.length; ci++) px += coeffs[ci] * Math.pow(ri + 1, ci);
+        if (Math.abs(px - ps[ri]) > 1e-5) { okP = false; break; }
+      }
+      if (!okP) continue;
+      var expr = _splashExprFromCoeffs(coeffs);
+      var back = _splashValuesFromDecay(expr, values.length, D);
+      if (!back) continue;
+      var okV = true;
+      for (var vi = 0; vi < values.length; vi++) {
+        if (Math.abs(Number(back[vi]) - Number(values[vi])) > 1e-6) { okV = false; break; }
+      }
+      if (okV) return { ok: true, expr: expr };
+    }
+    return { ok: false, expr: null };
+  }
+  // v0.70：单位占格压到的“溅射格”（不含中心格）→ 每命中一次的伤害（各格 P[r] 之和 × bonusVsInfantry）
+  function _splashV2CellInfo(profile, u, tx, ty, weapon) {
+    var info = { overlap: 0, cellDamage: 0 };
+    if (!profile || !profile.enabled || !u || !u.hp || u.hp <= 0) return info;
+    var cells = _unitCells(u);
+    var sum = 0, n = 0;
+    for (var i = 0; i < cells.length; i++) {
+      var r = hexDistance(cells[i].x, cells[i].y, tx, ty);
+      if (r >= 1 && r <= profile.radius && profile.values[r - 1] > 0) { n++; sum += profile.values[r - 1]; }
+    }
+    if (n > 0 && weapon && weapon.bonusVsInfantry && u.infantry) sum = Math.max(1, Math.round(sum * Math.max(1, Number(weapon.bonusVsInfantry))));
+    info.overlap = n;
+    info.cellDamage = n > 0 ? Math.max(1, Math.round(sum)) : 0;
+    return info;
+  }
+  // v0.70：广域护盾“范围额外削盾”（每发一次；基数为半径1伤害 P[1]，沿用旧 splashOverlapBonus；按陆巡汇总 times）
+  function _applyV2WideShieldArea(state, attacker, target, profile, result, airSplash, map) {
+    if (!profile || !profile.enabled || airSplash) return;
+    var p1 = profile.values && profile.values.length ? profile.values[0] : 0;
+    if (!(p1 > 0)) return;
+    var arena = state.arenas[target.arenaId];
+    if (!arena) return;
+    var sr = profile.radius || 1;
+    var bonus = _splashOverlapBonus(state);
+    (arena.units || []).slice().forEach(function (lc) {
+      if (lc.hp <= 0 || !lc.wideShieldShared || !(lc.wideShieldRadius > 0)) return;
+      var pool = lc.shield || 0;
+      if (!(pool > 0)) return;
+      var n = _wideShieldAreaOverlap(lc, arena, target.x, target.y, sr);
+      if (!(n > 0)) return;
+      var factor = 1 + bonus * n;
+      var amount = Math.max(1, Math.round(p1 * factor));
+      var absorbed = Math.min(pool, amount);
+      lc.shield = Math.max(0, pool - amount);
+      var rec = map[lc.uid];
+      if (!rec) {
+        rec = map[lc.uid] = { lcUid: lc.uid, lcName: lc.name, overlap: n, factor: Math.round(factor * 100) / 100, damage: 0, absorbed: 0, left: lc.shield, max: lc.maxShield, times: 0 };
+      }
+      rec.overlap = n; rec.factor = Math.round(factor * 100) / 100;
+      rec.damage += amount; rec.absorbed += absorbed; rec.left = lc.shield; rec.max = lc.maxShield; rec.times += 1;
+    });
+  }
+  function _v2RollsText(arr) {
+    return (arr || []).map(function (x) { return x == null ? '—' : String(x); }).join('/');
+  }
+  // v0.70 范围伤害 v2 攻击结算（仅 rules.splashDecayDefault != null 且该武器 profile.enabled 时走这里；旧内容/无范围武器仍走旧 _applyAttack）
+  function _applyAttackSplashV2(state, attacker, target, weaponIndex, opts, weapon, profile) {
+    opts = opts || {};
+    var shots = Math.max(1, Math.floor(weapon.shots || 1));
+    var chance = _calcHitChance(state, attacker, target, weapon, opts);
+    var rolls = []; for (var z = 0; z < shots; z++) rolls.push(null);
+    var hits = 0, directHits = 0;
+    var stackedInf = _coLocatedEnemyInfantry(state, target);
+    var result = {
+      ok: true, attackerUid: attacker.uid, targetUid: target.uid, weaponIndex: weaponIndex,
+      hitChance: chance, roll: 0, rolls: rolls, shots: shots, hits: 0, hit: false, damage: 0, shieldDamage: 0, hpDamage: 0,
+      killed: false, suppressionAdded: 0, overwatch: !!opts.overwatch, crossfirePenalty: _crossfirePenalty(state, attacker, target),
+      selfHit: false, friendlyFire: false, collateral: false,
+      steadyAimBonus: (attacker.steadyAim && !attacker.moved) ? attacker.steadyAim : 0,
+      closeRangeAccuracyBonus: _closeRangeAccuracyBonus(state, attacker, target, weapon),
+      angelBaneReduced: false, angelBaneBonus: 0, angelHuntApPenalty: 0,
+      shieldPierce: 0, adjacentRangedPenalty: _adjacentRangedPenalty(state, attacker, target, weapon),
+      areaHit: false, splashKills: 0, directHits: 0, deflected: false,
+      splash: profile.values.length ? profile.values[0] : 0, splashRadius: profile.radius,
+      splashProfile: { enabled: true, radius: profile.radius, values: profile.values.slice() },
+      splashAirOnly: !!((opts && opts.airHit) || target.domain === 'air' || target.domain === 'space'),
+      splashOverlapBonus: _splashOverlapBonus(state), splashTargets: [], wideShieldArea: []
+    };
+    if (weapon.cooldown) attacker.weaponCooldown[weaponIndex] = state.round + weapon.cooldown;
+    // v0.12 同格自伤（整次攻击只判一次；自伤量沿用旧式：导弹巢仍 10；触发即返回、不结算范围）
+    if (stackedInf && attacker.uid === stackedInf.uid) {
+      var selfRoll = Math.floor(rand(state) * 100) + 1;
+      if (selfRoll <= 25) {
+        var sfDmg = Math.max(1, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * _directSegments(weapon, shots) * 0.5));
+        var sd = _damageUnit(state, attacker, sfDmg, attacker.side, { psychic: _isPsychicAttack(attacker, weapon) });
+        result.selfHit = true; result.hit = false; result.selfRoll = selfRoll; result.damage = sd.damage;
+        result.shieldDamage = sd.shieldDamage; result.hpDamage = sd.hpDamage; result.selfKilled = sd.killed;
+        _log(state, (opts.overwatch ? '【警戒】' : '') + attacker.name + ' 在同格近战中用「' + weapon.name + '」攻击 ' + target.name + '：**误伤自己**（自伤判定 ' + selfRoll + '≤25），自身承受 ' + sfDmg + ' 伤害' + (sd.killed ? ' → 被击毁' : '（HP ' + attacker.hp + '/' + attacker.maxHp + '）'), { type: 'attack', side: attacker.side });
+        return result;
+      }
+    }
+    var atkDir = directionBetween(attacker.x, attacker.y, target.x, target.y);
+    if (!target.attackDirs) target.attackDirs = [];
+    target.attackDirs.push(atkDir);
+    result.attackDir = atkDir;
+    // 40% 转移（整次一次；6发共用同一中心目标）；范围仍以最初目标锚点为中心
+    var centerTarget = target;
+    if (stackedInf && attacker.uid !== stackedInf.uid && (weapon.range || 1) > 1) {
+      var ffRoll = Math.floor(rand(state) * 100) + 1;
+      if (ffRoll <= 40) {
+        result.friendlyFire = attacker.side === stackedInf.side;
+        result.collateral = !result.friendlyFire;
+        result.ffRoll = ffRoll; result.hitTargetUid = stackedInf.uid;
+        centerTarget = stackedInf;
+      }
+    }
+    var anchorX = target.x, anchorY = target.y;
+    var airSplash = result.splashAirOnly;
+    var arena = state.arenas[target.arenaId];
+    // 中心直击的一次性修正（与旧直击口径一致）
+    var dmg = isNum(weapon.damage) ? weapon.damage : 0;
+    if (weapon.laser) {
+      var lr = _laserResistOf(state, centerTarget);
+      if (lr > 0) { dmg = Math.round(dmg * (1 - lr)); result.laserResist = lr; }
+    }
+    if (weapon.angelBane) {
+      if (centerTarget.templateId === 'apex_vanguard') result.angelBaneBonus = weapon.angelBane.accuracyBonus || 0;
+      else {
+        var bm = isNum(weapon.angelBane.nonAngelMult) ? weapon.angelBane.nonAngelMult : 1;
+        if (bm < 1) { dmg = Math.max(1, roundInt(dmg * bm)); result.angelBaneReduced = true; }
+      }
+    }
+    if (attacker.infantry) {
+      var powF = attacker.maxHp ? (0.5 + 0.5 * attacker.hp / attacker.maxHp) : 1;
+      dmg = Math.max(1, Math.round(dmg * powF));
+      result.infantryFirepower = Math.round(powF * 100) / 100;
+    }
+    if (weapon.bonusVsInfantry && centerTarget.infantry) {
+      var bvi = Math.max(1, Number(weapon.bonusVsInfantry));
+      dmg = Math.max(1, roundInt(dmg * bvi));
+      result.bonusVsInfantry = bvi;
+    }
+    var infCap = centerTarget.infantry ? (centerTarget.infantryDamageCap != null ? centerTarget.infantryDamageCap : 12) : 0;
+    if (infCap) result.infantryCap = infCap;
+    var dmgOpts = { ignoreShield: !!(weapon.ignoreShieldVsShip && centerTarget.ship), shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0, psychic: _isPsychicAttack(attacker, weapon) };
+    if (weapon.shieldPierce != null && Number(weapon.shieldPierce) > 0) result.shieldPierce = Math.max(0, Math.min(1, Number(weapon.shieldPierce)));
+    var direct = { damage: 0, shieldDamage: 0, hpDamage: 0, killed: false };
+    var deflected = !!(weapon.missile && centerTarget && centerTarget.deflectMissiles);
+    var directOnce = (weapon.laser || weapon.angelKiller) && shots > 1;
+    var directDone = false;
+    var wideAny = false, wideShared = false, wideAbsorb = 0, wideShots = 0, wideLeft = 0, wideLc = null;
+    var wideAreaMap = {};
+    var splashMap = {}; var splashOrder = [];
+    var infoCache = {};
+    var areaHit = false, splashKills = 0;
+    for (var si = 0; si < shots; si++) {
+      var centerAlive = !!(centerTarget && centerTarget.hp > 0);
+      if (centerAlive) {
+        var wide = _wideShieldFor(state, attacker, target, weapon);
+        if (wide) {
+          // 广域护盾：该发不掷中心骰、整发 damage 全吞（不溢出、不计 hits、不触发压制）；护盾空后后续发正常
+          var wFull = Math.max(0, Math.round(isNum(weapon.damage) ? weapon.damage : 0));
+          var wPool = wide.lc.wideShieldShared ? (wide.lc.shield || 0) : wide.lc.wideShield;
+          var wAbs = Math.min(wPool, wFull);
+          if (wide.lc.wideShieldShared) wide.lc.shield = Math.max(0, wPool - wFull);
+          else wide.lc.wideShield = Math.max(0, wPool - wFull);
+          wideAny = true; wideShared = !!wide.lc.wideShieldShared; wideLc = wide.lc; wideAbsorb += wAbs; wideShots += 1;
+          wideLeft = wide.lc.wideShieldShared ? wide.lc.shield : wide.lc.wideShield;
+        } else {
+          var rr = Math.floor(rand(state) * 100) + 1;
+          rolls[si] = rr;
+          if (rr <= chance) {
+            hits += 1;
+            if (deflected) {
+              // 刀劈：中心骰照掷/计 hits，但直击全 0；范围照常；不触发压制
+            } else if (!(directOnce && directDone)) {
+              if (weapon.angelKiller && centerTarget.orbitalReaction) {
+                var ak = _damageAngelKiller(state, centerTarget, dmg, attacker.side);
+                direct.damage += ak.damage; direct.shieldDamage += ak.shieldDamage; direct.hpDamage += ak.hpDamage; direct.killed = direct.killed || ak.killed;
+                result.overload = !!ak.overload; result.overloadBody = ak.overloadBody || 0; result.overdraw = !!ak.overdraw; result.overdrawCost = ak.overdraw ? 2 : 0;
+              } else {
+                var singleDmg = infCap ? Math.min(dmg, infCap) : dmg;
+                var one = _damageUnit(state, centerTarget, singleDmg, attacker.side, dmgOpts);
+                direct.damage += one.damage; direct.shieldDamage += one.shieldDamage; direct.hpDamage += one.hpDamage; direct.killed = direct.killed || one.killed;
+              }
+              directHits += 1; directDone = true;
+            }
+          }
+        }
+      }
+      // 每发范围（中心未中/目标已死也结算；只选当时存活单位；中心格不溅射）
+      _applyV2WideShieldArea(state, attacker, target, profile, result, airSplash, wideAreaMap);
+      if (arena && profile.enabled) {
+        (arena.units || []).slice().forEach(function (u) {
+          if (!u || u.hp <= 0) return;
+          if (airSplash && u.uid !== centerTarget.uid && u.domain === 'ground') return;
+          var info = infoCache[u.uid];
+          if (!info) { info = infoCache[u.uid] = _splashV2CellInfo(profile, u, anchorX, anchorY, weapon); }
+          if (!(info.overlap > 0) || !(info.cellDamage > 0)) return;
+          var rec = splashMap[u.uid];
+          if (!rec) {
+            rec = splashMap[u.uid] = {
+              uid: u.uid, name: u.name, isTarget: u.uid === centerTarget.uid,
+              overlap: info.overlap, cellDamage: info.cellDamage,
+              chance: _calcHitChance(state, attacker, u, weapon, opts),
+              rolls: (function () { var a = []; for (var zi = 0; zi < shots; zi++) a.push(null); return a; })(),
+              hits: 0, damage: 0, shieldDamage: 0, hpDamage: 0, killed: false
+            };
+            splashOrder.push(rec);
+          }
+          var r2 = Math.floor(rand(state) * 100) + 1;
+          rec.rolls[si] = r2;
+          if (r2 <= rec.chance) {
+            rec.hits += 1; areaHit = true;
+            var sd2 = _damageUnit(state, u, rec.cellDamage, attacker.side, { psychic: _isPsychicAttack(attacker, weapon) });
+            rec.damage += sd2.damage; rec.shieldDamage += sd2.shieldDamage; rec.hpDamage += sd2.hpDamage;
+            if (sd2.killed) { rec.killed = true; splashKills += 1; }
+          }
+        });
+      }
+    }
+    result.rolls = rolls;
+    result.hits = hits; result.hit = hits > 0 || wideShots > 0; result.directHits = directHits; result.deflected = deflected;
+    result.roll = rolls.find(function (x) { return x != null; }) || 0;
+    result.direct = direct; result.areaHit = areaHit; result.splashKills = splashKills;
+    result.splashTargets = splashOrder;
+    result.wideShieldArea = Object.keys(wideAreaMap).map(function (k) { return wideAreaMap[k]; });
+    if (wideAny) {
+      result.wideShield = true; result.wideShieldShared = wideShared; result.wideShieldAbsorb = wideAbsorb;
+      result.wideShieldLeft = wideLc ? (wideShared ? (wideLc.shield || 0) : (wideLc.wideShield || 0)) : wideLeft;
+      result.wideShieldShots = wideShots; result.wideShieldAbsorbedShots = wideShots;
+    }
+    // 结果合计（主目标：直击 + 主目标自己的溅射；其他单位见 splashTargets）
+    var targetRec = null;
+    for (var ti = 0; ti < splashOrder.length; ti++) if (splashOrder[ti].uid === centerTarget.uid) { targetRec = splashOrder[ti]; break; }
+    result.damage = direct.damage + (targetRec ? targetRec.damage : 0);
+    result.shieldDamage = direct.shieldDamage + (targetRec ? targetRec.shieldDamage : 0);
+    result.hpDamage = direct.hpDamage + (targetRec ? targetRec.hpDamage : 0);
+    result.killed = direct.killed || !!(targetRec && targetRec.killed);
+    // 旧“直击后效果”：中心至少真正直击一次才触发（刀劈/广域全吞不触发）；整次只一次
+    result.direct = { damage: direct.damage, shieldDamage: direct.shieldDamage, hpDamage: direct.hpDamage, killed: direct.killed };
+    if (directHits > 0 && centerTarget && centerTarget.hp > 0) {
+      if (weapon.angelBane && (weapon.angelBane.apPenalty || 0) > 0 && centerTarget.templateId === 'apex_vanguard') {
+        var huntWant = Math.max(0, Math.floor(weapon.angelBane.apPenalty || 0));
+        var huntRoom = Math.max(0, 2 - (centerTarget.angelHuntPenalty || 0));
+        var huntAdd = Math.min(huntWant, huntRoom);
+        if (huntAdd > 0) { centerTarget.angelHuntPenalty = (centerTarget.angelHuntPenalty || 0) + huntAdd; result.angelHuntApPenalty = huntAdd; }
+      }
+    }
+    var supAdded = 0;
+    if (directHits > 0 && state.rules.suppressionEnabled) {
+      var sw = weapon.suppression != null ? weapon.suppression : 1;
+      supAdded = Math.max(0, sw - (centerTarget.suppressionResist || 0));
+      var cfSupp = (state.rules.crossfireSuppression === false) ? 0 : Math.round((result.crossfirePenalty || 0) / _crossfireStep(state));
+      if (cfSupp > 0) {
+        cfSupp += Math.max(0, state.rules.crossfireSuppressionBonus != null ? state.rules.crossfireSuppressionBonus : 0);
+        supAdded += cfSupp; result.crossfireSupp = cfSupp;
+      }
+      if (supAdded > 0) centerTarget.suppression = Math.min(SUPPRESSION_CAP, (centerTarget.suppression || 0) + supAdded);
+    }
+    result.suppressionAdded = supAdded;
+    result.knockback = (directHits > 0) ? _applyKnockback(state, attacker, centerTarget, weapon, result) : null;
+    // 日志（一行概括：中心每发掷骰/命中、直击、广域护盾、每个受影响单位的范围掷骰/命中/每格与合计）
+    var ffPrefix = result.friendlyFire ? '【误伤友军】' : (result.collateral ? '【误中同格】' : '');
+    var txt = ffPrefix + (opts.overwatch ? '【警戒】' : '') + attacker.name + ' 用「' + weapon.name + '」攻击 ' + centerTarget.name +
+      '：中心 ' + shots + ' 发，命中 ' + hits + ' 发（命中 ' + chance + '%，掷 ' + _v2RollsText(rolls) + '）';
+    if (deflected) txt += '【刀劈导弹：直击 0】';
+    if (wideAny) txt += '【广域护盾】' + (wideLc ? wideLc.name : '陆行巡洋舰') + ' 全吞直击 ' + wideShots + ' 发，共 ' + wideAbsorb + '（不计规避/护甲；' + (wideShared ? '与自身护盾共用；' : '') + '护盾剩 ' + wideLeft + '）';
+    if (result.wideShieldArea && result.wideShieldArea.length) {
+      txt += '；范围额外削盾：' + result.wideShieldArea.map(function (a) { return a.lcName + ' ' + a.times + ' 次共 ' + a.damage + '（吸 ' + a.absorbed + '，剩 ' + a.left + '/' + a.max + '）'; }).join('、');
+    }
+    if (direct.damage > 0 || direct.shieldDamage > 0 || direct.hpDamage > 0 || direct.killed) {
+      txt += '；直击合计：' + (direct.shieldDamage > 0 ? '护盾-' + direct.shieldDamage + ' ' : '') + (direct.hpDamage > 0 ? 'HP-' + direct.hpDamage + ' ' : '') + (direct.killed ? '→击毁 ' : '');
+    } else if (hits > 0) {
+      txt += '；直击合计：0';
+    }
+    txt += '；范围（半径' + profile.radius + '，每格 ' + profile.values.join('/') + '；中心格不溅射；每发独立、每单位各自掷，中心未中/目标已死仍结算）';
+    if (splashOrder.length) {
+      txt += '：' + splashOrder.map(function (e) {
+        return e.name + '：压 ' + e.overlap + ' 格，每命中合计 ' + e.cellDamage + '（各格 P 之和，不乘格数）× 命中 ' + e.hits + '/' + shots + '（' + e.chance + '%，掷 ' + _v2RollsText(e.rolls) + '）' +
+          (e.damage || e.shieldDamage || e.hpDamage ? ' → 护盾-' + e.shieldDamage + ' HP-' + e.hpDamage : '') + (e.killed ? ' 击毁' : '');
+      }).join('；');
+    } else {
+      txt += '：无单位压到溅射格';
+    }
+    if (weapon.angelBane && result.angelBaneReduced) txt += '【圣裁：非天使目标伤害×' + ((weapon.angelBane && weapon.angelBane.nonAngelMult != null) ? weapon.angelBane.nonAngelMult : 0.25) + '】';
+    if (result.angelHuntApPenalty > 0) txt += '【圣印：' + centerTarget.name + ' 下次激活 AP-' + result.angelHuntApPenalty + '（累计 -' + (centerTarget.angelHuntPenalty || result.angelHuntApPenalty) + '）】';
+    if (result.overload) txt += '【护盾过载】';
+    if (result.overdraw) txt += '【透支灵能：下次AP-2，闪避减半1回合】';
+    if (supAdded > 0) txt += ' 压制+' + supAdded;
+    if (result.knockback) {
+      if (result.knockback.moved > 0) txt += '【击退：' + centerTarget.name + ' 被推至 (' + centerTarget.x + ',' + centerTarget.y + ')，' + result.knockback.moved + ' 格】';
+      else if (result.knockback.immune) txt += '【击退：' + centerTarget.name + ' 免疫击退】';
+      else txt += '【击退：' + centerTarget.name + ' 前方受阻，未能移动】';
+    }
+    _log(state, txt, { type: opts.overwatch ? 'overwatch' : 'attack', side: attacker.side });
+    _applyRecoil(state, attacker, centerTarget, weapon, result);
+    if (weapon.entangle && directHits > 0 && centerTarget && centerTarget.hp > 0 && attacker.hp > 0 && centerTarget.side !== attacker.side) {
+      if (!centerTarget.entangledBy) centerTarget.entangledBy = [];
+      if (centerTarget.entangledBy.indexOf(attacker.uid) < 0) centerTarget.entangledBy.push(attacker.uid);
+      result.entangled = true;
+      _log(state, '【纠缠】' + centerTarget.name + ' 被 ' + attacker.name + ' 缠住（若主动远离 → 高精度警戒射击）', { type: 'ability', side: attacker.side });
+    }
+    return result;
+  }
   function _applyAttack(state, attacker, target, weaponIndex, opts) {
     opts = opts || {};
     var weapon = attacker.weapons[weaponIndex];
     if (attacker.weaponAmmo && attacker.weaponAmmo[weaponIndex] != null) attacker.weaponAmmo[weaponIndex] = Math.max(0, attacker.weaponAmmo[weaponIndex] - 1);
+    // v0.70：v2 范围规则（rules.splashDecayDefault 存在）且有范围 → 按格/每发/每单位独立掷骰；旧内容仍走下面旧路径
+    if (_splashIsV2(state.rules)) {
+      var _spV2 = weaponSplashProfile(weapon, state.rules);
+      if (_spV2.enabled && _spV2.mode === 'v2') return _applyAttackSplashV2(state, attacker, target, weaponIndex, opts, weapon, _spV2);
+    }
     var chance = _calcHitChance(state, attacker, target, weapon, opts);
     // v0.10 多段：shots>1（导弹/激光/天使歼击炮除外）每段独立掷命中、独立扣护盾/护甲；一段击杀后剩余段不再结算。
     var shots = Math.max(1, Math.floor(weapon.shots || 1));
@@ -2724,8 +3228,20 @@
     arena.units.forEach(function (t) {
       if (!_weaponCanHit(state, arena, unit, weapon, t)) return;
       var wShots = Math.max(1, Math.floor(weapon.shots || 1));
-      var wTotal = _previewTotalDamage(state, weapon, t, isNum(weapon.damage) ? weapon.damage : 0).total;
-      out.push({
+      var wSp = weaponSplashProfile(weapon, state.rules);
+      var wV2 = _splashIsV2(state.rules) && wSp.enabled && wSp.mode === 'v2';
+      var wTotal, wSelf = null;
+      if (wV2) {
+        // v0.70：每发一次中心直击 + 主目标按自身占格吃每发范围；totalDamage=全命中上限（直击+自溅射）×发数
+        var wDirect = Number(weapon.damage) || 0;
+        if (weapon.bonusVsInfantry && t.infantry) wDirect = Math.max(1, roundInt(wDirect * Math.max(1, Number(weapon.bonusVsInfantry))));
+        if (t.infantry) { var wCap = (t.infantryDamageCap != null ? t.infantryDamageCap : 12); if (wCap > 0) wDirect = Math.min(wDirect, wCap); }
+        wSelf = _splashV2CellInfo(wSp, t, t.x, t.y, weapon);
+        wTotal = (wDirect + wSelf.cellDamage) * wShots;
+      } else {
+        wTotal = _previewTotalDamage(state, weapon, t, isNum(weapon.damage) ? weapon.damage : 0).total;
+      }
+      var wEntry = {
         targetUid: t.uid,
         targetName: t.name,
         targetHp: t.hp,
@@ -2744,7 +3260,12 @@
         meleeDiscount: ac.discount,
         closeRangeAccuracyBonus: _closeRangeAccuracyBonus(state, unit, t, weapon),
         adjacentRangedPenalty: _adjacentRangedPenalty(state, unit, t, weapon)
-      });
+      };
+      if (wV2) {
+        wEntry.splashProfile = { enabled: true, radius: wSp.radius, values: wSp.values.slice() };
+        wEntry.splashSelf = { overlap: wSelf.overlap, cellDamage: wSelf.cellDamage };
+      }
+      out.push(wEntry);
     });
     return out;
   }
@@ -2793,11 +3314,24 @@
     var pvPsychic = _isPsychicAttack(unit, weapon);
     var pvEffArmor = _effectiveArmor(state, target, { psychic: pvPsychic });
     // v0.69：导弹/激光/天使歼击炮 shots>1 只算 1 次直击（+ 目标本人一次范围伤）；旧口径（普通多段/ shots=1）不变。
+    // v0.70：v2 范围——按“每发直击 + 主目标自身占格范围”全命中上限计算 totalDamage/oneShot；splashProfile/splashSelf 供 UI。
+    var pvSp = weaponSplashProfile(weapon, state.rules);
+    var pvV2 = _splashIsV2(state.rules) && pvSp.enabled && pvSp.mode === 'v2';
     var pvProfile = _previewTotalDamage(state, weapon, target, pvPerShot);
+    var pvTotal = pvProfile.total;
     var pvOneShot = !target.lockBlood && pvProfile.total >= ((target.shield || 0) + (target.hp || 0) + pvEffArmor * (pvProfile.splash > 0 ? 2 : 1));
+    var pvV2Self = null;
+    if (pvV2) {
+      var pvDir = pvPerShot;
+      if (weapon.bonusVsInfantry && target.infantry) pvDir = Math.max(1, roundInt(pvDir * Math.max(1, Number(weapon.bonusVsInfantry))));
+      if (target.infantry) { var pvCap = (target.infantryDamageCap != null ? target.infantryDamageCap : 12); if (pvCap > 0) pvDir = Math.min(pvDir, pvCap); }
+      pvV2Self = _splashV2CellInfo(pvSp, target, target.x, target.y, weapon);
+      pvTotal = (pvDir + pvV2Self.cellDamage) * pvShots;
+      pvOneShot = !target.lockBlood && pvTotal >= ((target.shield || 0) + (target.hp || 0) + pvEffArmor * (pvV2Self.cellDamage > 0 ? 2 : 1));
+    }
     var pv = { ok: true, hitChance: _calcHitChance(state, unit, target, weapon),
       shots: pvShots, perShot: pvPerShot,
-      totalDamage: pvProfile.total,
+      totalDamage: pvTotal,
       effectiveArmor: pvEffArmor, psychic: pvPsychic,
       lockBlood: !!target.lockBlood, lockBloodActive: !!target.lockBloodActive,
       oneShot: pvOneShot, lethal: pvOneShot,
@@ -2809,6 +3343,10 @@
       apCost: acPv.cost, baseApCost: acPv.baseCost, meleeDiscount: acPv.discount,
       shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0,
       adjacentRangedPenalty: _adjacentRangedPenalty(state, unit, target, weapon) };
+    if (pvV2) {
+      pv.splashProfile = { enabled: true, radius: pvSp.radius, values: pvSp.values.slice() };
+      pv.splashSelf = { overlap: pvV2Self.overlap, cellDamage: pvV2Self.cellDamage };
+    }
     if (weapon.angelKiller && target.orbitalReaction) {
       var sh = target.shield || 0;
       var dmgv = weapon.damage || 0;
@@ -2826,10 +3364,49 @@
     var attacker = getUnit(state, attackerUid), target = getUnit(state, targetUid);
     if (!attacker || !target || target.arenaId !== attacker.arenaId) return [];
     var weapon = attacker.weapons && attacker.weapons[Number(weaponIndex)];
-    if (!weapon || !(weapon.splash > 0)) return [];
+    var _wsp = weaponSplashProfile(weapon, state.rules);
+    var _v2 = _splashIsV2(state.rules) && _wsp.enabled && _wsp.mode === 'v2';
+    if (!weapon || (!(weapon.splash > 0) && !_v2)) return [];
     var arena = state.arenas[target.arenaId];
     if (!arena) return [];
     if (target.domain === 'air' || target.domain === 'space') return []; // 空中溅射不打地面护盾
+    // v0.70：v2 广域护盾预览——逐发模拟（每发开始盾>0 才全吞该发直击；每发范围额外削盾按 P[1] 旧公式）；
+    // 输出与结果 wideShieldArea 同口径（times/damage/absorbed/left/afterDirect + 直吞汇总）。
+    if (_v2) {
+      var shots = Math.max(1, Math.floor(weapon.shots || 1));
+      var p1 = _wsp.values.length ? _wsp.values[0] : 0;
+      var srV = _wsp.radius || 1;
+      var bonusV = _splashOverlapBonus(state);
+      var outV = [];
+      (arena.units || []).forEach(function (lc) {
+        if (lc.hp <= 0 || !lc.wideShieldShared || !(lc.wideShieldRadius > 0)) return;
+        var pool = lc.shield || 0;
+        if (!(pool > 0)) return;
+        var r = lc.wideShieldRadius || 0;
+        var wideHere = _unitMinDistance(target, lc) <= r && _unitMinDistance(attacker, lc) > r;
+        var n = _wideShieldAreaOverlap(lc, arena, target.x, target.y, srV);
+        var factor = 1 + bonusV * n;
+        var directAbsorbed = 0, directShots = 0, areaDamage = 0, areaAbsorbed = 0, times = 0;
+        var p1Use = (p1 > 0 && !(target.domain === 'air' || target.domain === 'space')) ? p1 : 0;
+        for (var s = 0; s < shots; s++) {
+          if (wideHere && pool > 0) {
+            var wFull = Math.max(0, Math.round(isNum(weapon.damage) ? weapon.damage : 0));
+            var ab = Math.min(pool, wFull);
+            pool = Math.max(0, pool - wFull);
+            directAbsorbed += ab; directShots += 1;
+          }
+          if (p1Use > 0 && n > 0 && pool > 0) {
+            var amount = Math.max(1, Math.round(p1Use * factor));
+            var ab2 = Math.min(pool, amount);
+            pool = Math.max(0, pool - amount);
+            areaDamage += amount; areaAbsorbed += ab2; times += 1;
+          }
+        }
+        if (directShots === 0 && times === 0) return;
+        outV.push({ lcUid: lc.uid, lcName: lc.name, overlap: n, factor: Math.round(factor * 100) / 100, damage: areaDamage, absorbed: areaAbsorbed, left: pool, max: lc.maxShield, afterDirect: directShots > 0, times: times, directAbsorbed: directAbsorbed, directShots: directShots });
+      });
+      return outV;
+    }
     // v0.46：直攻被全吞时，共享盾容仍吃范围削盾；老独立 wide 不额外吃范围（保持旧行为）。
     var dw = _wideShieldFor(state, attacker, target, weapon);
     if (dw && !dw.lc.wideShieldShared) return [];
@@ -5401,6 +5978,10 @@
       if (!(range > 0) || !(bonus > 0)) return null;
       return { range: range, bonus: bonus, auto: !_hasCloseRangeExplicit(weapon) };
     },
+    // v0.70 范围伤害纯函数（UI/编辑器/测试共用）
+    evalSplashDecay: evalSplashDecay,
+    weaponSplashProfile: weaponSplashProfile,
+    fitSplashDecay: fitSplashDecay,
     hexToUnitMinDistance: function (cx, cy, unit) { return _hexToUnitMinDistance(cx, cy, unit); },
     getBeams: getBeams,
     getCommandStatus: getCommandStatus,

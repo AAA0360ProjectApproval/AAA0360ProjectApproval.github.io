@@ -401,15 +401,38 @@
     return Math.floor(n);
   };
   UI.isMultiShot = function (w) { return !(w && w.missile) && UI.shotsOf(w) > 1; };
+  /* v0.70：范围伤害 profile（优先引擎 WG.weaponSplashProfile；旧内容=legacy） */
+  UI.splashEvalDecay = function (expr, x) {
+    if (typeof WG !== 'undefined' && WG && typeof WG.evalSplashDecay === 'function') { try { var ev = WG.evalSplashDecay(expr, x); if (ev != null && isFinite(ev)) return Number(ev); } catch (e) {} }
+    var raw = String(expr == null ? '' : expr).trim(); if (!raw) return null;
+    var js = raw.replace(/%/g, '').replace(/\^/g, '**');
+    if (!/^[0-9xX+\-*/().\s*]+$/.test(js)) return null;
+    try { var v = new Function('x', 'return (' + js + ');')(Number(x)); return (v == null || !isFinite(v)) ? null : Number(v); } catch (e2) { return null; }
+  };
+  UI.splashProfileOf = function (w, rules) {
+    if (typeof WG !== 'undefined' && WG && typeof WG.weaponSplashProfile === 'function') { try { var ep = WG.weaponSplashProfile(w, rules); if (ep) return ep; } catch (e) {} }
+    var legacy = { enabled: !!(w && Number(w.splash) > 0), radius: (w && w.splashRadius != null ? Number(w.splashRadius) : 1), direct: Number(w && w.damage) || 0, values: [], mode: 'legacy' };
+    if (w && Number(w.splash) > 0) { legacy.values = []; for (var li = 0; li < legacy.radius; li++) legacy.values.push(Number(w.splash) || 0); }
+    if (!rules || rules.splashDecayDefault == null) return legacy;
+    var R = (w && w.splashRadius != null) ? Math.max(0, Math.min(5, Math.floor(Number(w.splashRadius) || 0))) : (w && Array.isArray(w.splashByRadius) ? w.splashByRadius.length : 0);
+    var D = Number(w && w.damage) || 0, vals = [];
+    if (w && Array.isArray(w.splashByRadius)) vals = w.splashByRadius.slice(0, R < 1 ? w.splashByRadius.length : R).map(Number);
+    else if (R >= 1) {
+      var expr = (w && w.splashDecay) || rules.splashDecayDefault || '50%';
+      for (var r = 1; r <= R; r++) { var c = UI.splashEvalDecay(expr, r); if (c == null) { vals = []; break; } vals.push(Math.max(0, Math.floor(D - r * (c / 100) * D + 1e-6))); }
+    }
+    if (R < 1 && vals.length) R = vals.length;
+    return { enabled: R >= 1 && vals.length > 0, radius: R, direct: D, values: vals, mode: 'v2' };
+  };
   /** 伤害显示：每段伤害 × 发数 = 总伤（如 3×10=30，与设定对齐文档/内容一致：damage=3, shots=10）/ 单段 4 */
   UI.damageLabel = function (w) {
     var s = UI.shotsOf(w), d = Number(w && w.damage) || 0;
-    if (w && w.missile && s > 1) return '<b>' + d + '</b> 直击 + <b>' + (Number(w.splash) || 0) + '</b> 溅射（' + s + ' 次命中掷骰）';
+    if (w && w.missile && s > 1) return Array.isArray(w.splashByRadius) ? ('<b>' + s + '</b> 发逐发 · 每发 <b>' + d + '</b> 直击 + 每发范围') : ('<b>' + d + '</b> 直击 + <b>' + (Number(w.splash) || 0) + '</b> 溅射（' + s + ' 次命中掷骰）');
     return s > 1 ? ('<b>' + d + '×' + s + '</b>=' + (d * s)) : String(d);
   };
   UI.damageText = function (w) {
     var s = UI.shotsOf(w), d = Number(w && w.damage) || 0;
-    if (w && w.missile && s > 1) return d + ' 直击 + ' + (Number(w.splash) || 0) + ' 溅射（' + s + ' 次命中掷骰）';
+    if (w && w.missile && s > 1) return Array.isArray(w.splashByRadius) ? (s + ' 发逐发 · 每发 ' + d + ' 直击 + 每发范围') : (d + ' 直击 + ' + (Number(w.splash) || 0) + ' 溅射（' + s + ' 次命中掷骰）');
     return s > 1 ? (d + '×' + s + '=' + (d * s)) : String(d);
   };
   /** 多段：期望命中数 / 期望总伤（全中 = shots×damage） */
@@ -1127,8 +1150,8 @@
 
   /* ============================== 内容与本地存储 ============================== */
   /* v0.3：内容存档升到 v3，旧 v2 / v1 存档一律忽略（v0.3 设定与用户的天使之羽等修改已并入新默认内容）；v0.27：key 升到 v27，旧 v26 及更早存档忽略；v0.28：key 升到 v28，旧 v27 及更早存档忽略；v0.29：key 升到 v29，旧 v28 及更早存档忽略；v0.30：key 升到 v30，旧 v29 及更早存档忽略 */
-  UI.KEYS = { content: 'xinghai.content.v69', settings: 'xinghai.settings.v1', lastGame: 'xinghai.lastgame.v1' };
-  UI.LEGACY_CONTENT_KEYS = ['xinghai.content.v68', 'xinghai.content.v67', 'xinghai.content.v66', 'xinghai.content.v65', 'xinghai.content.v64', 'xinghai.content.v63', 'xinghai.content.v62', 'xinghai.content.v61', 'xinghai.content.v60', 'xinghai.content.v59', 'xinghai.content.v58', 'xinghai.content.v57', 'xinghai.content.v55', 'xinghai.content.v54', 'xinghai.content.v53', 'xinghai.content.v48', 'xinghai.content.v47', 'xinghai.content.v46', 'xinghai.content.v45', 'xinghai.content.v44', 'xinghai.content.v43', 'xinghai.content.v42', 'xinghai.content.v41', 'xinghai.content.v40', 'xinghai.content.v39', 'xinghai.content.v38', 'xinghai.content.v37', 'xinghai.content.v36', 'xinghai.content.v35', 'xinghai.content.v34', 'xinghai.content.v33', 'xinghai.content.v32', 'xinghai.content.v31', 'xinghai.content.v30', 'xinghai.content.v29', 'xinghai.content.v28', 'xinghai.content.v27', 'xinghai.content.v26', 'xinghai.content.v25', 'xinghai.content.v24', 'xinghai.content.v23', 'xinghai.content.v22', 'xinghai.content.v21', 'xinghai.content.v20', 'xinghai.content.v19', 'xinghai.content.v18', 'xinghai.content.v17', 'xinghai.content.v16', 'xinghai.content.v15', 'xinghai.content.v14', 'xinghai.content.v13', 'xinghai.content.v12', 'xinghai.content.v11', 'xinghai.content.v10', 'xinghai.content.v9', 'xinghai.content.v8', 'xinghai.content.v7', 'xinghai.content.v6', 'xinghai.content.v5', 'xinghai.content.v4', 'xinghai.content.v3', 'xinghai.content.v2', 'xinghai.content.v1'];
+  UI.KEYS = { content: 'xinghai.content.v70', settings: 'xinghai.settings.v1', lastGame: 'xinghai.lastgame.v1' };
+  UI.LEGACY_CONTENT_KEYS = ['xinghai.content.v69', 'xinghai.content.v68', 'xinghai.content.v67', 'xinghai.content.v66', 'xinghai.content.v65', 'xinghai.content.v64', 'xinghai.content.v63', 'xinghai.content.v62', 'xinghai.content.v61', 'xinghai.content.v60', 'xinghai.content.v59', 'xinghai.content.v58', 'xinghai.content.v57', 'xinghai.content.v55', 'xinghai.content.v54', 'xinghai.content.v53', 'xinghai.content.v48', 'xinghai.content.v47', 'xinghai.content.v46', 'xinghai.content.v45', 'xinghai.content.v44', 'xinghai.content.v43', 'xinghai.content.v42', 'xinghai.content.v41', 'xinghai.content.v40', 'xinghai.content.v39', 'xinghai.content.v38', 'xinghai.content.v37', 'xinghai.content.v36', 'xinghai.content.v35', 'xinghai.content.v34', 'xinghai.content.v33', 'xinghai.content.v32', 'xinghai.content.v31', 'xinghai.content.v30', 'xinghai.content.v29', 'xinghai.content.v28', 'xinghai.content.v27', 'xinghai.content.v26', 'xinghai.content.v25', 'xinghai.content.v24', 'xinghai.content.v23', 'xinghai.content.v22', 'xinghai.content.v21', 'xinghai.content.v20', 'xinghai.content.v19', 'xinghai.content.v18', 'xinghai.content.v17', 'xinghai.content.v16', 'xinghai.content.v15', 'xinghai.content.v14', 'xinghai.content.v13', 'xinghai.content.v12', 'xinghai.content.v11', 'xinghai.content.v10', 'xinghai.content.v9', 'xinghai.content.v8', 'xinghai.content.v7', 'xinghai.content.v6', 'xinghai.content.v5', 'xinghai.content.v4', 'xinghai.content.v3', 'xinghai.content.v2', 'xinghai.content.v1'];
   UI.DEFAULT_CONTENT = null;
   UI.masterContent = null;
   UI.content = null;
