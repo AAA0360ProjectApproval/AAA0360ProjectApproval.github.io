@@ -1623,23 +1623,53 @@
   }
   // v0.61 追加：通用抵近射击（直瞄 + 非近战 + 远程 range>1 + 无最近射程 minRange=0；显式 closeRangeAccuracy 覆盖）
   // 距离 = 最大射程/4（四舍五入，至少 1 格）；加成按基础命中率线性：40%→+20、100%→+10，取整并夹在 10~20；
-  // 基础命中越高加成越低。间射（indirect）、近战/range<=1、有最小射程的武器不参与。
-  function _autoCloseRangeAccuracy(weapon) {
-    if (!weapon || weapon.indirect || weapon.melee) return null;
+  // 基础命中越高加成越低。间射（indirect）、近战/range<=1、有最小射程的武器不参与“自动抵近”。
+  // v0.69：closeRangeAccuracy 允许只写部分字段（编辑器承诺“留空=自动”）。
+  function _closeRangeFormula(weapon) {
+    if (!weapon) return null;
     var r = Number(weapon.range);
     if (!(r > 1)) return null;
-    if ((Number(weapon.minRange) || 0) > 0) return null;
     var acc = Number(weapon.accuracy);
     if (!isFinite(acc)) acc = 60;
     acc = Math.max(0, Math.min(100, acc));
     var range = Math.max(1, Math.round(r / 4));
     var bonus = Math.max(10, Math.min(20, Math.round(20 - (acc - 40) * 10 / 60)));
-    return { range: range, bonus: bonus, auto: true };
+    return { range: range, bonus: bonus };
   }
+  function _autoCloseRangeAccuracy(weapon) {
+    if (!weapon || weapon.indirect || weapon.melee) return null;
+    if (!(Number(weapon.range) > 1)) return null;
+    if ((Number(weapon.minRange) || 0) > 0) return null;
+    var v = _closeRangeFormula(weapon);
+    return v ? { range: v.range, bonus: v.bonus, auto: true } : null;
+  }
+  // 显式值：仅 null/undefined/空串视为“留空”；0 也算显式（可用来关掉该部分）。
+  function _closeRangeExplicitNum(v) {
+    if (v == null || v === '') return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+  function _hasCloseRangeExplicit(weapon) {
+    var ex = weapon && weapon.closeRangeAccuracy;
+    if (!ex || typeof ex !== 'object' || Array.isArray(ex)) return false;
+    return _closeRangeExplicitNum(ex.range) != null || _closeRangeExplicitNum(ex.bonus) != null;
+  }
+  // v0.69 部分字段合并：
+  //   - closeRangeAccuracy 缺失/空对象/两键都留空 → 按 _autoCloseRangeAccuracy（不适用武器=null）；
+  //   - 只给 range → 缺的 bonus 用通用公式自动值；只给 bonus → 缺的 range 用通用公式自动值；显式值优先；
+  //   - 只要显式给了任一键，就视为该武器显式启用抵近：原本不参与自动抵近的间射武器也按公式补齐缺项
+  //     （否则用户的 一次性导弹巢 {range:10} 会因 indirect 拿不到 bonus 而完全无效）。
   function _effectiveCloseRangeAccuracy(weapon) {
     if (!weapon) return null;
-    if (weapon.closeRangeAccuracy) return weapon.closeRangeAccuracy;
-    return _autoCloseRangeAccuracy(weapon);
+    var ex = weapon.closeRangeAccuracy;
+    if (!ex || typeof ex !== 'object' || Array.isArray(ex)) return _autoCloseRangeAccuracy(weapon);
+    var rExp = _closeRangeExplicitNum(ex.range), bExp = _closeRangeExplicitNum(ex.bonus);
+    if (rExp == null && bExp == null) return _autoCloseRangeAccuracy(weapon);
+    var formula = _closeRangeFormula(weapon);
+    var range = rExp != null ? rExp : (formula ? formula.range : null);
+    var bonus = bExp != null ? bExp : (formula ? formula.bonus : null);
+    if (range == null || bonus == null) return null;
+    return { range: range, bonus: bonus };
   }
   // v0.61：抵近射击加成——目标（占格最近距离）≤ 有效抵近射程时命中 +bonus；
   // 与射程/近战同口径用 _unitMinDistance（边缘距离）。显式 closeRangeAccuracy 仍优先（如驱逐舰 +30/5 格）；否则用通用规则。
@@ -2230,6 +2260,11 @@
     if (!arena) return null;
     var fromX = target.x, fromY = target.y;
     var dir = (attacker.x === target.x && attacker.y === target.y) ? attacker.facing : directionBetween(attacker.x, attacker.y, target.x, target.y);
+    // v0.69：通用击退免疫——模板字段 knockbackImmune:true（如陆行巡洋舰）；旧快照无此字段 → 仍可被推
+    var kbTpl = state.content && state.content.units && state.content.units[target.templateId];
+    if (kbTpl && kbTpl.knockbackImmune === true) {
+      return { fromX: fromX, fromY: fromY, x: target.x, y: target.y, requested: steps, moved: 0, dir: dir, immune: true };
+    }
     var moved = 0;
     for (var s = 0; s < steps; s++) {
       var n = neighbor(target.x, target.y, dir);
@@ -2378,6 +2413,37 @@
     }
     return null;
   }
+  // v0.69：一次攻击的“直击段数”——导弹/激光/天使歼击炮不拆段（shots>1 只用于命中掷骰）；普通多段 = shots。
+  function _directSegments(weapon, shots) {
+    var n = Math.max(1, Math.floor(shots != null ? shots : ((weapon && weapon.shots) || 1)));
+    if (n > 1 && weapon && !weapon.missile && !weapon.laser && !weapon.angelKiller) return n;
+    return 1;
+  }
+  // v0.69：预览用——目标本人吃到的范围伤（与 _applySplashArea 对目标本人的公式一致；不计护盾/甲）。
+  function _targetSplashAmount(state, weapon, target) {
+    if (!weapon || !target || !(isNum(weapon.splash) && weapon.splash > 0)) return 0;
+    var sr = weapon.splashRadius != null ? Math.max(0, weapon.splashRadius) : 1;
+    var overlaps = _splashOverlapCells(target, target.x, target.y, sr);
+    if (!(overlaps > 0)) return 0;
+    var amount = Math.max(1, Math.round(weapon.splash * (1 + _splashOverlapBonus(state) * Math.max(0, overlaps - 1))));
+    if (weapon.bonusVsInfantry && target.infantry) amount = Math.max(1, Math.round(amount * Math.max(1, Number(weapon.bonusVsInfantry))));
+    return amount;
+  }
+  // v0.69：预览总伤/一炮击毁口径——普通多段 = 每段×发数（旧口径不变）；
+  // 导弹/激光/天使歼击炮且 shots>1 = 一次直击（步兵逐发 cap）+ 目标本人一次范围伤（旧内容 shots=1 仍走旧口径）。
+  function _previewTotalDamage(state, weapon, target, perShot) {
+    var shots = Math.max(1, Math.floor((weapon && weapon.shots) || 1));
+    var per = isNum(perShot) ? perShot : (isNum(weapon && weapon.damage) ? weapon.damage : 0);
+    var limited = shots > 1 && !!(weapon && (weapon.missile || weapon.laser || weapon.angelKiller));
+    if (!limited) return { total: per * shots, splash: 0, limited: false };
+    var direct = per;
+    if (target && target.infantry) {
+      var cap = target.infantryDamageCap != null ? target.infantryDamageCap : 12;
+      if (cap > 0) direct = Math.min(direct, cap);
+    }
+    var splash = _targetSplashAmount(state, weapon, target);
+    return { total: direct + splash, splash: splash, limited: true };
+  }
   function _applyAttack(state, attacker, target, weaponIndex, opts) {
     opts = opts || {};
     var weapon = attacker.weapons[weaponIndex];
@@ -2386,6 +2452,7 @@
     // v0.10 多段：shots>1（导弹/激光/天使歼击炮除外）每段独立掷命中、独立扣护盾/护甲；一段击杀后剩余段不再结算。
     var shots = Math.max(1, Math.floor(weapon.shots || 1));
     var multi = shots > 1 && !weapon.missile && !weapon.laser && !weapon.angelKiller;
+    var directSegments = _directSegments(weapon, shots); // v0.69：导弹/激光/天使歼击炮 shots>1 也只 1 段直击
     var rolls = [], hitCount = 0;
     for (var si = 0; si < shots; si++) {
       var rr = Math.floor(rand(state) * 100) + 1;
@@ -2411,14 +2478,14 @@
     // v0.42：共享盾容时扣的是自身护盾 lc.shield；最后一击仍整次全吞（不溢出到目标）。
     var wide = _wideShieldFor(state, attacker, target, weapon);
     if (wide) {
-      var wFull = Math.max(0, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * shots));
+      var wFull = Math.max(0, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * directSegments));
       var wPool = wide.lc.wideShieldShared ? (wide.lc.shield || 0) : wide.lc.wideShield;
       var wAbs = Math.min(wPool, wFull);
       if (wide.lc.wideShieldShared) wide.lc.shield = Math.max(0, wPool - wFull);
       else wide.lc.wideShield = Math.max(0, wPool - wFull);
       result.wideShield = true; result.wideShieldAbsorb = wAbs; result.wideShieldLeft = wide.lc.wideShieldShared ? wide.lc.shield : wide.lc.wideShield;
       result.wideShieldShared = !!wide.lc.wideShieldShared;
-      result.hit = true; result.hitChance = 100; result.roll = 0; result.rolls = []; result.hits = shots; result.damage = wFull;
+      result.hit = true; result.hitChance = 100; result.roll = 0; result.rolls = []; result.hits = directSegments; result.damage = wFull;
       result.shieldDamage = 0; result.hpDamage = 0; result.killed = false;
       _log(state, '【广域护盾】' + wide.lc.name + ' 吸收 ' + attacker.name + ' 的「' + weapon.name + '」：全额 ' + wFull + '（不计规避/护甲；' + (wide.lc.wideShieldShared ? '与自身护盾共用；' : '') + '护盾剩 ' + (wide.lc.wideShieldShared ? wide.lc.shield + '/' + wide.lc.maxShield : wide.lc.wideShield + '/' + wide.lc.wideShieldMax) + '）', { type: 'attack', side: attacker.side });
       // v0.46：直攻被全吞 ≠ 范围伤害也被吞。共享盾容时，带 splash 的攻击仍结算范围：
@@ -2437,7 +2504,7 @@
     if (stackedInf && attacker.uid === stackedInf.uid) {
       var selfRoll = Math.floor(rand(state) * 100) + 1;
       if (selfRoll <= 25) {
-        var sfDmg = Math.max(1, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * shots * 0.5));
+        var sfDmg = Math.max(1, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * directSegments * 0.5));
         var sd = _damageUnit(state, attacker, sfDmg, attacker.side, { psychic: _isPsychicAttack(attacker, weapon) });
         result.selfHit = true; result.hit = false; result.selfRoll = selfRoll; result.damage = sd.damage;
         result.shieldDamage = sd.shieldDamage; result.hpDamage = sd.hpDamage; result.selfKilled = sd.killed;
@@ -2591,6 +2658,7 @@
     txt += d.killed ? '→ 击毁' : ('（HP ' + target.hp + '/' + target.maxHp + '）');
     if (result.knockback) {
       if (result.knockback.moved > 0) txt += '【击退：' + target.name + ' 被推至 (' + target.x + ',' + target.y + ')，' + result.knockback.moved + ' 格】';
+      else if (result.knockback.immune) txt += '【击退：' + target.name + ' 免疫击退】';
       else txt += '【击退：' + target.name + ' 前方受阻，未能移动】';
     }
     if (splashEntries && splashEntries.length) {
@@ -2655,6 +2723,8 @@
     var out = [];
     arena.units.forEach(function (t) {
       if (!_weaponCanHit(state, arena, unit, weapon, t)) return;
+      var wShots = Math.max(1, Math.floor(weapon.shots || 1));
+      var wTotal = _previewTotalDamage(state, weapon, t, isNum(weapon.damage) ? weapon.damage : 0).total;
       out.push({
         targetUid: t.uid,
         targetName: t.name,
@@ -2665,9 +2735,9 @@
         weaponName: weapon.name,
         hitChance: _calcHitChance(state, unit, t, weapon),
         damage: weapon.damage || 0,
-        shots: Math.max(1, Math.floor(weapon.shots || 1)),
+        shots: wShots,
         shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0,
-        totalDamage: (weapon.damage || 0) * Math.max(1, Math.floor(weapon.shots || 1)),
+        totalDamage: wTotal,
         distance: hexDistance(unit.x, unit.y, t.x, t.y),
         apCost: apCost,
         baseApCost: ac.baseCost,
@@ -2722,10 +2792,12 @@
     var pvShots = Math.max(1, Math.floor(weapon.shots || 1));
     var pvPsychic = _isPsychicAttack(unit, weapon);
     var pvEffArmor = _effectiveArmor(state, target, { psychic: pvPsychic });
-    var pvOneShot = !target.lockBlood && (pvPerShot * pvShots) >= ((target.shield || 0) + (target.hp || 0) + pvEffArmor);
+    // v0.69：导弹/激光/天使歼击炮 shots>1 只算 1 次直击（+ 目标本人一次范围伤）；旧口径（普通多段/ shots=1）不变。
+    var pvProfile = _previewTotalDamage(state, weapon, target, pvPerShot);
+    var pvOneShot = !target.lockBlood && pvProfile.total >= ((target.shield || 0) + (target.hp || 0) + pvEffArmor * (pvProfile.splash > 0 ? 2 : 1));
     var pv = { ok: true, hitChance: _calcHitChance(state, unit, target, weapon),
       shots: pvShots, perShot: pvPerShot,
-      totalDamage: pvPerShot * pvShots,
+      totalDamage: pvProfile.total,
       effectiveArmor: pvEffArmor, psychic: pvPsychic,
       lockBlood: !!target.lockBlood, lockBloodActive: !!target.lockBloodActive,
       oneShot: pvOneShot, lethal: pvOneShot,
@@ -2761,7 +2833,7 @@
     // v0.46：直攻被全吞时，共享盾容仍吃范围削盾；老独立 wide 不额外吃范围（保持旧行为）。
     var dw = _wideShieldFor(state, attacker, target, weapon);
     if (dw && !dw.lc.wideShieldShared) return [];
-    var wdFull = dw ? Math.max(0, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * Math.max(1, Math.floor(weapon.shots || 1)))) : 0;
+    var wdFull = dw ? Math.max(0, Math.round((isNum(weapon.damage) ? weapon.damage : 0) * _directSegments(weapon, Math.max(1, Math.floor(weapon.shots || 1))))) : 0;
     var sr = weapon.splashRadius != null ? Math.max(0, weapon.splashRadius) : 1;
     var bonus = _splashOverlapBonus(state);
     var out = [];
@@ -3011,6 +3083,35 @@
     });
     return best;
   }
+  // v0.69：战地抢修目标——同战场 2 格内友方受损目标：铁壁突击兵(repairable:true) / robot:true 机器人 / vehicle:true 空中载具；
+  // 不含舰船/建筑/其他步兵/工程师自己；只对 HP 或护盾未满的目标有效。距离用锚点距离（与其它 unit 目标技能一致）。
+  function _isRepairTarget(state, target, engineer, ab) {
+    if (!target || target.hp <= 0 || target.uid === engineer.uid) return false;
+    if (target.side !== engineer.side || target.arenaId !== engineer.arenaId) return false;
+    var tpl = (state.content && state.content.units && state.content.units[target.templateId]) || {};
+    if (target.ship || tpl.ship || target.structure || tpl.structure) return false;
+    var isRobot = target.robot === true || tpl.robot === true;
+    var isVehicle = target.vehicle === true || tpl.vehicle === true;
+    var isRepairable = target.repairable === true || tpl.repairable === true;
+    if (!isRobot && !isVehicle && !isRepairable) return false;
+    if (target.infantry && !isRobot) return false;
+    if (Array.isArray(ab.targets) && ab.targets.length && ab.targets.indexOf(target.domain) < 0) return false;
+    var d = hexDistance(engineer.x, engineer.y, target.x, target.y);
+    if (d < (ab.minRange || 0) || d > _abilityRange(ab)) return false;
+    var hpMissing = target.hp < target.maxHp;
+    var shMissing = (target.maxShield || 0) > 0 && (target.shield || 0) < target.maxShield;
+    if (!hpMissing && !shMissing) return false;
+    return true;
+  }
+  function _repairTargets(state, unit, ab) {
+    var out = [];
+    var arena = state.arenas[unit.arenaId];
+    if (!arena) return out;
+    (arena.units || []).forEach(function (tu) {
+      if (_isRepairTarget(state, tu, unit, ab)) out.push({ arenaId: unit.arenaId, x: tu.x, y: tu.y, targetUid: tu.uid, targetName: tu.name });
+    });
+    return out;
+  }
   function _abilityCheck(state, unit, abilityId) {
     var ab = state.content.abilities && state.content.abilities[abilityId];
     if (!ab) return { ok: false, reason: '未知技能' };
@@ -3095,6 +3196,10 @@
         return tdS >= tMinS && tdS <= tRS;
       }));
       if (!tAnyS) return { ok: false, reason: '射程内没有可瞬移弹攻击的敌方单位' };
+    }
+    if (ab.effect === 'repair') {
+      // v0.69：战地抢修——同战场 2 格内必须有友方受损可维修目标（铁壁 / robot / 载具）
+      if (!_repairTargets(state, unit, ab).length) return { ok: false, reason: '2 格内没有可抢修的友方受损目标' };
     }
     if (ab.effect === 'wreckPush') {
       if (ab.requiresWreckAdjacent) {
@@ -3369,6 +3474,11 @@
       var td = hexDistance(unit.x, unit.y, tu.x, tu.y);
       return td >= (ab.minRange || 0) && td <= _abilityRange(ab);
     }
+    if (ab.effect === 'repair') {
+      var rtu = target.targetUid != null ? getUnit(state, target.targetUid) : null;
+      if (!rtu) return false;
+      return _repairTargets(state, unit, ab).some(function (t) { return t.targetUid === rtu.uid; });
+    }
     var arenaId = ab.targetArena === 'anyGround' ? target.arenaId : unit.arenaId;
     if (!arenaId || !state.arenas[arenaId]) return false;
     if (_targetArenaIdsFor(state, unit, ab).indexOf(arenaId) < 0) return false;
@@ -3444,6 +3554,7 @@
       });
       return out;
     }
+    if (ab.effect === 'repair') return _repairTargets(state, unit, ab);
     if (ab.effect === 'sabotage') {
       var arS = state.arenas[unit.arenaId];
       var rS = ab.range != null ? ab.range : 3;
@@ -3971,6 +4082,20 @@
       result.healed = unit.hp - before;
       result.shieldRestored = unit.shield - sbefore;
       _log(state, unit.name + ' 使用「' + ab.name + '」：HP+' + result.healed + (result.shieldRestored ? ' 护盾+' + result.shieldRestored : ''), { type: 'ability', side: unit.side });
+    } else if (ab.effect === 'repair') {
+      // v0.69：战地抢修——目标须为友方受损可维修单位（见 _isRepairTarget）；恢复 8 HP + 6 护盾，不超上限。
+      var rpU = getUnit(state, target.targetUid);
+      if (!rpU || !_isRepairTarget(state, rpU, unit, ab)) return { ok: false, error: '抢修目标不合法' };
+      var rpHeal = ab.heal != null ? Math.max(0, Math.floor(Number(ab.heal))) : 8;
+      var rpShield = ab.shield != null ? Math.max(0, Math.floor(Number(ab.shield))) : 6;
+      var rpHp0 = rpU.hp, rpSh0 = rpU.shield || 0;
+      rpU.hp = Math.min(rpU.maxHp, rpU.hp + rpHeal);
+      if (rpShield > 0) rpU.shield = Math.min(rpU.maxShield || 0, (rpU.shield || 0) + rpShield);
+      result.targetUid = rpU.uid;
+      result.targetName = rpU.name;
+      result.healed = rpU.hp - rpHp0;
+      result.shieldRestored = (rpU.shield || 0) - rpSh0;
+      _log(state, unit.name + ' 使用「' + ab.name + '」：HP+' + result.healed + (result.shieldRestored ? ' 护盾+' + result.shieldRestored : '') + '（目标 ' + rpU.name + '；HP ' + rpU.hp + '/' + rpU.maxHp + '，护盾 ' + (rpU.shield || 0) + '/' + (rpU.maxShield || 0) + '）', { type: 'ability', side: unit.side });
     } else if (ab.effect === 'trainRing') {
       // v0.64 8号：以安妮当前锚点为中心，距离恰好 radius 的环形轨道立即伤害，持续到第 N+durationRounds 轮结束。
       var ringR = ab.radius != null ? Number(ab.radius) : 4;
@@ -5274,7 +5399,7 @@
       if (!c) return null;
       var range = Number(c.range), bonus = Number(c.bonus);
       if (!(range > 0) || !(bonus > 0)) return null;
-      return { range: range, bonus: bonus, auto: !weapon.closeRangeAccuracy };
+      return { range: range, bonus: bonus, auto: !_hasCloseRangeExplicit(weapon) };
     },
     hexToUnitMinDistance: function (cx, cy, unit) { return _hexToUnitMinDistance(cx, cy, unit); },
     getBeams: getBeams,

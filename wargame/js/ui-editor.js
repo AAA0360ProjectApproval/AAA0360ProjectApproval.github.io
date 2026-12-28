@@ -36,7 +36,8 @@
     { value: 'trainRing', label: 'trainRing · 8号环轨' },
     { value: 'umbrella', label: 'umbrella · 35号高防' },
     { value: 'sermon', label: 'sermon · 52号传教/魅惑' },
-    { value: 'teleportShot', label: 'teleportShot · 瞬移弹' }
+    { value: 'teleportShot', label: 'teleportShot · 瞬移弹' },
+    { value: 'repair', label: 'repair · 战地抢修（v0.69）' }
   ];
   var TARGETS = [
     { value: 'hex', label: 'hex · 格 / 落点' },
@@ -75,13 +76,14 @@
     trainRing: ['radius', 'damage', 'durationRounds', 'affects'],
     umbrella: ['armorBonus', 'heal', 'hpRegen', 'durationRounds'],
     sermon: ['radius', 'armorBonus', 'durationRounds', 'charmDurationRounds', 'chargeBountyDurationRounds'],
-    teleportShot: ['targetArena', 'range', 'targets', 'damage', 'ignoreShield', 'ignoreArmor']
+    teleportShot: ['targetArena', 'range', 'targets', 'damage', 'ignoreShield', 'ignoreArmor'],
+    repair: ['targetArena', 'range', 'minRange', 'heal', 'shield', 'targets']
   };
   var AB_LABELS = {
     range: '射程（格）', minRange: '最小射程', radius: '半径', damage: '伤害', directRadius: '直击半径', impactRadius: '冲击半径', terrainRadius: '地形半径',
     targetArena: '目标战场', targets: '目标领域（targets）', targetDomains: '目标领域限制（targetDomains）', affects: '影响对象', terrain: '生成地形（terrain）', addTerrain: '生成地形（addTerrain）', targetTerrain: '目标地形（targetTerrain）',
     sourceArenaType: '来源战场类型', requiresOrbitalControl: '需要轨道控制权', groundOnly: '仅地面战场', noOrbitalReaction: '不触发轨道反应', clearedShipOnly: '仅清空舰', selfDive: '自坠（selfDive）', requiresAngel: '需要天使', outOfTurn: '回合外可用', angelRange: '天使射程', requiresClearedShipAPZero: '清空舰 AP 0 才可用',
-    durationRounds: '持续回合', charmDurationRounds: '魅惑持续回合', chargeBountyDurationRounds: '冲锋悬赏持续回合', armorBonus: '护甲加成', heal: '治疗', hpRegen: '每轮回血', markBonus: '标记命中加成', moveAP: '额外移动 AP', evasionBonus: '闪避加成', rangeMultiplier: '射程倍率', minWeaponRange: '最低武器射程', apGain: '获得 AP', oncePerUnit: '每单位一次', vp: 'VP', threshold: '跳帮阈值', chargeCost: '充能消耗', chargeGain: '充能获得', ignoreShield: '无视护盾', ignoreArmor: '无视护甲', usesPerRound: '每回合次数', duration: '持续回合（duration）'
+    durationRounds: '持续回合', charmDurationRounds: '魅惑持续回合', chargeBountyDurationRounds: '冲锋悬赏持续回合', armorBonus: '护甲加成', heal: '治疗', shield: '护盾', hpRegen: '每轮回血', markBonus: '标记命中加成', moveAP: '额外移动 AP', evasionBonus: '闪避加成', rangeMultiplier: '射程倍率', minWeaponRange: '最低武器射程', apGain: '获得 AP', oncePerUnit: '每单位一次', vp: 'VP', threshold: '跳帮阈值', chargeCost: '充能消耗', chargeGain: '充能获得', ignoreShield: '无视护盾', ignoreArmor: '无视护甲', usesPerRound: '每回合次数', duration: '持续回合（duration）'
   };
   var AB_BOOLS = ['requiresOrbitalControl', 'groundOnly', 'noOrbitalReaction', 'clearedShipOnly', 'selfDive', 'requiresAngel', 'outOfTurn', 'requiresClearedShipAPZero', 'requiresWreckAdjacent', 'oncePerUnit', 'ignoreShield', 'ignoreArmor'];
   var AB_NUMS = ['range', 'minRange', 'radius', 'damage', 'directRadius', 'impactRadius', 'terrainRadius', 'duration', 'durationRounds', 'charmDurationRounds', 'chargeBountyDurationRounds', 'armorBonus', 'heal', 'hpRegen', 'markBonus', 'moveAP', 'evasionBonus', 'rangeMultiplier', 'minWeaponRange', 'apGain', 'vp', 'threshold', 'chargeCost', 'chargeGain', 'usesPerRound', 'angelRange', 'wreckRange', 'shield'];
@@ -421,8 +423,8 @@
       numField('护甲', 'data-ed-field="armor" data-ed-num="armor" min="0" max="20"', u.armor || 0, '每击减少的伤害', 1) +
       numField('闪避', 'data-ed-field="evasion" data-ed-num="evasion" min="0" max="90"', u.evasion || 0, '降低对手命中率 %', 1) +
       numField('移动力', 'data-ed-field="move" data-ed-num="move" min="0" max="20"', u.move || 0, '每张移动消耗 1 AP', 1) +
-      numField('初始充能（v0.35）', 'data-ed-field="initialCharges" data-ed-num="initialCharges" min="0" max="9"', u.initialCharges != null ? u.initialCharges : 0, '出场自带充能（工程师 1）；其它单位 0', 1) +
-      numField('充能上限（v0.35）', 'data-ed-field="maxCharges" data-ed-num="maxCharges" min="0" max="9"', u.maxCharges != null ? u.maxCharges : 0, '充能封顶（工程师 3）', 1) +
+      numField('初始充能（v0.35 / v0.69）', 'data-ed-field="initialCharges" data-ed-num="initialCharges" min="0" max="9"', u.initialCharges != null ? u.initialCharges : 0, '出场自带充能（工程师 v0.69 起 4 / 4）；其它单位 0', 1) +
+      numField('充能上限（v0.35 / v0.69）', 'data-ed-field="maxCharges" data-ed-num="maxCharges" min="0" max="9"', u.maxCharges != null ? u.maxCharges : 0, '充能封顶（工程师 v0.69 起 4 / 4）', 1) +
       numField('机库（v0.36）', 'data-ed-field="hangar" data-ed-num="hangar" min="0" max="99"', u.hangar != null ? u.hangar : 0, '航母可放飞的空天战机数（初始 6）；放飞技能每次 −1', 1) +
       numField('击沉 VP（shipKillVP，v0.37）', 'data-ed-field="shipKillVP" data-ed-num="shipKillVP" min="0" max="9"', u.shipKillVP != null ? u.shipKillVP : 0, '被敌方击沉时给击沉方 +N VP（巡洋舰 3 / 航母 2 / 天谴者 1）；0 = 不给；不叠加 commandKill', 1) +
       numField('纠缠反应命中加成（entangleAccuracyBonus，v0.39）', 'data-ed-field="entangleAccuracyBonus" data-ed-num="entangleAccuracyBonus" min="0" max="60"', u.entangleAccuracyBonus != null ? u.entangleAccuracyBonus : 20, '机器人「纠缠」触发的高精度警戒射击命中加成（+20；机器人群 60→80；不吃警戒 −10）', 1) +
@@ -471,6 +473,9 @@
         '<div class="field span-2" style="justify-content:center">' + toggle('轨道反应（orbitalReaction）', 'data-ed-reaction', !!u.orbitalReaction, '轨道伤害前按有效闪避远离中心；普通合成人无反应') + '</div>' +
         '<div class="field span-2" style="justify-content:center">' + toggle('指挥节点（commandNode）', 'data-ed-commandnode', !!u.commandNode, '本层指挥链核心；失去会触发命中惩罚/轨道禁用；可增派低层') + '</div>' +
         '<div class="field span-2" style="justify-content:center">' + toggle('旗舰（flagship）', 'data-ed-flagship', !!u.flagship, '联合体旗舰：被击沉后 Apex 全体命中 −8') + '</div>' +
+      '<div class="field span-2" style="justify-content:center">' + toggle('免疫击退（knockbackImmune，v0.69）', 'data-ed-field="knockbackImmune"', !!u.knockbackImmune, '陆行巡洋舰：不会被击退移动；日志显示免疫击退') + '</div>' +
+      '<div class="field span-2" style="justify-content:center">' + toggle('可抢修（repairable，v0.69）', 'data-ed-field="repairable"', !!u.repairable, '铁壁突击兵：工程师「战地抢修」可修复') + '</div>' +
+      '<div class="field span-2" style="justify-content:center">' + toggle('空中载具（vehicle，v0.69）', 'data-ed-field="vehicle"', !!u.vehicle, '妖灵 / 拦截者：可被「战地抢修」修复（不能修舰船/建筑/其他步兵）') + '</div>' +
       '</div>' +
       '<div class="field-hint" style="margin-top:8px;line-height:1.7">被 <code>missile:true</code> 的武器命中时：直击伤害变为 0、不造成直击压制；改为以该格为中心，对半径 <code>splashRadius</code>（默认 1）内所有单位各造成 <code>splash</code> 点范围伤害（含目标、友军、敌军；护盾/护甲照常）。未命中不触发；非导弹武器不受影响。</div>' +
     '</div>';
@@ -1134,11 +1139,18 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
             launchFighter: 'self', deployTurret: 'hex', salvageCharge: 'hex', salvageTurret: 'hex',
             moveBoost: 'self', evasionBuff: 'self', rangeDebuff: 'self', markTarget: 'unit',
             restoreAP: 'self', sabotage: 'objective', boardShip: 'ship', clearedShipStrike: 'hex',
-            trainRing: 'self', umbrella: 'self', sermon: 'self', teleportShot: 'unit'
+            trainRing: 'self', umbrella: 'self', sermon: 'self', teleportShot: 'unit', repair: 'unit'
           };
           if (targetMap[t.value]) ab.target = targetMap[t.value];
           if (t.value === 'strike' && ab.targetArena == null) ab.targetArena = 'same';
           if (t.value === 'wreckPush' && ab.terrain == null) ab.terrain = 'wreck';
+          if (t.value === 'repair') {
+            if (ab.targetArena == null) ab.targetArena = 'same';
+            if (ab.range == null) ab.range = 2;
+            if (ab.heal == null) ab.heal = 8;
+            if (ab.shield == null) ab.shield = 6;
+            if (ab.cooldown == null) ab.cooldown = 1;
+          }
           if (t.value === 'orbitalLaser') {
             if (ab.targetArena == null) ab.targetArena = 'anyGround';
             if (ab.radius == null) ab.radius = 1;

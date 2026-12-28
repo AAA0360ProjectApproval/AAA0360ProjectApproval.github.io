@@ -582,6 +582,128 @@
     }
     return false;
   }
+  // ================================================================ v0.69：天使之羽「保护队友」权重
+  // 旧逻辑：有 hunter 存活时，非 hunter/非可跳帮舰/非圣骑 -80（远程再 -40）；天谴者 +100 被抵消。
+  // 新逻辑：按“目标当前对高萌全体的实际威胁”给天使一个显式保护权重 P；P 叠加在原有 hunter/跳帮/圣骑
+  // 优先级之上（-80/-40 保留，跳帮顶层选择不变），只有真正打得疼的支援/火力/重装才配得上 P：
+  //   T(target) = Σ 当前站位/射程/领域可命中高萌单位的武器期望伤（damage×shots×命中率）
+  //             + Σ 可打到高萌地面/空中单位的轨道技能（首档伤害×usesPerRound；天谴者轰炸/激光）
+  //   P = 160 + min(1200, 16×T) + 20×(1-hp/maxHp) + 天谴者固定支援优先 1800  （仅高威胁角色；T=0 不加）
+  // 高威胁角色：天谴者/航母/巡洋/护卫/驱逐/天使歼击舰（ship）、轨道防御、自行火炮、坦克/机甲/陆巡/
+  // 激光/天使歼击炮车/重武器/防空/炮艇/指挥车/圣骑。普通步兵不在此列，不会被 -80 放过。
+  // 天谴者额外固定 1800：它的轨道轰炸/激光跨战场打高萌后排，属于“全队级支援威胁”；实测即使 P=天谴者 2442、
+  // 巡洋 1267，巡洋 3VP+船体价值仍让攻击估值略高（2220 vs 2221 的临界），故给足差值让可达时真的先打天谴者。
+  // 两步规划：天使当前回合够不到、但下一回合「移动+最大射程」能到的高威胁目标，落点给
+  // 0.5×P 的接近分（evalHex/cheapScore），避免只加分却永远到不了；可及时攻击的目标不走这条。
+  // 另：本战场天谴者存活时，天使不换场/不转形态（maybeDomainSwitch），避免刚打两下就飞走导致 0 死。
+  var ANGEL_PROTECT = { base: 160, perThreat: 16, threatCap: 1200, lowHp: 20, approach: 0.5, supportBonus: 1800 };
+  var ANGEL_THREAT_IDS = [
+    'concord_harbinger', 'concord_artillery', 'concord_orbital_defense', 'concord_tank', 'concord_mech',
+    'concord_laser', 'concord_angel_hunter_ground', 'concord_landcruiser', 'concord_paladin',
+    'concord_heavy', 'concord_aa', 'concord_gunship', 'concord_cmd'
+  ];
+  function angelThreatRole(target) {
+    if (!target) return false;
+    if (target.orbitalDefense) return true;
+    if (target.ship || (target.shipKillVP || 0) > 0) return true;
+    return ANGEL_THREAT_IDS.indexOf(target.templateId) >= 0;
+  }
+  function angelThreatToAllies(ctx, enemy) {
+    if (!enemy || enemy.hp <= 0 || !ctx || !ctx.state) return 0;
+    var cache = ctx._angelThreatCache || (ctx._angelThreatCache = {});
+    if (cache[enemy.uid] != null) return cache[enemy.uid];
+    var state = ctx.state;
+    var apex = [];
+    for (var ai = 0; ai < state.arenaOrder.length; ai++) {
+      var ar = state.arenas[state.arenaOrder[ai]];
+      if (!ar) continue;
+      for (var ui = 0; ui < ar.units.length; ui++) {
+        var au = ar.units[ui];
+        if (au && au.hp > 0 && !au.boarded && au.side === 'apex') apex.push(au);
+      }
+    }
+    var total = 0;
+    // 武器：只算当前站位/射程/领域确实够得着高萌单位的（像 incomingDamageValue 一样按当前局面）。
+    for (var wi = 0; wi < (enemy.weapons || []).length; wi++) {
+      var w = enemy.weapons[wi];
+      if (!w) continue; // 威胁按“本轮/下轮还能打”的潜力算：已用过/在冷却的炮仍可能下轮开火
+      var raw = (Number(w.damage) || 0) * (Number(w.shots) || 1);
+      if (!(raw > 0)) continue;
+      var cross = w.crossArena === true;
+      var can = false;
+      for (var aj = 0; aj < apex.length; aj++) {
+        var a = apex[aj];
+        if (a.arenaId !== enemy.arenaId && !cross) continue; // 轨道防御炮等 crossArena 可跨战场打太空
+        if (!weaponDomainOk(ctx, enemy, w, a)) continue;
+        var d = cross ? 0 : unitsMinDist(enemy, a);
+        if (d < (w.minRange || 0) || d > effectiveRangeFor(ctx, enemy, w)) continue;
+        can = true; break;
+      }
+      if (can) total += raw * Math.max(0, Math.min(1, (Number(w.accuracy) || 50) / 100));
+    }
+    // 轨道技能：天谴者/巡洋的轨道轰炸/激光可跨战场打高萌地面/空中；有对应目标才算威胁。
+    for (var bi = 0; bi < (enemy.abilities || []).length; bi++) {
+      var ab = state.content && state.content.abilities && state.content.abilities[enemy.abilities[bi]];
+      if (!ab || (ab.effect !== 'strike' && ab.effect !== 'orbitalLaser')) continue;
+      var doms = ab.targetDomains || [];
+      var canAb = false;
+      for (var ak = 0; ak < apex.length; ak++) {
+        var aa = apex[ak];
+        if (doms.length && doms.indexOf(aa.domain) < 0) continue;
+        if (ab.targetArena === 'anyGround' && aa.domain !== 'ground') continue;
+        canAb = true; break;
+      }
+      if (!canAb) continue;
+      var dmg = (ab.damageByDistance && ab.damageByDistance.length) ? Number(ab.damageByDistance[0]) : (Number(ab.damage) || 0);
+      total += dmg * (Number(ab.usesPerRound) || 1);
+    }
+    cache[enemy.uid] = total;
+    return total;
+  }
+  function angelProtectionBonus(ctx, attacker, target) {
+    if (!attacker || !attacker.orbitalReaction || !target || target.hp <= 0) return 0;
+    if (!angelThreatRole(target)) return 0;
+    var t = angelThreatToAllies(ctx, target);
+    if (!(t > 0)) return 0;
+    var hpFrac = target.maxHp ? Math.max(0, Math.min(1, target.hp / target.maxHp)) : 0;
+    // 天谴者是跨战场轨道支援平台（轰炸/激光直接打高萌后排）；固定支援优先 +180，保证其实际攻击估值压过巡洋/跳帮吸引。
+    var support = target.templateId === 'concord_harbinger' ? ANGEL_PROTECT.supportBonus : 0;
+    return ANGEL_PROTECT.base + Math.min(ANGEL_PROTECT.threatCap, t * ANGEL_PROTECT.perThreat) + (1 - hpFrac) * ANGEL_PROTECT.lowHp + support;
+  }
+  function angelMaxStrikeRange(ctx, unit) {
+    var mx = 0;
+    for (var wi = 0; wi < (unit.weapons || []).length; wi++) {
+      var w = unit.weapons[wi];
+      if (!w || !weaponUsable(unit, wi, ctx.state)) continue;
+      var r = effectiveRangeFor(ctx, unit, w);
+      if (r > mx) mx = r;
+    }
+    return mx;
+  }
+  function angelApproachBonus(ctx, unit, x, y) {
+    if (!unit || !unit.orbitalReaction || !ctx || !ctx.enemies || !ctx.arena) return 0;
+    var maxR = angelMaxStrikeRange(ctx, unit);
+    if (!(maxR > 0)) return 0;
+    var move = unitMoveOf(unit);
+    var total = 0;
+    var myNow = unitCellsNow(unit), myAt = unitCellsAt(unit, x, y);
+    for (var i = 0; i < ctx.enemies.length; i++) {
+      var e = ctx.enemies[i];
+      if (!e || e.hp <= 0 || e.arenaId !== unit.arenaId) continue;
+      if (!angelThreatRole(e)) continue;
+      var t = angelThreatToAllies(ctx, e);
+      if (!(t > 0)) continue;
+      var dNow = minDistBetweenCells(myNow, unitCellsNow(e));
+      if (dNow <= maxR + move) continue; // 本回合移动+射程就能打 → 攻击估值已处理
+      var dDest = minDistBetweenCells(myAt, unitCellsNow(e));
+      if (dDest > maxR + move) continue; // 下回合也到不了
+      var hpFrac = e.maxHp ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;
+      var p = ANGEL_PROTECT.base + Math.min(ANGEL_PROTECT.threatCap, t * ANGEL_PROTECT.perThreat) + (1 - hpFrac) * ANGEL_PROTECT.lowHp;
+      if (e.templateId === 'concord_harbinger') p += ANGEL_PROTECT.supportBonus;
+      total += p * ANGEL_PROTECT.approach;
+    }
+    return total;
+  }
   // v0.57：圣骑是否真的威胁到天使的友军——移动10 + 光矛射程18 = 约 22 格内可以进入攻击，即视为威胁；更远的孤骑不吸引天使。
   function paladinNearAlliesCount(ctx, pal, attackerUid) {
     var n = 0;
@@ -1157,13 +1279,15 @@
         b -= 40; // 远离导弹巢/便携炮击：hunter 还活着时 Angel 只接受近战（或先移动/转场）
       }
       if (attacker.orbitalReaction && boardableShip) b += 18; // v0.53：低血可夺舰优先级
-      // v0.61 审计：天谴者（轨道轰炸/激光，0死、全队最高输出）与轨道防御设施是高威胁支援平台；
-      // 火船/天使能打到时优先压制。权重刻意低于 hunter 的 −80，且不覆盖可跳帮舰（board 在 chooseAction 顶层），
-      // 不会为了它们放弃猎人/跳帮。-- 天谴者 45、轨道防御设施 35。
-      if (attacker.templateId === 'apex_fireboat' || attacker.orbitalReaction) {
+      // v0.61：火船保留旧的天谴者/轨道防御偏好（非天使单位，不走保护公式）。
+      if (attacker.templateId === 'apex_fireboat') {
         if (target.templateId === 'concord_harbinger') b += 100;
         if (target.orbitalDefense) b += 65;
       }
+      // v0.69：天使之羽按“保护队友”的实际威胁给显式保护权重 P（见 angelProtectionBonus）。
+      // 它叠加在 hunter -80/-40、跳帮顶层、圣骑 +30 之上：只有当前确实威胁到高萌单位的支援/火力/重装才配 P；
+      // 普通步兵不会被放过；可跳帮舰仍在 chooseAction 顶层先跳帮，不因 P 放弃夺舰。
+      if (attacker.orbitalReaction) b += angelProtectionBonus(ctx, attacker, target);
       // v0.45：反步兵武器优先打步兵；妖灵（反步兵平台）不当作反装甲单位去追非步兵
       if (weapon && weapon.bonusVsInfantry && target.infantry) b += 4;
       if (attacker.templateId === 'apex_wraith') b += target.infantry ? 4 : -3;
@@ -2377,6 +2501,7 @@
       var lowAngelThreatMul = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) ? 2.5 : 1;
       base = objBase + idealScore + coverScore + cluster + fighterFlank - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution) * lowAngelThreatMul);
       if (!neutral) base -= ringPenaltyFor(ctx, unit, x, y); // v0.64：别把己方单位停在 8 号环上
+      if (!neutral) base += angelApproachBonus(ctx, unit, x, y); // v0.69：天使下回合够得着的高威胁接近分
       // v0.56：帝国轨道舰抢深空中继时，不能因为“怕裂星炮船”一直躲在 27 格外；中继 3VP/轮，压回部分威胁畏惧
       if (!neutral && unit.side === 'concord' && unit.ship && ctx.arena.type === 'orbit') {
         var relayC = null;
@@ -2536,6 +2661,7 @@
     if (unit.fighter) s += fighterFlankCheap(ctx, unit, x, y); // v0.61：候选短名单先偏向侧后拉交叉的位置，精确收益交给 evalHex
     s += clusterPenalty(ctx, unit, x, y) * 0.6;
     s -= ringPenaltyFor(ctx, unit, x, y) * 0.6; // v0.64：8号环落点惩罚
+    s += angelApproachBonus(ctx, unit, x, y) * 0.8; // v0.69：候选短名单先保留能靠近高威胁支援的落点
     if (unit.templateId === 'apex_vanguard') {
       var nhS = nearestAngelHunterDist(ctx, unit, x, y);
       if (nhS < 90) s += Math.max(0, 20 - nhS) * 1.8; // v0.48：cheap 搜索也主动逼近 hunter
@@ -3173,6 +3299,14 @@
     var hunt = false; // v0.57：圣骑不再跨域追猎天使；只在正常 idle/深打需求时转场
     var idle = isIdleForSwitch(state, ctx, unit, w);
     if (!idle && !deep && !hunt) return null; // v0.9：deepStrike（Angel）非空闲也评估跨层；v0.26 圣骑同理
+    // v0.69：本战场还有活着的天谴者时，天使不换场/不转形态去别处——先消灭跨战场轨道支援（保护队友）；
+    // 也避免刚打两下就飞走导致 0 死；天谴者清掉后 deepStrike 换场照旧。
+    if (unit.orbitalReaction) {
+      for (var hbi = 0; hbi < (ctx.enemies || []).length; hbi++) {
+        var hbe = ctx.enemies[hbi];
+        if (hbe && hbe.templateId === 'concord_harbinger' && hbe.hp > 0) return null;
+      }
+    }
     // v0.50：地面天使之羽先在地面打，不要开局 AP4 就 0 成本转场把整轮 4AP 浪费掉；
     // 只有已经用掉至少 2AP（或残血/被明显威胁/地面没敌人）才允许转场去升空逃离。
     if (unit.templateId === 'apex_vanguard' && unit.domain === 'ground') {
@@ -4266,6 +4400,41 @@
     return v;
   }
 
+  // v0.69：工程师「战地抢修」（repair）——目标只信 getAbilityTargets（同战场2格友方受损可修单位）。
+  // 价值 = 实际回复量（复用 healValue 的残血/谨慎倍率）× 目标价值系数 + 被威胁目标的救援加成；
+  // 自身残血且快被打死时不修（先活命/走位），且仍与攻击/占点/移动同尺度比价（不为修人丢点）。
+  function bestRepair(ctx, unit, info, ab) {
+    if (!unit || unit.templateId !== 'apex_commander') return null;
+    if (typeof WG.getAbilityTargets !== 'function') return null;
+    var targets = [];
+    try { targets = WG.getAbilityTargets(ctx.state, unit.uid, info.id) || []; } catch (e) { return null; }
+    if (!targets.length) return null;
+    // 活命优先：工程师残血且来袭伤害足以致死时，不为了修人站住送命。
+    if (unit.hp <= (unit.maxHp || 1) * 0.35) {
+      var selfIn = 0;
+      try { selfIn = incomingDamageValue(ctx, unit, unit); } catch (e) { selfIn = 0; }
+      if (selfIn >= unit.hp * 0.8) return null;
+    }
+    var best = null;
+    for (var i = 0; i < targets.length; i++) {
+      var tb = targets[i];
+      if (!tb || !tb.targetUid) continue;
+      var t = WG.getUnit(ctx.state, tb.targetUid);
+      if (!t || t.hp <= 0 || t.side !== unit.side || t.uid === unit.uid || t.arenaId !== unit.arenaId) continue;
+      var hv = healValue(ctx, t, ab);
+      if (!(hv > 0)) continue; // 只修受损足够多的目标（不浪费 AP 修 1-2 点）
+      var worth = worthOf(ctx, t);
+      var v = hv * (0.7 + 0.25 * Math.min(8, Math.max(1, worth)));
+      var incT = 0;
+      try { incT = incomingDamageValue(ctx, t, t); } catch (e) { incT = 0; }
+      v += Math.min(8, incT * 0.12); // 正在被集火的目标更值得救
+      if (!best || v > best.value + 1e-9) {
+        best = { value: v, target: { arenaId: t.arenaId, x: t.x, y: t.y, targetUid: t.uid } };
+      }
+    }
+    return best;
+  }
+
   // v0.28：敌方在当前站位打进来的“期望伤害价值”（hp×worth + 盾×worth×0.3）。
   // 与 evalHex 的 threat 循环同口径：武器可用/领域/射程/arc/LOS/命中/期望伤害/激光抗性；
   // targetProbe 可传 Object.assign({}, unit, { evasionBuffUntil, evasionBuffBonus }) 估“过载后”的来袭伤害。
@@ -4515,6 +4684,17 @@
             bestVal = vHeal;
             best = { type: 'ability', abilityId: info.id, ab: ab, target: { x: unit.x, y: unit.y, arenaId: unit.arenaId }, value: vHeal, label: ab.name || info.id };
           }
+        }
+      } else if (ab.effect === 'repair') {
+        // v0.69：战地抢修——按回复量/目标价值/被威胁程度估值；与攻击/占点同尺度比价，工程师残血危险时不修。
+        if (ap < apCost) continue;
+        var rv = bestRepair(ctx, unit, info, ab);
+        if (!rv || !(rv.value > 0)) continue;
+        if (rv.value < abilityThreshold(ctx, ab)) continue;
+        var vRepair = curBase + rv.value + sumPairs(nowPairs, ap - apCost, 0);
+        if (vRepair > bestVal + 1e-6) {
+          bestVal = vRepair;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: rv.target, value: vRepair, label: ab.name || info.id };
         }
       } else if (ab.effect === 'evasionBuff') {
         // v0.28 过载机动：被威胁时才用——价值 ≈ 减少的来袭伤害（hp×worth + 盾×worth×0.3）；
@@ -5111,6 +5291,10 @@
         var ab = info.ability || {};
         if (ab.effect === 'heal') {
           if (u.hp < u.maxHp || u.shield < u.maxShield) score += 5 + (u.maxHp - u.hp) * 0.35;
+        } else if (ab.effect === 'repair') {
+          // v0.69：工程师有值得修的目标时先手（修复价值足够才加，不抢无意义行动）。
+          var rpPick = bestRepair(ctx, u, info, ab);
+          if (rpPick && rpPick.value >= abilityThreshold(ctx, ab)) score += 9 + Math.min(6, rpPick.value * 0.15);
         } else if (ab.effect === 'strike') {
           if (isSmokeAbility(ctx, ab)) score += 1.5; // 烟幕：低优先，不抢输出单位的行动顺序
           else score += 6 + (ab.requiresOrbitalControl ? 7 * ctx.w.strike : 0);
@@ -5584,8 +5768,22 @@
     if (effect === 'moveBoost') return bestMoveBoost(ctx, u, info, ab);
     if (effect === 'markTarget') return bestMarkTarget(ctx, u, info, ab);
     if (effect === 'rangeDebuff') return bestSpiritJam(ctx, u, info, ab);
+    if (effect === 'repair') return bestRepair(ctx, u, info, ab); // v0.69：战地抢修估值/选目标
     if (effect === 'teleportShot') return bestTeleportShot(ctx, u, info, ab); // v0.67：测试用估值（步兵 cap/射程）
     return null;
+  }
+  // v0.69 调试：天使保护权重/两步接近分（测试断言用；不改正式行为）。
+  function debugAngelProtection(state, attackerUid, targetUid) {
+    var a = WG.getUnit(state, attackerUid), t = WG.getUnit(state, targetUid);
+    if (!a || !t) return null;
+    var ctx = buildCtx(state, a.side, resolveDoctrine(a.side, null), a.arenaId);
+    return { threat: angelThreatToAllies(ctx, t), role: angelThreatRole(t), bonus: angelProtectionBonus(ctx, a, t) };
+  }
+  function debugAngelApproach(state, uid, x, y) {
+    var u = WG.getUnit(state, uid);
+    if (!u) return 0;
+    var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
+    return angelApproachBonus(ctx, u, x, y);
   }
 
   return {
@@ -5615,6 +5813,8 @@
     _debugFighterStrike: debugFighterStrike,
     _debugFighterGuard: debugFighterGuard,
     _debugSkillValue: debugSkillValue,
+    _debugAngelProtection: debugAngelProtection,
+    _debugAngelApproach: debugAngelApproach,
     _debugRecoil: debugRecoil
   };
 });
