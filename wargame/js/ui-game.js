@@ -2712,7 +2712,7 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
         cost += '<span class="cost-chip" title="命中后生成舰骸地形（半径）">生成 ' + UI.esc(UI.terrainName(ab.terrain || 'wreck')) + ' 地形 R' + (ab.terrainRadius != null ? ab.terrainRadius : 2) + '</span>';
       }
       if (ab.effect === 'trainRing') {
-        cost += '<span class="cost-chip fire" title="v0.64 8号环轨：以安妮为中心、恰好半径 ' + (ab.radius != null ? ab.radius : 4) + ' 格的环轨；施放时立即对占格碰到环轨的所有单位造成 ' + (ab.damage != null ? ab.damage : 8) + ' 伤（含友军）；持续期间进入环轨也受伤">半径 ' + (ab.radius != null ? ab.radius : 4) + ' · ' + (ab.damage != null ? ab.damage : 8) + ' 伤</span>';
+        cost += '<span class="cost-chip fire" title="v0.64 8号环轨：半径 ' + (ab.radius != null ? ab.radius : 4) + ' 格；施放时立即对占格碰到环轨的所有单位造成 ' + (ab.damage != null ? ab.damage : 8) + ' 伤（含友军）；持续期间进入环轨也受伤">半径 ' + (ab.radius != null ? ab.radius : 4) + ' · ' + (ab.damage != null ? ab.damage : 8) + ' 伤</span>';
         cost += '<span class="cost-chip" title="施放时立即结算一次；之后任何单位移动到环轨上（占格任意格）立即再受 8 伤；敌我皆伤">敌我皆伤 · 施放+踩环</span>';
         cost += '<span class="cost-chip cd" title="持续到第 N+2 轮结束（N=施放轮）">持续至第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 2)) + ' 轮</span>';
         cost += '<span class="cost-chip cd" title="冷却 ' + (ab.cooldown != null ? ab.cooldown : 2) + ' 轮">冷却 ' + (ab.cooldown != null ? ab.cooldown : 2) + ' 轮</span>';
@@ -2726,7 +2726,7 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
       if (ab.effect === 'sermon') {
         cost += '<span class="cost-chip fire" title="v0.64 52号：半径 ' + (ab.radius != null ? ab.radius : 3) + ' 格内可被控制的敌方单位（建筑/自动炮塔等结构除外）；固定安妮至第 N+2 轮（移动力 0）；护甲 +' + (ab.armorBonus != null ? ab.armorBonus : 8) + '">半径 ' + (ab.radius != null ? ab.radius : 3) + ' · 固定至第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 2)) + ' 轮 · 护甲 +' + (ab.armorBonus != null ? ab.armorBonus : 8) + '</span>';
         cost += '<span class="cost-chip gold" title="魅惑成功：目标改由安妮方控制，当轮已结束行动，持续到第 N+1 轮结束归还">魅惑 1 回合 · 至第 ' + (G.round + (ab.charmDurationRounds != null ? ab.charmDurationRounds : 1)) + ' 轮</span>';
-        cost += '<span class="cost-chip fire" title="反制：施放时安妮自己或附近 3 格内指挥车/拟造圣骑/陆行巡洋舰正被轨道激光锁定 → 魅惑无效；至第 N+1 轮结束，敌方步兵从抵近射击范围外冲入范围 +1VP、到相邻再 +1VP（每个步兵每次各项至多 1 次，VP 给冲锋方）">反制：轨道激光 → 冲锋悬赏</span>';
+        cost += '<span class="cost-chip fire" title="v0.66 反制：施放时安妮自己正被轨道激光锁定，或附近 3 格内有敌方指挥车 / 拟造圣骑 / 陆行巡洋舰（不需要被激光锁定）→ 魅惑无效；至第 N+1 轮结束，敌方步兵从抵近射击范围外冲入范围 +1VP、到相邻再 +1VP（每个步兵每次各项至多 1 次，VP 给冲锋方）">反制 → 冲锋悬赏</span>';
       }
       if (ab.effect === 'teleportShot') {
         cost += '<span class="cost-chip fire" title="v0.63 瞬移弹：直接对目标造成 ' + (ab.damage != null ? ab.damage : 8) + ' 点 HP 伤害；无视护盾、护甲与步兵单次减伤上限；不造成压制、不触发范围伤害、不掷命中（必中）">' + (ab.damage != null ? ab.damage : 8) + ' 点 HP · 无视护盾/护甲/步兵上限</span>';
@@ -2821,20 +2821,14 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
             var svRg = ab.range != null ? ab.range : 1;
             return '<div class="ab-note salvage">' + UI.icon('target') + '<b>废物利用（v0.34）</b>：<b>' + (ab.apCost != null ? ab.apCost : 2) + ' AP / ' + (ab.cpCost != null ? ab.cpCost : 0) + ' CP / 无冷却 / 射程 ' + svRg + '</b>；目标：当前<b>地面</b>战场内距离 ≤' + svRg + ' 的<b>舰骸格</b>（<code>wreck</code> 地形；未被同层单位占用、能放下自动炮塔）；点击高亮舰骸格施放 → <b>消耗该格舰骸</b>（地形恢复平原）→ 原地生成 <b>自动炮塔</b>（Apex 方）；炮塔 HP12 / 甲2 / 无盾 / 不动 / AP0 / 每回合开始自动开火一次（近防炮 射程 8 · 5×10 · 65% · 360° · 可打地/空/太空 · 压制 2）；被毁不产舰骸；每个舰骸格只能用一次；可重复施放（受 AP 限制）；无合法舰骸 / AP 不足 / 非地面战场 → 不可用并显示原因。</div>';
           }
-          if (ab.effect === 'trainRing') {
-            return '<div class="ab-note train-ring">' + UI.icon('orbit') + '<b>8号（v0.64，天堂铁路 · 环轨）</b>：<b>' + (ab.apCost != null ? ab.apCost : 1) + ' AP / ' + (ab.cpCost || 0) + ' CP / 冷却 ' + (ab.cooldown != null ? ab.cooldown : 2) + ' 轮 / 半径 ' + (ab.radius != null ? ab.radius : 4) + ' / ' + (ab.damage != null ? ab.damage : 8) + ' 伤 / 持续至第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 2)) + ' 轮</b>；以安妮为中心、<b>恰好 ' + (ab.radius != null ? ab.radius : 4) + ' 格</b>的环形轨道；<b>施放时立即</b>对占格碰到环轨的所有单位造成 ' + (ab.damage != null ? ab.damage : 8) + ' 伤（<b>敌我皆伤</b>）；持续期间任何单位移动到环轨上（占格任意一格）<b>立刻再受伤</b>；地图紫色环高亮（每帧按安妮当前位置重算；安妮死亡/过期消失）。</div>';
-          }
-          if (ab.effect === 'umbrella') {
-            return '<div class="ab-note umbrella">' + UI.icon('shield') + '<b>35号（v0.64，天堂铁路 · 高防）</b>：<b>' + (ab.apCost != null ? ab.apCost : 1) + ' AP / ' + (ab.cpCost || 0) + ' CP / 冷却 ' + (ab.cooldown != null ? ab.cooldown : 4) + ' 轮</b>；高防状态至<b>第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 2)) + ' 轮结束</b>：<b>护甲 +' + (ab.armorBonus != null ? ab.armorBonus : 20) + '</b>（有效护甲显示为基础+加成，如 3+20=23）、<b>立即恢复 ' + (ab.heal != null ? ab.heal : 10) + ' HP</b>、高防状态下每轮结束再恢复 <b>' + (ab.hpRegen != null ? ab.hpRegen : 6) + ' HP</b>；<b>灵能攻击</b>（天使之羽 / 拟造圣骑的全部攻击、星火术）<b>无视所有技能提供的护甲加成</b>，按基础护甲结算；安妮没有魔抗。</div>';
-          }
+          /* v0.66：8号/35号/52号 desc 已在技能名下方完整显示 → 不再重复 ab-note；52 只保留运行时短条 */
+          if (ab.effect === 'trainRing' || ab.effect === 'umbrella') return '';
           if (ab.effect === 'sermon') {
             var spv = null;
             try { if (WG.getSermonPreview) spv = WG.getSermonPreview(G, u.uid); } catch (eS) { spv = null; }
-            var spvTxt;
-            if (spv && spv.blocked) spvTxt = '<b>魅惑会被轨道激光反制</b>' + (spv.reason ? '（' + UI.esc(spv.reason) + '）' : '') + '。';
-            else if (spv) spvTxt = '<b>可魅惑 ' + ((spv.targets || []).length) + ' 个目标</b>（半径 ' + ((spv.radius != null ? spv.radius : (ab.radius != null ? ab.radius : 3))) + ' 格内可被控制的敌方单位）。';
-            else spvTxt = '可魅惑附近 ' + (ab.radius != null ? ab.radius : 3) + ' 格内可被控制的敌方单位（预览需引擎 <code>getSermonPreview</code>）。';
-            return '<div class="ab-note sermon">' + UI.icon('users') + '<b>52号（v0.64，天堂铁路 · 传教/魅惑）</b>：<b>' + (ab.apCost != null ? ab.apCost : 2) + ' AP / ' + (ab.cpCost || 0) + ' CP / 冷却 ' + (ab.cooldown != null ? ab.cooldown : 5) + ' 轮 / 半径 ' + (ab.radius != null ? ab.radius : 3) + '</b>；<b>固定安妮至第 ' + (G.round + (ab.durationRounds != null ? ab.durationRounds : 2)) + ' 轮结束</b>（移动力 0）、护甲 +' + (ab.armorBonus != null ? ab.armorBonus : 8) + '；' + spvTxt + ' <b>魅惑成功</b>：目标改由安妮一方控制、当轮已结束行动，至<b>第 ' + (G.round + (ab.charmDurationRounds != null ? ab.charmDurationRounds : 1)) + ' 轮结束</b>归还；<b>反制</b>：施放时安妮自己或附近 3 格内指挥车 / 拟造圣骑 / 陆行巡洋舰正被轨道激光锁定 → 魅惑无效；至第 ' + (G.round + (ab.chargeBountyDurationRounds != null ? ab.chargeBountyDurationRounds : 1)) + ' 轮结束，敌方步兵从抵近射击范围外冲入范围 <b>+1 VP</b>、到相邻格再 <b>+1 VP</b>（每个步兵每次各项至多 1 次，VP 给冲锋方）；默认地图没有轨道激光，需要带轨道激光的想定/编辑器。</div>';
+            if (spv && spv.blocked) return '<div class="ab-note sermon-status is-blocked">' + UI.icon('alert') + '<b>魅惑会被反制</b>' + (spv.reason ? '（' + UI.esc(spv.reason) + '）' : '') + '</div>';
+            if (spv) return '<div class="ab-note sermon-status">' + UI.icon('users') + '<b>可魅惑 ' + ((spv.targets || []).length) + ' 个目标</b></div>';
+            return '<div class="ab-note sermon-status">' + UI.icon('users') + '可魅惑目标数需引擎 getSermonPreview 预览</div>';
           }
           if (ab.effect === 'teleportShot') {
             return '<div class="ab-note teleport-shot">' + UI.icon('target') + '<b>瞬移弹（v0.63，天堂航空）</b>：<b>' + (ab.apCost != null ? ab.apCost : 1) + ' AP / ' + (ab.cpCost || 0) + ' CP / 冷却 ' + (ab.cooldown != null ? ab.cooldown : 2) + ' 轮 / 射程 ' + (ab.range != null ? ab.range : 16) + '</b>；目标：<b>同战场内 ' + (ab.range != null ? ab.range : 16) + ' 格内的敌方单位</b>（占格任意一格都可点击，按 targetUid 命中）；让子弹瞬移穿过护盾与装甲，直接对目标造成 <b>' + (ab.damage != null ? ab.damage : 8) + ' 点 HP 伤害</b>，<b>无视护盾、护甲与步兵单次减伤上限</b>；<b>不造成压制、不触发范围伤害、不掷命中</b>（必中）；点击高亮敌方单位施放。</div>';

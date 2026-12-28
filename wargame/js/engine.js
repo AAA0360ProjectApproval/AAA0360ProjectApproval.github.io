@@ -3731,7 +3731,10 @@
     (state.beams || []).forEach(function (b) { if (b && b.targetUid != null) m[b.targetUid] = true; });
     return m;
   }
-  // 52号反魅惑：安妮自己 / 附近指挥车·拟造圣骑·陆行巡洋舰 被轨道激光锁定 → 魅惑无效。
+  // 52号反魅惑（v0.66 修正）：
+  //   ① 安妮自己被轨道激光锁定：激光展示帝国科技伟力，士兵不受传教影响；
+  //   ② 附近 3 格内有敌方指挥车 / 拟造圣骑 / 陆行巡洋舰：指挥车、拟造圣骑鼓舞士气，陆行巡洋舰展示帝国科技。
+  //   —— 这三种单位不需要被激光锁定；只有安妮自己的那条看 beam。被魅惑/已不在敌方的该类单位不再提供鼓舞。
   function _sermonBlocked(state, annie, radius) {
     var beams = _sermonBeamSet(state);
     if (beams[annie.uid]) return { blocked: true, reason: '安妮被轨道激光锁定' };
@@ -3739,12 +3742,12 @@
     var blockers = [];
     ((arena && arena.units) || []).forEach(function (u) {
       if (!u || u.hp <= 0 || u.uid === annie.uid || u.arenaId !== annie.arenaId) return;
+      if (u.side === annie.side) return; // 已被魅惑/友方的不再鼓舞敌方士兵
       if (['concord_cmd', 'concord_paladin', 'concord_landcruiser'].indexOf(u.templateId) < 0) return;
-      if (!beams[u.uid]) return;
       if (_unitMinDistance(annie, u) > radius) return;
       blockers.push(u);
     });
-    if (blockers.length) return { blocked: true, reason: '附近' + blockers.map(function (u) { return u.name; }).join('、') + '被轨道激光锁定' };
+    if (blockers.length) return { blocked: true, reason: '附近有' + blockers.map(function (u) { return u.name; }).join('、') };
     return { blocked: false, reason: '' };
   }
   // v0.65：高萌联合体全员免疫 52 号魅惑——Apex 阵营（按当前 side 或模板 side；合成人/机器人一律免疫，机器人不会信教）。
