@@ -1356,6 +1356,8 @@
       }
       // v0.47/v0.48：Angel 优先靠近并近战斩 hunter（+1VP）；有 hunter 时不用一次性导弹巢/远程武器打别的目标
       var hasHunterAlive = hasAngelHunterAlive(ctx);
+      // v0.74：黑棱任务运输舰是高萌优先目标（击沉/打残/夺走都影响任务），+30 且不受 hunter 降权压掉。
+      var missionTransportTarget = isMissionTransport(target);
       // v0.56：已损失 HP 严格大于最大 HP×1/4 即可跳帮（等价于剩余 HP < 最大HP×3/4）；可夺目标不被 hunter 偏好完全压掉
       var boardableShip = !!(target.ship && target.side === 'concord' && target.hp > 0 && ((target.maxHp || 0) - target.hp) > (target.maxHp || 0) * 0.25 && !target.cleared);
       // v0.57：拟造圣骑变成对友军的普遍威胁；天使必须先处理落在友军附近的圣骑，再考虑猎 hunter
@@ -1365,12 +1367,13 @@
       }
       if (attacker.orbitalReaction && target.templateId === 'concord_angel_hunter') {
         b += (weapon && weapon.autoHit && (weapon.range || 1) <= 1) ? 40 : 14;
-      } else if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && target.templateId !== 'concord_paladin') {
+      } else if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && target.templateId !== 'concord_paladin' && !missionTransportTarget) {
         b -= 80; // 有 hunter 时别的目标大幅降权（低血可跳帮舰、以及必须先处理的圣骑除外）
       }
-      if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && target.templateId !== 'concord_paladin' && weapon && !(weapon.autoHit && (weapon.range || 1) <= 1)) {
+      if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && target.templateId !== 'concord_paladin' && !missionTransportTarget && weapon && !(weapon.autoHit && (weapon.range || 1) <= 1)) {
         b -= 40; // 远离导弹巢/便携炮击：hunter 还活着时 Angel 只接受近战（或先移动/转场）
       }
+      if (missionTransportTarget) b += 30; // v0.74：任务运输舰（击沉/打残优先）
       if (attacker.orbitalReaction && boardableShip) b += 18; // v0.53：低血可夺舰优先级
       // v0.61：火船保留旧的天谴者/轨道防御偏好（非天使单位，不走保护公式）。
       if (attacker.templateId === 'apex_fireboat') {
@@ -4838,6 +4841,34 @@
     if (mv && (mv.x !== unit.x || mv.y !== unit.y)) return { type: 'move', x: mv.x, y: mv.y, value: mv.value };
     return null;
   }
+  // v0.74：任务运输舰。只认运行时字段，不写死单位 id；高萌夺走后 cleared=true/side='apex'，交回现有清空舰撤离逻辑。
+  function isMissionTransport(u) {
+    return !!(u && (u.transportMission === true || u.missionTransport === true) && u.side === 'concord' && !u.cleared);
+  }
+  function transportMoveAction(ctx, unit, state) {
+    var reach = [];
+    try {
+      if (typeof WG.getReachable === 'function') reach = WG.getReachable(state, unit.uid) || [];
+    } catch (eTr) { reach = []; }
+    var arena = ctx.arena || {};
+    var h = Number(arena.height) || 1;
+    var best = null, bestBottom = false, bestY = -Infinity, bestDx = Infinity;
+    for (var ri = 0; ri < reach.length; ri++) {
+      var c = reach[ri];
+      if (!c || c.x == null || c.y == null) continue;
+      if (c.x === unit.x && c.y === unit.y) continue; // 原地不算移动
+      var onBottom = c.y >= h - 1;
+      var dx = Math.abs(c.x - unit.x);
+      // 优先下边缘；否则 y 最大（尽量直下）；同 y 优先贴近原列/下一步够到下边缘。
+      var better = false;
+      if (onBottom !== bestBottom) better = onBottom;
+      else if (c.y > bestY) better = true;
+      else if (c.y === bestY && dx < bestDx) better = true;
+      if (better) { best = c; bestBottom = onBottom; bestY = c.y; bestDx = dx; }
+    }
+    if (!best) return null;
+    return { type: 'move', x: best.x, y: best.y, value: bestY * 10 + (bestBottom ? 500 : 0) };
+  }
   function chooseAction(state, ctx, unit) {
     var w = ctx.w, ap = unit.ap, rules = ctx.rules;
     // v0.53：清空舰（cleared，归跳帮方控制）不再对轰/放技能：优先向最近地图边缘撤离（拿 captureBonusVP）
@@ -4862,6 +4893,11 @@
         } catch (eDive) { /* ignore */ }
       }
       return clearedMoveAction(ctx, unit, state);
+    }
+    // v0.74：黑棱任务运输舰专用移动：每次免费移动尽量向下边缘推进（AP0 也不判结束）；不转向、不攻击、不占点。
+    if (isMissionTransport(unit)) {
+      var trMv = transportMoveAction(ctx, unit, state);
+      return trMv || { type: 'end', value: 0 };
     }
     // v0.54：Angel AP 够（≥2）且邻接低血可夺舰（HP<1/4）→ 优先跳帮（不让 hunter 击杀抢走；跳帮立即拿 VP）
     if (unit.orbitalReaction && (unit.abilities || []).indexOf('apex_board') >= 0 && ap >= 2 && typeof WG.getLegalAbilities === 'function') {
@@ -5572,6 +5608,10 @@
 
   // ================================================================ 选单位
   function pickUnit(state, ctx, ready) {
+    // v0.74 硬优先级：黑棱任务运输舰先走（每阶段免费移动一次，不能被其它单位挤到最后）。
+    for (var tpi = 0; tpi < ready.length; tpi++) {
+      if (isMissionTransport(ready[tpi])) return ready[tpi];
+    }
     // v0.61 硬优先级：先让能放飞的航母动（战机出场的前提），再让够得着敌人的空天战机动（先拉交叉），
     // 然后才轮到重武器/其他单位。用户观战：只靠加分时，重武器的高攻击值会把航母和战机挤到后面。
     var fLaunch = null;

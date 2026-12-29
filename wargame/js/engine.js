@@ -720,6 +720,7 @@
       reinforceUsed: {},
       supportApplied: false,
       capturedEscaped: [],
+      transportRuns: {}, // v0.74：运输舰任务运行状态（spawned / escaped / captured / sunk）
       pendingWrecks: [],
       layerCleared: {},
       beams: [],
@@ -2308,6 +2309,12 @@
       if (unit.templateId === 'apex_vanguard') state.stats[killerSide].angelKills = (state.stats[killerSide].angelKills || 0) + 1; // v0.59：供第5回合支援按击杀天使数加强
     }
     _log(state, SIDE_NAMES[lossSide] + '「' + unit.name + '」被击毁' + (unit.charmedFrom ? '（被魅惑中）' : ''), { type: 'destruction', side: lossSide });
+    if (unit.transportMission) {
+      state.transportRuns = state.transportRuns || {};
+      if (state.transportRuns[unit.transportMissionId]) state.transportRuns[unit.transportMissionId].status = 'sunk';
+      if (unit.side === 'concord' && killerSide === 'apex') _log(state, '【运输舰】高萌击沉黑棱运输舰「' + unit.name + '」，获得 1 胜利点击沉奖励', { type: 'vp', side: 'apex' });
+      else if (unit.side === 'apex' && killerSide === 'concord') _log(state, '【运输舰】已被高萌夺走的「' + unit.name + '」被黑棱击沉', { type: 'vp', side: 'concord' });
+    }
     // v0.10 战果 VP/CP：帝国杀 Angel +1VP、杀普通合成人 +1CP；Apex 杀帝国指挥单位 +1VP、清空一层 +VP。
     var vpRule = state.rules.vp || {};
     var addVP = function (side, amount, why) {
@@ -4277,9 +4284,17 @@
     unit.boarded = false;
     unit.boardedShipUid = null;
     var stats = state.stats[side] || (state.stats[side] = {});
-    if (unit.templateId && (!state.content.units[unit.templateId] || state.content.units[unit.templateId].side !== side)) {
+    if (unit.templateId && !unit.transportMission && (!state.content.units[unit.templateId] || state.content.units[unit.templateId].side !== side)) {
       state.capturedEscaped = state.capturedEscaped || [];
-      state.capturedEscaped.push({ templateId: unit.templateId, name: unit.name, escapedRound: state.round }); // v0.59：撤离的缴获舰，第5回合后由高萌后勤修好返回
+      state.capturedEscaped.push({ templateId: unit.templateId, name: unit.name, escapedRound: state.round }); // v0.59：撤离的缴获舰，第5回合后由高萌后勤修好返回；v0.74 运输舰不进入修复返场池
+    }
+    if (unit.transportMission) {
+      state.transportRuns = state.transportRuns || {};
+      if (state.transportRuns[unit.transportMissionId]) {
+        state.transportRuns[unit.transportMissionId].status = 'capturedEscaped';
+        state.transportRuns[unit.transportMissionId].escapedRound = state.round;
+        state.transportRuns[unit.transportMissionId].escapedBy = side;
+      }
     }
     stats.escapedShips = (stats.escapedShips || 0) + 1;
     stats.captureVP = (stats.captureVP || 0) + bonus;
@@ -4347,6 +4362,14 @@
     ship.capturedBy = side;
     ship.capturedRound = state.round;
     ship.side = side;
+    if (ship.transportMission) {
+      state.transportRuns = state.transportRuns || {};
+      if (state.transportRuns[ship.transportMissionId]) {
+        state.transportRuns[ship.transportMissionId].status = 'captured';
+        state.transportRuns[ship.transportMissionId].capturedBy = side;
+        state.transportRuns[ship.transportMissionId].capturedRound = state.round;
+      }
+    }
     // v0.60：被夺走的战舰也成为击杀胜利点来源（原模板没有击沉VP的护卫舰等至少 1 VP）。
     if (ship.ship && !(ship.shipKillVP > 0)) ship.shipKillVP = 1;
     // 被清空当阶段不再行动：done=true 时 ap 必须为 0（状态不变量）；下一阶段 startPhase 再按 capturedShipAP 给 1。
@@ -5581,6 +5604,15 @@
         res.winner = state.winner || null; if (capWon) res.victory = true;
         return res;
       }
+      // v0.74：运输舰任务——黑棱控制的运输舰抵达下边缘 → 撤离 + 地面增援（不是被夺走的清空舰）。
+      var trEsc = _checkTransportExit(state, unit);
+      if (trEsc) {
+        res.escaped = true; res.transportExit = true; res.transportEscape = trEsc;
+        var trWon = checkVictory(state);
+        finishActivation(state, unit);
+        res.winner = state.winner || null; if (trWon) res.victory = true;
+        return res;
+      }
       // v0.64：52号冲锋悬赏先于 8号环伤结算（环伤致死也保留已得 VP）；随后只对移动者触发环伤。
       res.chargeBounty = _applyChargeBountyOnMove(state, unit, from.x, from.y);
       res.ringHits = _triggerRingsOnMove(state, unit);
@@ -6148,6 +6180,8 @@
     if (arena.type === 'orbit') _launchCarriers(state, arena);
     state.activeSide = state.sides.indexOf(arena.initiative) >= 0 ? arena.initiative : state.sides[0];
     _log(state, '第' + state.round + '轮·' + (PHASE_NAMES[arena.type] || arena.name) + '阶段开始（先手：' + SIDE_NAMES[state.activeSide] + '）', { type: 'phase' });
+    // v0.74：运输舰任务在指定回合的目标战场阶段开始时出现（先于任何单位行动）。
+    if (!state.winner) _spawnDueTransportMissions(state);
     // 临时任务：到期的增派指挥节点在目标层阶段开始结算（到达/遭遇战成功/失败）。
     if (state.missions && state.missions.length) _resolveMissions(state, arena);
     // 轨道激光：每个轨道阶段开始结算一次（施放时的首跳在 useAbility 里已结算，remaining 已减 1）。
@@ -6296,6 +6330,165 @@
     });
     _log(state, '【支援】第' + after + '回合结束仍未分胜负；' + parts.join('；') + '（此前击杀天使之羽 ' + kills + ' 次；撤离缴获舰 ' + ((state.capturedEscaped || []).length) + ' 艘）', { type: 'reinforce' });
     return true;
+  }
+  // ---------------------------------------------------------------- v0.74 运输舰任务
+  function _transportMissionById(state, id) {
+    var ms = (state && state.campaign && state.campaign.missions) || [];
+    for (var i = 0; i < ms.length; i++) if (ms[i] && ms[i].id === id) return ms[i];
+    return null;
+  }
+  function _transportEdgeCell(arena, unit, edge) {
+    if (!arena || !unit) return null;
+    var cells = _unitCells(unit);
+    for (var i = 0; i < cells.length; i++) {
+      var c = cells[i];
+      if (edge === 'bottom' && c.y === arena.height - 1) return { x: c.x, y: c.y };
+      if (edge === 'top' && c.y === 0) return { x: c.x, y: c.y };
+      if (edge === 'left' && c.x === 0) return { x: c.x, y: c.y };
+      if (edge === 'right' && c.x === arena.width - 1) return { x: c.x, y: c.y };
+    }
+    return null;
+  }
+  function _transportSpawnPos(state, arena, mission) {
+    var tpl = state.content.units[mission.unit];
+    if (!tpl) return null;
+    var domains = _domainsOf(tpl);
+    var domain = _defaultDomainForArena(tpl, arena);
+    if (domains.indexOf(domain) < 0 || !_arenaAcceptsDomain(arena, domain)) return null;
+    var fp = _templateFootprint(tpl);
+    var sp = mission.spawn || {};
+    var edge = sp.edge || 'top';
+    var fromEdge = sp.fromEdge || 'right';
+    var off = Math.max(0, Math.floor(Number(sp.offset) || 0));
+    var desired;
+    if (edge === 'top' || edge === 'bottom') {
+      desired = { x: fromEdge === 'left' ? off : (arena.width - 1 - off), y: edge === 'top' ? 0 : arena.height - 1 };
+    } else {
+      desired = { x: edge === 'left' ? 0 : arena.width - 1, y: fromEdge === 'top' ? off : (arena.height - 1 - off) };
+    }
+    desired.x = Math.max(0, Math.min(arena.width - 1, desired.x));
+    desired.y = Math.max(0, Math.min(arena.height - 1, desired.y));
+    var cands = [];
+    if (edge === 'top' || edge === 'bottom') {
+      for (var x = 0; x < arena.width; x++) cands.push({ x: x, y: desired.y });
+      cands.sort(function (a, b) { return Math.abs(a.x - desired.x) - Math.abs(b.x - desired.x) || a.x - b.x; });
+    } else {
+      for (var y = 0; y < arena.height; y++) cands.push({ x: desired.x, y: y });
+      cands.sort(function (a, b) { return Math.abs(a.y - desired.y) - Math.abs(b.y - desired.y) || a.y - b.y; });
+    }
+    for (var i = 0; i < cands.length; i++) {
+      if (_canPlaceFootprint(state, arena, cands[i].x, cands[i].y, fp, mission.side, domain, null)) return cands[i];
+    }
+    return null;
+  }
+  function _spawnTransportMission(state, mission) {
+    var arena = state.arenas[mission.arena];
+    if (!arena) {
+      _log(state, '【运输舰】任务 ' + mission.id + ' 的战场不存在，未出现', { type: 'info', side: mission.side });
+      return null;
+    }
+    var pos = _transportSpawnPos(state, arena, mission);
+    if (!pos) {
+      _log(state, '【运输舰】' + SIDE_NAMES[mission.side] + ' 的运输舰没有合法出现位置，未出现', { type: 'info', side: mission.side });
+      return null;
+    }
+    var tpl = state.content.units[mission.unit];
+    var domain = _defaultDomainForArena(tpl, arena);
+    var facing = directionBetween(pos.x, pos.y, Math.floor((arena.width - 1) / 2), Math.min(arena.height - 1, pos.y + 1));
+    var u = _makeUnit(state, arena, mission.unit, { side: mission.side, x: pos.x, y: pos.y, facing: facing, domain: domain });
+    u.transportMission = true;
+    u.transportMissionId = mission.id;
+    u.transportExitEdge = (mission.exit && mission.exit.edge) || 'bottom';
+    u.ap = 0;
+    u.done = false;
+    u.moved = false;
+    u.shipFreeMovesUsed = 0;
+    u.overwatch = false;
+    arena.units.push(u);
+    state.transportRuns = state.transportRuns || {};
+    state.transportRuns[mission.id] = { id: mission.id, status: 'spawned', round: state.round, unitUid: u.uid, x: pos.x, y: pos.y, arenaId: arena.id };
+    _log(state, '【运输舰】第' + state.round + '回合，' + SIDE_NAMES[mission.side] + '运输舰「' + u.name + '」出现在' + (arena.name || arena.id) + '上边缘 (' + pos.x + ',' + pos.y + ')：AP0，每阶段一次免费移动；抵达下边缘即撤离并为地面部队送来增援。高萌击沉得 1 VP，跳帮夺走并撤离再得 3 VP 撤离奖励', { type: 'phase', side: mission.side });
+    return u;
+  }
+  function _spawnDueTransportMissions(state) {
+    var ms = (state && state.campaign && state.campaign.missions) || [];
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i];
+      if (!m || m.type !== 'transportRun') continue;
+      if (!isNum(m.round) || state.round !== Math.floor(m.round)) continue;
+      if (m.arena && state.phase !== m.arena) continue;
+      state.transportRuns = state.transportRuns || {};
+      if (state.transportRuns[m.id]) continue;
+      _spawnTransportMission(state, m);
+    }
+  }
+  function _spawnTransportRewardUnit(state, side, type, arenaId) {
+    var tpl = state.content.units[type];
+    var arena = state.arenas[arenaId];
+    if (!tpl || !arena) return null;
+    var domains = _domainsOf(tpl);
+    var domain = _defaultDomainForArena(tpl, arena);
+    if (domains.indexOf(domain) < 0 || !_arenaAcceptsDomain(arena, domain)) return null;
+    var fp = _templateFootprint(tpl);
+    var near = _supportNearPoint(arena, side, state);
+    var pos = _findMissionAnchor(state, arena, side, fp, domain, near);
+    if (!pos) pos = _findMissionAnchor(state, arena, side, fp, domain, null);
+    if (!pos) return null;
+    var cx = Math.floor((arena.width - 1) / 2), cy = Math.floor((arena.height - 1) / 2);
+    var facing = directionBetween(pos.x, pos.y, cx, cy);
+    var u = _makeUnit(state, arena, type, { side: side, x: pos.x, y: pos.y, facing: facing, domain: domain });
+    u.transportArrival = true;
+    arena.units.push(u);
+    return u;
+  }
+  function _spawnTransportReward(state, mission) {
+    if (!mission || !mission.reward) return [];
+    var made = [];
+    Object.keys(mission.reward).forEach(function (side) {
+      var def = mission.reward[side];
+      if (!def || !state.arenas[def.arena]) return;
+      var types = Object.keys(def.units || {});
+      types.sort(function (a, b) {
+        var ta = state.content.units[a] || {}, tb = state.content.units[b] || {};
+        return (tb.size || 0) - (ta.size || 0);
+      });
+      types.forEach(function (type) {
+        var n = Math.max(0, Math.floor(Number(def.units[type]) || 0));
+        for (var i = 0; i < n; i++) {
+          var u = _spawnTransportRewardUnit(state, side, type, def.arena);
+          if (u) made.push({ side: side, type: type, name: u.name, arenaId: u.arenaId, x: u.x, y: u.y });
+          else _log(state, '【运输舰】' + SIDE_NAMES[side] + ' 的地面增援「' + ((state.content.units[type] && state.content.units[type].name) || type) + '」没有合法落点，未部署', { type: 'reinforce', side: side });
+        }
+      });
+    });
+    return made;
+  }
+  function _checkTransportExit(state, unit) {
+    if (!unit || !unit.transportMission || unit.cleared || unit.hp <= 0 || unit.side !== 'concord') return null;
+    var arena = state.arenas[unit.arenaId];
+    if (!arena) return null;
+    var mission = _transportMissionById(state, unit.transportMissionId);
+    var edge = (mission && mission.exit && mission.exit.edge) || unit.transportExitEdge || 'bottom';
+    var edgeCell = _transportEdgeCell(arena, unit, edge);
+    if (!edgeCell) return null;
+    var idx = arena.units.indexOf(unit);
+    if (idx >= 0) arena.units.splice(idx, 1);
+    _clearEntangledByUnit(state, unit.uid);
+    unit.escaped = true;
+    unit.done = true;
+    unit.ap = 0;
+    unit.transportEscaped = true;
+    state.transportRuns = state.transportRuns || {};
+    if (state.transportRuns[unit.transportMissionId]) {
+      state.transportRuns[unit.transportMissionId].status = 'escaped';
+      state.transportRuns[unit.transportMissionId].escapedRound = state.round;
+      state.transportRuns[unit.transportMissionId].escapedAt = { x: edgeCell.x, y: edgeCell.y };
+    }
+    if (state.stats.concord) state.stats.concord.transportEscaped = (state.stats.concord.transportEscaped || 0) + 1;
+    var reward = _spawnTransportReward(state, mission);
+    var rewardTxt = reward.length ? reward.map(function (r) { return r.name; }).join('、') : '无';
+    _log(state, '【运输舰】黑棱运输舰「' + unit.name + '」抵达' + (edge === 'bottom' ? '下边缘' : '边缘') + ' (' + edgeCell.x + ',' + edgeCell.y + ')，撤离战场；黑棱地面增援：' + rewardTxt, { type: 'reinforce', side: 'concord' });
+    return { ok: true, arenaId: arena.id, shipUid: unit.uid, shipName: unit.name, edgeCell: { x: edgeCell.x, y: edgeCell.y }, reward: reward };
   }
   function endRound(state) {
     // v0.40：残骸留在原地，不再回合末自动坠落（只在被天使从旁推走时砸向地面）。

@@ -1860,6 +1860,16 @@
     var ownReaction = !!(u.orbitalReaction || tpl.orbitalReaction);
     var ownOverdraw = !!(u.overdrawOnLethal || tpl.overdrawOnLethal);
     var ownAimU = (u.abilities || []).indexOf('angel_hunter_aim') >= 0;
+    var transportM = null;
+    (function () {
+      if (u.transportMission && typeof u.transportMission === 'object') { transportM = u.transportMission; return; }
+      var scT = null;
+      var scAll = (UI.content && UI.content.scenarios) || [];
+      if (Array.isArray(scAll)) { for (var siT = 0; siT < scAll.length; siT++) { if (scAll[siT] && scAll[siT].id === G.scenarioId) { scT = scAll[siT]; break; } } }
+      else if (scAll) { scT = scAll[G.scenarioId] || null; }
+      var msT = (scT && scT.campaign && scT.campaign.missions) || [];
+      for (var miT = 0; miT < msT.length; miT++) { var mT = msT[miT]; if (mT && (mT.type === 'transportRun' || mT.type === 'transportMission') && (mT.unit === u.type)) { transportM = mT; break; } }
+    })();
     var crossDirs = Array.isArray(u.attackDirs) ? u.attackDirs : [];
     var curFormation = (u.footprints && u.footprints[u.shape] && u.footprints[u.shape].name) || '';
     var capNow = (G.rules && G.rules.hexCapacity != null) ? G.rules.hexCapacity : 2;
@@ -2119,7 +2129,7 @@
       '<span class="stat"><span>压制抗性</span><b>' + (u.suppressionResist || 0) + '</b></span>' +
     '</div>';
     // 围猎光环 / 刀劈导弹 / 下降中 / 轨道反应 / 交叉火力 / 指挥链 / 旗舰 / 临时任务（v0.3~v0.6）
-    if (ownAura || evNow.penalty > 0 || ownDeflect || isDesc || ownReaction || crossDirs.length || cmdPen || isCmdNode || isFlagship || isMissionU || isTurret || isAlwaysOv || turnPen || nextApPen || evDebuff || wreckTok || ownWreckAb || isDeepU || ownSabotAb || duelInfU || duelInfilU || isInfU || isShipU || isFighterU || isCarrierU || isRobotU || hasEntangleU || entangledByU.length || markedActiveU || jamActiveU || noiseU || spawnDeathU || boardedShipU || myShipU || (u.ship && meleeDmgU > 0) || steadyValU > 0 || angelHuntU > 0 || baneApPenU > 0 || hasMeleeU || passThroughWU || passEnemyU || evasionBuffOnU || chargeMaxU > 0 || moveBonusAPU > 0 || shipKillVPU > 0 || hasOwOnlyU || hasAlwaysOvWU || supNowU > 0 || (u.weapons || []).some(function (w) { return w.angelBane; }) || isDefU || isStructU || moveNoteU || domStatsU || wideMaxU > 0 || lockBloodDefU || lockBloodOnU || armorBuffsU.length || hpRegenBuffsU.length || rootedU || charmedU || bountyU || uniqueHeroU || (G.rings && G.rings.length) || u.knockbackImmune || (UI.gUnitDef(u) || {}).knockbackImmune || u.repairable || (UI.gUnitDef(u) || {}).repairable || u.vehicle || (UI.gUnitDef(u) || {}).vehicle || ownOverdraw || ownAimU || (G.rules && G.rules.spaceBlocking === true)) {
+    if (ownAura || evNow.penalty > 0 || ownDeflect || isDesc || ownReaction || crossDirs.length || cmdPen || isCmdNode || isFlagship || isMissionU || isTurret || isAlwaysOv || turnPen || nextApPen || evDebuff || wreckTok || ownWreckAb || isDeepU || ownSabotAb || duelInfU || duelInfilU || isInfU || isShipU || isFighterU || isCarrierU || isRobotU || hasEntangleU || entangledByU.length || markedActiveU || jamActiveU || noiseU || spawnDeathU || boardedShipU || myShipU || (u.ship && meleeDmgU > 0) || steadyValU > 0 || angelHuntU > 0 || baneApPenU > 0 || hasMeleeU || passThroughWU || passEnemyU || evasionBuffOnU || chargeMaxU > 0 || moveBonusAPU > 0 || shipKillVPU > 0 || hasOwOnlyU || hasAlwaysOvWU || supNowU > 0 || (u.weapons || []).some(function (w) { return w.angelBane; }) || isDefU || isStructU || moveNoteU || domStatsU || wideMaxU > 0 || lockBloodDefU || lockBloodOnU || armorBuffsU.length || hpRegenBuffsU.length || rootedU || charmedU || bountyU || uniqueHeroU || (G.rings && G.rings.length) || u.knockbackImmune || (UI.gUnitDef(u) || {}).knockbackImmune || u.repairable || (UI.gUnitDef(u) || {}).repairable || u.vehicle || (UI.gUnitDef(u) || {}).vehicle || ownOverdraw || ownAimU || transportM || (G.rules && G.rules.spaceBlocking === true)) {
       html += '<div class="trait-box">';
       if (u.knockbackImmune || (UI.gUnitDef(u) || {}).knockbackImmune) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>免疫击退（v0.69）</b>：不会被重盾冲撞等击退效果推动（击退结算日志显示“免疫击退”）；仍可被正常攻击 / 伤害。</span></div>';
       if (u.repairable || (UI.gUnitDef(u) || {}).repairable) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('plus') + '</span><span><b>可抢修（v0.69）</b>：工程师「战地抢修」可修复本单位（恢复 8 HP / 6 护盾；HP 或护盾未满时有效）。</span></div>';
@@ -2187,6 +2197,7 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
       if (isTurret) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>炮塔自动朝向</b>：移动结束后，引擎自动把朝向转向射界/射程内可攻击的「一发可击毁」目标，否则威胁最高者；只影响 facing / 射界（炮塔与移动朝向解耦），不消耗额外 AP。攻击前仍可手动转向。</span></div>';
       if (isAlwaysOv) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('shield') + '</span><span><b>永远警戒</b>：帝国战舰（巡洋舰 / 护卫舰 / 天使歼击舰）每轮开始自动进入警戒，结束自己激活后自动重新警戒；无需花 AP；<b>一轮一次</b>警戒射击（用掉后到下次装填 / 下一轮），不是无限连射。警戒射击用 <b>近防炮（CIWS）优先</b>，且近防炮不吃警戒射击的 −10 命中减益；普通武器警戒仍 −10。</span></div>';
       if (turnPen) html += '<div class="trait-line is-debuff"><span class="t-ic">' + UI.icon('alert') + '</span><span><b>转向惩罚 ' + turnPen + '</b>：本次激活已手动转向 → 之后攻击命中 <b>−' + turnPen + '</b>（转向 0 AP；多次转向不叠加）；攻击后 / 结束激活清除；坦克炮塔自动朝向不触发。</span></div>';
+      if (transportM) html += '<div class="trait-line"><span class="t-ic">' + UI.icon('target') + '</span><span><b>运输舰任务（v0.74，仅联动想定）</b>：第 2 回合从轨道上边缘距黑棱侧 3 格（36,0）出现，向下边缘行驶。<b>AP 0，但每阶段一次免费移动</b>（move 12；两次移动即可到下边缘）。<b>抵达下边缘即撤离</b> → 黑棱战区增援 <b>2 机动步兵班 + 2 重武器班</b>；高萌<b>击沉得 1VP</b>；高萌<b>跳帮夺走并驶离轨道</b>再得 <b>3VP</b> 撤离奖励；第 5 回合支援不回收运输舰。无武器/不警戒。</span></div>';
       if (ownAimU) {
         var aimUidU = (u.aim && u.aim.targetUid) || u.aimTargetUid || u.aimedTargetUid || u.aimTarget || u.aimUid || null;
         var aimTgtU = aimUidU ? WG.getUnit(G, aimUidU) : null;
