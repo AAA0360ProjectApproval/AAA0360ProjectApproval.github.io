@@ -3793,21 +3793,6 @@
     if (!idle) return null; // 非空闲只给 deepStrike/圣骑跨层机会，不做同战场换形态
 
     // 2) 同战场换形态（地面战场内 ground ↔ air）
-    // v0.57/v0.75：拟造圣骑不为了机动性乱换形态；只有同场 ≥4 台且同场有天使之羽时才换形态齐射。
-    var isPaladinUnit = !!(unit.weapons && unit.weapons.some(function (w) { return w && w.angelBane; }));
-    if (isPaladinUnit) {
-      var palPackN = 0;
-      for (var ppk = 0; ppk < (ctx.allies || []).length; ppk++) {
-        var pAl = ctx.allies[ppk];
-        if (pAl && pAl.hp > 0 && pAl.weapons && pAl.weapons.some(function (w) { return w && w.angelBane; })) palPackN++;
-      }
-      var palAngelHere = false;
-      for (var ppe = 0; ppe < (ctx.enemies || []).length; ppe++) {
-        var pEn = ctx.enemies[ppe];
-        if (pEn && pEn.hp > 0 && pEn.orbitalReaction) { palAngelHere = true; break; }
-      }
-      if (palPackN < 4 || !palAngelHere) return null;
-    }
     var sameOpts = [];
     for (var j = 0; j < sw.options.length; j++) if (sw.options[j].sameArena) sameOpts.push(sw.options[j]);
     if (sameOpts.length) {
