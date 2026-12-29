@@ -3178,7 +3178,7 @@
       if (deepAggro) hazard *= 0.35; // 警戒圈不吓退斩首
       var deepRelief = deepAggro ? Math.min(8, (ev.threat || 0) * 0.5) : 0; // 抵掉一部分“被集火”的安全惩罚
       var val = ev.base + ev.offense - hazard + deepRelief;
-      if (!best || val > best.value + 1e-9) best = { value: val, x: c2.x, y: c2.y };
+      if (!best || val > best.value + 1e-9) best = { value: val, x: c2.x, y: c2.y, offense: ev.offense, base: ev.base };
     }
     return best;
   }
@@ -5216,7 +5216,7 @@
         if (mv && !apexFireboatFireFirst && !aimFirst) {
           if (mv.value > bestVal + 1e-6) {
             bestVal = mv.value;
-            best = { type: 'move', x: mv.x, y: mv.y, value: mv.value };
+            best = { type: 'move', x: mv.x, y: mv.y, value: mv.value, offense: mv.offense || 0 };
           }
         }
       }
@@ -5353,6 +5353,7 @@
   function runActivation(state, side, uid, w, actOpts) {
     var maxActions = (actOpts && isNum(actOpts.maxActions) && actOpts.maxActions >= 1) ? Math.floor(actOpts.maxActions) : null; // v0.40/task-45：演示用逐动作
     var limitReached = false;
+    var held = false;
     var actions = [];
     var summary = [];
     var guard = 0, fails = 0;
@@ -5435,6 +5436,53 @@
       }
       var choice = chooseAction(state, ctx, u);
       if (!choice || choice.type === 'end') break;
+      // v0.73 高萌天使之羽：主动分次激活（只收低价值尾段）。
+      // 满足：本次激活已做过行动、仍有 AP、另有可动友军，且当前最佳是“不会带来任何可攻击机会的移动”
+      // （bestMove 的 offense≈0，即纯走位），或只剩 1 AP 时的警戒。此时不把尾段 AP 花掉，暂存保留 AP，
+      // 等另一支友军行动后再回来用；前方还有攻击/技能的移动不提前收手。仅高萌（apex）天使启用。
+      var lowValueTail = false;
+      if (choice.type === 'move' && typeof choice.offense === 'number' && choice.offense <= 1e-6) lowValueTail = true;
+      else if (choice.type === 'overwatch' && (u.ap || 0) === 1) lowValueTail = true;
+      if (side === 'apex' && u.splitActivation === true && (u.ap || 0) >= 1 && state.activationUid === uid && state.activeSide === side && lowValueTail) {
+        try {
+          var chkPro = (typeof WG.canHoldActivation === 'function') ? WG.canHoldActivation(state, uid) : null;
+          if (chkPro && chkPro.ok && typeof WG.holdActivation === 'function') {
+            // v0.73 第2轮：只有“另一支友军会真的做动作”时才值得把尾段 AP 留后；若其他可动友军都只会直接结束，
+            // 暂存就只是把同一串动作拆成两次激活（纯拆分），不如现在做完。临时解除激活锁来询问友军行动意愿，随后恢复。
+            var otherActs = false;
+            var meaningfulOthers = [];
+            var prevActUid = state.activationUid;
+            try {
+              state.activationUid = null;
+              var otherUids = chkPro.otherUids || [];
+              for (var oiPro = 0; oiPro < otherUids.length; oiPro++) {
+                var ouPro = WG.getUnit(state, otherUids[oiPro]);
+                if (!ouPro || ouPro.uid === uid || ouPro.done || ouPro.boarded || ouPro.arenaId !== state.phase) continue;
+                var ocPro = chooseAction(state, ctx, ouPro);
+                if (ocPro && ocPro.type !== 'end') meaningfulOthers.push(ouPro);
+              }
+              // 进一步：只有“会真的先于天使行动”的友军才值得等；若 pickUnit 仍会先选天使，
+              // 说明其他友军虽然有事可做（或只是结束的炮船先动后），天使仍会紧接着被选回来，等于纯拆分。
+              if (meaningfulOthers.length) {
+                var pickList = [u].concat(meaningfulOthers);
+                var nextPick = pickUnit(state, ctx, pickList);
+                if (nextPick && nextPick.uid !== uid) otherActs = true;
+              }
+            } finally {
+              state.activationUid = prevActUid;
+            }
+            if (otherActs) {
+              var hresPro = WG.holdActivation(state, uid);
+              if (hresPro && hresPro.ok) {
+                held = true;
+                actions.push({ type: 'reserve', unitUid: uid, ap: u.ap, proactive: true });
+                summary.push('暂存待命(保留 ' + u.ap + ' AP)');
+                break;
+              }
+            }
+          }
+        } catch (eProHold) { /* 保持旧行为，继续执行当前动作 */ }
+      }
       var res = null, label = '';
       if (choice.type === 'attack') {
         var target = WG.getUnit(state, choice.targetUid);
@@ -5494,8 +5542,7 @@
     var fin = WG.getUnit(state, uid);
     // v0.72：天使之羽分次激活——chooseAction 已决定结束、但仍有 AP 且还有别的可动己方单位时，暂存待命（保留 AP），
     // 不结束、不换边；act 下次会选另一支单位。只有 canHoldActivation 允许时才做（无其他单位/已用过分次/转场连续行动等仍走 end）。
-    var held = false;
-    if (!limitReached && !state.winner && fin && !fin.done && fin.splitActivation === true && (fin.ap || 0) > 0 && state.activationUid === uid && state.activeSide === side && (state.phase === startArena || state.actingUid === uid) && typeof WG.canHoldActivation === 'function' && typeof WG.holdActivation === 'function') {
+    if (!held && !limitReached && !state.winner && fin && !fin.done && fin.splitActivation === true && (fin.ap || 0) > 0 && state.activationUid === uid && state.activeSide === side && (state.phase === startArena || state.actingUid === uid) && typeof WG.canHoldActivation === 'function' && typeof WG.holdActivation === 'function') {
       try {
         var chold = WG.canHoldActivation(state, uid);
         if (chold && chold.ok) {
