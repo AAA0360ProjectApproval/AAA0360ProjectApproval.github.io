@@ -1580,7 +1580,40 @@
     }
     return 0;
   }
-  function estimateHit(ctx, attacker, target, weapon, tx, ty, targetCover, targetBlocksLaser, extra, mover, crossfire) {
+  // v0.73：转向命中惩罚按武器：该武器 turnPenalty（天使歼击炮 −30，可写 -30/30）与 attacker.turnPenalty 取较大；
+  // 只有真的转向（attacker.turnPenalty 或假设转向 hypo >0）才生效。武器没字段 → 旧 ±15 不变。
+  function turnPenaltyFor(attacker, weapon, hypo) {
+    // v0.73 勘误：只在本次激活已转向（attacker.turnPenalty>0 或假设转向 hypo>0）时生效；
+    // 未转向不会因武器 turnPenalty=30 常驻扣。已转向：取 max(attacker.turnPenalty, weapon.turnPenalty)。
+    var a = Math.max(0, Number(attacker && attacker.turnPenalty) || 0);
+    var hy = Math.max(0, Number(hypo) || 0);
+    var active = Math.max(a, hy);
+    if (!(active > 0)) return 0;
+    var w = Number(weapon && weapon.turnPenalty) || 0;
+    if (w < 0) w = -w;
+    return Math.max(active, w);
+  }
+  // v0.73：陆地天使歼击炮车「瞄准」状态：unit.aim={targetUid,weaponIndex,bonus,facing,x,y}（跨回合保留）。
+  function aimStateOf(unit) {
+    return (unit && unit.aim && typeof unit.aim === 'object') ? unit.aim : null;
+  }
+  function aimTargetUidOf(unit) {
+    var a = aimStateOf(unit);
+    if (a && a.targetUid != null) return a.targetUid;
+    return null;
+  }
+  function aimBonusOf(unit, weapon) {
+    var a = aimStateOf(unit);
+    var b = (a && a.bonus != null) ? Number(a.bonus) : ((weapon && weapon.aimBonus != null) ? Number(weapon.aimBonus) : 40);
+    return Math.max(0, b || 0);
+  }
+  function aimAppliesTo(attacker, weapon, target) {
+    var a = aimStateOf(attacker);
+    if (!a || !target || a.targetUid !== target.uid) return 0;
+    if (a.weaponIndex != null && attacker.weapons && attacker.weapons[a.weaponIndex] !== weapon) return 0;
+    return aimBonusOf(attacker, weapon);
+  }
+  function estimateHit(ctx, attacker, target, weapon, tx, ty, targetCover, targetBlocksLaser, extra, mover, crossfire, turnHypo) {
     var r = ctx.rules;
     // v0.8：烟幕不再硬挡激光（laserResist 在伤害结算里减伤）；激光无掩体仍 100。
     if (weapon.autoHit) return 100; // v0.14 必中（Angel 近战）：不掷骰/不计闪避掩体/压制/警戒/转向
@@ -1595,7 +1628,8 @@
       p -= (attacker.suppression || 0) * (r.suppressionPenalty == null ? 5 : r.suppressionPenalty);
     }
     if (extra) p -= extra;
-    if (attacker.turnPenalty) p -= attacker.turnPenalty; // v0.8 转向命中惩罚
+    var wpTp = turnPenaltyFor(attacker, weapon, turnHypo); // v0.73：按武器取 max（避免与 evalHex 的假设转向重复扣）
+    if (wpTp) p -= wpTp;
     p += commandHitPenaltyAt(ctx, attacker.side); // v0.6 指挥链/旗舰命中惩罚（负值；引擎同口径）
     if (attacker.ship && (target.domain === 'air' || target.domain === 'space')) p += 10; // v0.19 舰船对空/太空命中 +10（Angel 太空闪75 不降）
     // v0.17 太空战机：本回合朝目标接近移动 → 自身 +15 命中；远离某单位后，该单位直到战机下次移动对战机 −20。
@@ -1623,6 +1657,8 @@
     if (target && target.markedBySide === attacker.side && target.markedUntilRound != null && ctx.state && ctx.state.round <= target.markedUntilRound) {
       p += (target.markedBonus != null ? Number(target.markedBonus) : 10);
     }
+    // v0.73：陆地炮车已瞄准该目标 → 天使歼击炮 +aimBonus（引擎同口径；普通武器不吃）
+    if (weapon && weapon.angelKiller) { var aimB = aimAppliesTo(attacker, weapon, target); if (aimB) p += aimB; }
     // v0.44：太空/轨道射击穿过舰骸 → 命中 −40（不阻断 LOS；与引擎 _calcHitChance 同口径）
     if (spaceWreckBetween(ctx, attacker, target)) p -= 40;
     // v0.45：妖灵噪音威慑——步兵在噪音半径内命中 −15（不叠层；只步兵）
@@ -2586,7 +2622,7 @@
           }
           var tCover = ctx.enemyCover[e.uid] != null ? ctx.enemyCover[e.uid] : 0;
           if (eBlocksLaser < 0) eBlocksLaser = blocksLaserAt(ctx, arena, e.x, e.y) ? 1 : 0;
-          var hitU = estimateHit(ctx, unit, e, wp, e.x, e.y, tCover, false, turnPenalty || 0, { uid: unit.uid, x: x, y: y }, crossfirePenaltyFor(e, x, y, e.x, e.y));
+          var hitU = estimateHit(ctx, unit, e, wp, e.x, e.y, tCover, false, 0, { uid: unit.uid, x: x, y: y }, crossfirePenaltyFor(e, x, y, e.x, e.y), turnPenalty || 0);
           if (hitU < 0) continue;
           var pvalU = attackPairValue(ctx, unit, wp, e, hitU, { x: x, y: y });
           var wideE = wideShieldFor(ctx, unit, e, wp, x, y, e.x, e.y);
@@ -3000,6 +3036,7 @@
         for (var pass = 0; pass < 2 && chosen < 0; pass++) {
           for (var wi = 0; wi < e.weapons.length; wi++) {
             var wp = e.weapons[wi];
+            if (!weaponCanOverwatch(wp)) continue; // v0.73：noOverwatch 主炮不参与警戒/永警戒
             if (!!wp.ciws !== (pass === 0)) continue;
             // v0.49：天使歼击炮不参与对非天使目标的警戒射击（目标不是 Angel 时跳过该武器）
             if (wp.angelKiller && !unit.orbitalReaction) continue;
@@ -4430,6 +4467,45 @@
     return { value: gain, defGain: defGain, needReach: needReach, moveGain: moveGain, plan: { x: bestMv.x, y: bestMv.y } };
   }
 
+  // v0.73 陆地天使歼击炮车「瞄准」：1AP；只对当前天使歼击炮合法目标；+aimBonus 到下一次开火。
+  // 已瞄准同一目标不重复；目标非法（getAbilityTargets 已过滤射界/射程/LOS）不空瞄。
+  function bestAim(ctx, unit, info, ab) {
+    if (!unit || !unit.weapons || typeof WG.getAbilityTargets !== 'function') return null;
+    var wi = ab.weaponIndex != null ? Number(ab.weaponIndex) : 0;
+    var wp = unit.weapons[wi];
+    if (!wp || !weaponUsable(unit, wi, ctx.state)) return null;
+    var targets = [];
+    try { targets = WG.getAbilityTargets(ctx.state, unit.uid, info.id) || []; } catch (e) { return null; }
+    if (!targets.length) return null;
+    var bonus = Math.max(0, Number(ab.aimBonus != null ? ab.aimBonus : 40) || 0);
+    if (!(bonus > 0)) return null;
+    var curAim = aimTargetUidOf(unit);
+    var best = null;
+    for (var i = 0; i < targets.length; i++) {
+      var t = targets[i];
+      var target = WG.getUnit(ctx.state, t.targetUid || t.uid);
+      if (!target || target.hp <= 0 || target.boardedBy || target.side === unit.side) continue;
+      if (curAim === target.uid) continue; // 已瞄准该目标，不重复花 AP
+      if (!weaponDomainOk(ctx, unit, wp, target)) continue;
+      var cover = effectiveCoverAt(ctx, ctx.arena, target);
+      var blocks = blocksLaserAt(ctx, ctx.arena, target.x, target.y);
+      var hit0 = estimateHit(ctx, unit, target, wp, target.x, target.y, cover, blocks, 0, null, crossfirePenaltyFor(target, unit.x, unit.y, target.x, target.y));
+      if (hit0 < 0) continue;
+      var hit1 = Math.max(5, Math.min(95, hit0 + bonus));
+      var v0 = attackPairValue(ctx, unit, wp, target, hit0);
+      var v1 = attackPairValue(ctx, unit, wp, target, hit1);
+      var gain = v1 - v0;
+      if (!(gain > 0)) continue;
+      if (!best || gain > best.value + 1e-9) {
+        best = {
+          value: gain, bonus: bonus,
+          target: { arenaId: unit.arenaId, x: target.x, y: target.y, targetUid: target.uid, targetName: target.name }
+        };
+      }
+    }
+    return best;
+  }
+
   // v0.41 目标标记（apex_mark / markTarget）：1AP/0CP/射程10/每回合1次；目标敌方单位。
   // 价值 = 己方所有攻击者对被标记者 +markBonus 命中带来的期望增益（本次+下一轮）+ 目标优先级；已标记/低价值不重复。
   function bestMarkTarget(ctx, unit, info, ab) {
@@ -4638,10 +4714,18 @@
   // v0.29：防空导弹（antiAir && missile 武器）已自带武器级永远警戒（引擎自动开火、无需开警戒），
   // 所以这里不再有任何“为防空车转场拦截而开警戒”的加成；普通警戒（含速射高炮）按下面的原逻辑评估。
 
+  // v0.73：noOverwatch 武器（天使歼击炮）不参与主动警戒/永警戒；同单位 CIWS/副炮仍可。
+  function weaponCanOverwatch(wp) { return !!(wp && wp.noOverwatch !== true); }
+  function unitHasOverwatchWeapon(unit) {
+    var ws = (unit && unit.weapons) || [];
+    for (var i = 0; i < ws.length; i++) if (weaponCanOverwatch(ws[i])) return true;
+    return false;
+  }
   // 警戒的估计价值：可能打出的伤害 × 折扣 + 剩余 AP 仍可攻击的价值。
   function overwatchValue(ctx, unit, nowPairs, ap) {
     var w = ctx.w;
     if (!(w.overwatch > 0) || !unit.weapons.length) return 0;
+    if (!unitHasOverwatchWeapon(unit)) return 0; // v0.73：只有 noOverwatch 武器时不主动开警戒
     if (unit.alwaysOverwatch) return 0; // v0.8 战舰自动警戒（无需主动开）
     var best = 0;
     var owPenalty = ctx.rules.overwatchPenalty == null ? 10 : ctx.rules.overwatchPenalty;
@@ -4650,6 +4734,7 @@
       if (spaceBlocked(ctx, spacePosProbe(unit, unit.x, unit.y), e)) continue; // v0.72：当前站位被挡 → 不为该目标主动开警戒
       for (var wi = 0; wi < unit.weapons.length; wi++) {
         var wp = unit.weapons[wi];
+        if (!weaponCanOverwatch(wp)) continue; // v0.73：noOverwatch 主炮不参与警戒
         // v0.49：天使歼击炮不参与对非天使目标的警戒（普通主动攻击仍可用）
         if (wp.angelKiller && !e.orbitalReaction) continue;
         if (!weaponUsable(unit, wi, ctx.state)) continue;
@@ -4890,6 +4975,18 @@
           bestVal = vLv;
           best = { type: 'ability', abilityId: info.id, ab: ab, target: lv.target, value: vLv, label: ab.name || info.id };
         }
+      } else if (ab.effect === 'aim') {
+        // v0.73 瞄准：1AP；已瞄准且目标合法时攻击 pair 已含 +40，会优先开火；未瞄准且够2AP时 aim→fire；1AP无更好动作时先留瞄准。
+        if (ap < apCost) continue;
+        var am = bestAim(ctx, unit, info, ab);
+        if (!am || !(am.value > 0)) continue;
+        var vAim;
+        if (ap >= 2) vAim = curBase + sumPairs(nowPairs, ap - apCost, 0) + am.value;
+        else vAim = curBase + am.value * 0.5;
+        if (vAim > bestVal + 1e-6) {
+          bestVal = vAim;
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: am.target, value: vAim, label: ab.name || info.id, aimBonus: am.bonus };
+        }
       } else if (ab.effect === 'markTarget') {
         // v0.41 目标标记：1AP/0CP/每回合1次；让己方所有攻击对目标 +markBonus 命中（本次+下一轮）；已标记不重复、低价值不浪费
         if (ap < apCost) continue;
@@ -5111,7 +5208,12 @@
         var mv = bestMove(ctx, unit, ap - (mvCost - bonusPay), avoidAll); // 移动后剩余 AP
         // v0.48/v0.72：工程师（炮塔支援）不要无意义移动空耗移动AP；额外AP也不自动放行
         if (mv && isTurretSupport(unit) && !engineerMoveUseful(ctx, unit, mv, curBase)) mv = null;
-        if (mv) {
+        // v0.73 高萌首轮：裂星炮船武器 0AP，先开火再移动；有合法攻击时不让更值钱的 move 抢在攻击前。
+        // 仅 apex_fireboat（黑棱/其它单位完全不变）；攻击后若还有 AP/可选目标，后续 chooseAction 仍可移动/占点。
+        var apexFireboatFireFirst = (unit.side === 'apex' && unit.templateId === 'apex_fireboat' && attackVal > 1e-9 && sorted && sorted.length && best && best.type === 'attack');
+        // v0.73：炮车 2AP 且当前最优是“瞄准→发射”时，不让 move 先花掉 AP（否则只剩 1AP 只能瞄准、当回合无法发射）。
+        var aimFirst = (ap >= 2 && best && best.type === 'ability' && best.ab && best.ab.effect === 'aim');
+        if (mv && !apexFireboatFireFirst && !aimFirst) {
           if (mv.value > bestVal + 1e-6) {
             bestVal = mv.value;
             best = { type: 'move', x: mv.x, y: mv.y, value: mv.value };
@@ -5138,7 +5240,7 @@
     }
 
     // ---- 警戒
-    if (!isMissionCmd && rules.overwatchEnabled !== false && !unit.overwatch && !unit.alwaysOverwatch && unit.weapons.length && ap >= 1) {
+    if (!isMissionCmd && rules.overwatchEnabled !== false && !unit.overwatch && !unit.alwaysOverwatch && unitHasOverwatchWeapon(unit) && ap >= 1) {
       var ow = overwatchValue(ctx, unit, nowPairs, ap);
       var vOw = curBase + ow;
       if (vOw > bestVal + 1e-6) {
@@ -5517,6 +5619,9 @@
           if (sbPick && sbPick.value > 0) score += 12;
         } else if (ab.effect === 'boardShip') {
           score += 16;
+        } else if (ab.effect === 'aim') {
+          var avPick = bestAim(ctx, u, info, ab);
+          if (avPick && avPick.value > 0) score += 12; // v0.73：炮车先瞄准再开火
         } else if (ab.effect === 'markTarget') {
           score += 9; // v0.56：侦察机器人先手标记，帮后续火力集火
         } else if (ab.effect === 'restoreAP') {

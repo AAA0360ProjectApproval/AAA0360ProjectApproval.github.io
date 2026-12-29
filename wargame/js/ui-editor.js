@@ -37,7 +37,8 @@
     { value: 'umbrella', label: 'umbrella · 35号高防' },
     { value: 'sermon', label: 'sermon · 52号传教/魅惑' },
     { value: 'teleportShot', label: 'teleportShot · 瞬移弹' },
-    { value: 'repair', label: 'repair · 战地抢修（v0.69）' }
+    { value: 'repair', label: 'repair · 战地抢修（v0.69）' },
+    { value: 'aim', label: 'aim · 瞄准（v0.73）' }
   ];
   var TARGETS = [
     { value: 'hex', label: 'hex · 格 / 落点' },
@@ -77,16 +78,17 @@
     umbrella: ['armorBonus', 'heal', 'hpRegen', 'durationRounds'],
     sermon: ['radius', 'armorBonus', 'durationRounds', 'charmDurationRounds', 'chargeBountyDurationRounds'],
     teleportShot: ['targetArena', 'range', 'targets', 'damage', 'ignoreShield', 'ignoreArmor'],
-    repair: ['targetArena', 'range', 'minRange', 'heal', 'shield', 'targets']
+    repair: ['targetArena', 'range', 'minRange', 'heal', 'shield', 'targets'],
+    aim: ['targetArena', 'range', 'minRange', 'targets', 'maxAltitude', 'weaponIndex', 'aimBonus', 'requiresArc', 'requiresLos']
   };
   var AB_LABELS = {
-    range: '射程（格）', minRange: '最小射程', radius: '半径', damage: '伤害', directRadius: '直击半径', impactRadius: '冲击半径', terrainRadius: '地形半径',
+    range: '射程（格）', aimBonus: '瞄准命中加成', weaponIndex: '武器序号', maxAltitude: '对空高度上限', requiresArc: '需要射界', requiresLos: '需要视线', minRange: '最小射程', radius: '半径', damage: '伤害', directRadius: '直击半径', impactRadius: '冲击半径', terrainRadius: '地形半径',
     targetArena: '目标战场', targets: '目标领域（targets）', targetDomains: '目标领域限制（targetDomains）', affects: '影响对象', terrain: '生成地形（terrain）', addTerrain: '生成地形（addTerrain）', targetTerrain: '目标地形（targetTerrain）',
     sourceArenaType: '来源战场类型', requiresOrbitalControl: '需要轨道控制权', groundOnly: '仅地面战场', noOrbitalReaction: '不触发轨道反应', clearedShipOnly: '仅清空舰', selfDive: '自坠（selfDive）', requiresAngel: '需要天使', outOfTurn: '回合外可用', angelRange: '天使射程', requiresClearedShipAPZero: '清空舰 AP 0 才可用',
     durationRounds: '持续回合', charmDurationRounds: '魅惑持续回合', chargeBountyDurationRounds: '冲锋悬赏持续回合', armorBonus: '护甲加成', heal: '治疗', shield: '护盾', hpRegen: '每轮回血', markBonus: '标记命中加成', moveAP: '额外移动 AP', evasionBonus: '闪避加成', rangeMultiplier: '射程倍率', minWeaponRange: '最低武器射程', apGain: '获得 AP', oncePerUnit: '每单位一次', vp: 'VP', threshold: '跳帮阈值', chargeCost: '充能消耗', chargeGain: '充能获得', ignoreShield: '无视护盾', ignoreArmor: '无视护甲', usesPerRound: '每回合次数', duration: '持续回合（duration）'
   };
-  var AB_BOOLS = ['requiresOrbitalControl', 'groundOnly', 'noOrbitalReaction', 'clearedShipOnly', 'selfDive', 'requiresAngel', 'outOfTurn', 'requiresClearedShipAPZero', 'requiresWreckAdjacent', 'oncePerUnit', 'ignoreShield', 'ignoreArmor'];
-  var AB_NUMS = ['range', 'minRange', 'radius', 'damage', 'directRadius', 'impactRadius', 'terrainRadius', 'duration', 'durationRounds', 'charmDurationRounds', 'chargeBountyDurationRounds', 'armorBonus', 'heal', 'hpRegen', 'markBonus', 'moveAP', 'evasionBonus', 'rangeMultiplier', 'minWeaponRange', 'apGain', 'vp', 'threshold', 'chargeCost', 'chargeGain', 'usesPerRound', 'angelRange', 'wreckRange', 'shield'];
+  var AB_BOOLS = ['requiresArc', 'requiresLos', 'requiresOrbitalControl', 'groundOnly', 'noOrbitalReaction', 'clearedShipOnly', 'selfDive', 'requiresAngel', 'outOfTurn', 'requiresClearedShipAPZero', 'requiresWreckAdjacent', 'oncePerUnit', 'ignoreShield', 'ignoreArmor'];
+  var AB_NUMS = ['aimBonus', 'weaponIndex', 'maxAltitude', 'range', 'minRange', 'radius', 'damage', 'directRadius', 'impactRadius', 'terrainRadius', 'duration', 'durationRounds', 'charmDurationRounds', 'chargeBountyDurationRounds', 'armorBonus', 'heal', 'hpRegen', 'markBonus', 'moveAP', 'evasionBonus', 'rangeMultiplier', 'minWeaponRange', 'apGain', 'vp', 'threshold', 'chargeCost', 'chargeGain', 'usesPerRound', 'angelRange', 'wreckRange', 'shield'];
   var AFFECTS = [
     { value: 'enemies', label: 'enemies · 敌方单位' },
     { value: 'allies', label: 'allies · 友方单位' },
@@ -101,6 +103,7 @@
         { key: 'hexCapacity', label: '每格占格容量（同格容量权重）', hint: 'slots 模式下，一格最多容纳多少“占格”权重（v0.4 默认 7）。单位 size 1~7 是同一格内的容量权重，不是跨多格；棋子会按 size 放大。', type: 'num', min: 1, max: 10, unit: '格' },
         { key: 'airMaxAltitude', label: '最大高度层', hint: '空中单位可设置的高度上限（1～N），也决定单位编辑器中高度字段的上限。', type: 'num', min: 1, max: 5, unit: '层' },
         { key: 'activationLock', label: '一次激活锁定（activationLock，v0.72）', hint: '开启后（v0.72 内容）：普通单位一次激活用完；只有天使之羽可暂存分两次（暂存后保留 AP、先激活另一支己方单位、最多两次）；其他单位在当前激活未结束时不可行动/不可切换。旧内容缺省 false → 旧行为。', type: 'bool' },
+        { key: 'strayFire', label: '误击（strayFire，v0.73）', hint: '开启后：直瞄非近战武器有未命中弹时，沿延长线误伤最近战舰（最多4格、−10命中、不结算范围/压制/过载；日志【误击】；误击击沉 VP 归对手）。旧内容缺省 false → 不触发。', type: 'bool' },
         { key: 'spaceBlocking', label: '太空阻挡（v0.72）', hint: '开启后：仅轨道/太空层，攻击者→目标锚点连线经过其他战舰单位（含裂星炮船/缴获舰）或舰骸 → 不可攻击；贴脸/相邻不受阻挡；旧“穿骸 −40”改为不可攻击。旧内容缺省 false → 旧规则。', type: 'bool' },
         { key: 'splashDecayDefault', label: '默认范围伤害衰减系数（%）', hint: 'v0.70：新范围规则开关（字符串，默认 50%）；武器没有单独 splashDecay 时用它从直击伤害推导各半径伤害；可写 30%、25%*x 等。', type: 'text', placeholder: '50%' },
       ]
@@ -600,6 +603,7 @@
             '<button class="btn btn-sm" type="button" data-ed-action="calc-splash" data-wi="' + wi + '">' + UI.icon('zap') + '计算</button>' +
             '<div class="ed-splash-col"><label class="ed-splash-lbl">各半径溅射伤害（splashByRadius，/ 或 , 分隔）</label><input class="input" type="text" data-ed-splash="list" data-wi="' + wi + '" value="' + attr(splashList0) + '" placeholder="如 7/4/1 或 5/0"></div>' +
           '</div><div class="field-hint">左→右：按当前半径 R 与直击 D 算各半径值；右→左：拟合常数/一次/二次并回填系数，拟合失败则系数留空；非法输入会提示且不改数据。</div></div>' +
+          numField('转向命中惩罚（turnPenalty，v0.73；仅本武器）', 'data-wf="turnPenalty" data-wi="' + wi + '" data-wf-num="turnPenalty" min="0" max="90" placeholder="0"', w.turnPenalty != null ? w.turnPenalty : '', '普通转向 −15 不连带；AK=30', 1) +
           field({ label: '后坐力（recoil）', hint: '开火后退格数；留空 = 无', attrs: 'data-wf="recoil" data-wi="' + wi + '" data-wf-num="recoil" min="0" max="4" placeholder="无"', type: 'number', value: w.recoil != null ? w.recoil : '' }) +
         '</div>' +
         '<div class="ed-targets"><span class="field-label">可打击领域</span>' + ['ground', 'air', 'space'].map(function (dom) {
@@ -612,6 +616,7 @@
           toggle('激光武器', 'data-wf-bool="laser" data-wi="' + wi + '"', !!w.laser, '无掩体必中；烟幕内无法命中') +
           toggle('防空武器（antiAir）', 'data-wf-bool="antiAir" data-wi="' + wi + '"', !!w.antiAir, '专业防空标签；数值直接写在伤害上') +
           toggle('导弹（missile）', 'data-wf-bool="missile" data-wi="' + wi + '"', !!w.missile, '可被刀劈导弹：直击 0、仅范围伤害') +
+          toggle('不可警戒（noOverwatch，v0.73）', 'data-wf-bool="noOverwatch" data-wi="' + wi + '"', !!w.noOverwatch, '该武器不参与警戒准备/自动警戒；同单位其他武器仍可警戒') +
           toggle('仅警戒（overwatchOnly，v0.36）', 'data-wf-bool="overwatchOnly" data-wi="' + wi + '"', !!w.overwatchOnly, '不能主动开火；只能警戒 / 永警戒 / 转场导弹拦截') +
       toggle('纠缠（entangle，v0.39）', 'data-wf-bool="entangle" data-wi="' + wi + '"', !!w.entangle, '命中后目标被纠缠；主动远离 → 机器人用远程武器高精度警戒射击（+20、不吃警戒 −10、每回合 1 次、顶替普通警戒）') +
         '</div>' +
@@ -943,6 +948,10 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
         else { var avW = st.clampNum(t.value, '0', '99'); if (avW == null) return; w.ammo = Math.floor(avW); }
         st.markDirty(); return;
       }
+      if (wf === 'turnPenalty') {
+        if (String(t.value).trim() === '') { try { delete w.turnPenalty; } catch (eTp) { w.turnPenalty = undefined; } st.markDirty(); return; }
+        var tpV = st.clampNum(t.value, '0', '90'); if (tpV == null) return; w.turnPenalty = Math.floor(tpV); st.markDirty(); return;
+      }
       if (wf === 'splash' || wf === 'splashRadius' || wf === 'recoil') {
         /* 留空 / 0 = 不写该字段；保留未设置武器的字段干净 */
         if (String(t.value).trim() === '') { try { delete w[wf]; } catch (e) { w[wf] = undefined; } st.markDirty(); return; }
@@ -1250,7 +1259,7 @@ field({ label: '每回合次数（usesPerRound）', hint: '0 / 留空 = 不限�
             launchFighter: 'self', deployTurret: 'hex', salvageCharge: 'hex', salvageTurret: 'hex',
             moveBoost: 'self', evasionBuff: 'self', rangeDebuff: 'self', markTarget: 'unit',
             restoreAP: 'self', sabotage: 'objective', boardShip: 'ship', clearedShipStrike: 'hex',
-            trainRing: 'self', umbrella: 'self', sermon: 'self', teleportShot: 'unit', repair: 'unit'
+            trainRing: 'self', umbrella: 'self', sermon: 'self', teleportShot: 'unit', repair: 'unit', aim: 'unit'
           };
           if (targetMap[t.value]) ab.target = targetMap[t.value];
           if (t.value === 'strike' && ab.targetArena == null) ab.targetArena = 'same';

@@ -377,6 +377,8 @@
       evasionBuffUntil: -1,
       evasionBuffBonus: 0,
       turnPenalty: 0,
+      // v0.73：天使歼击炮车「瞄准」状态 { targetUid, weaponIndex, bonus, facing, x, y } 或 null
+      aim: null,
       overwatch: false,
       alwaysOverwatch: !!tpl.alwaysOverwatch,
       deepStrike: !!tpl.deepStrike,
@@ -1558,7 +1560,7 @@
       var e = arena.units[i];
       if (e.side === side || e.hp <= 0) continue;
       var normalOw = !!(e.overwatch || e.alwaysOverwatch);
-      var autoOw = (e.weapons || []).some(function (w, wi) { return w.alwaysOverwatch && !(e.weaponOverwatchUsed && e.weaponOverwatchUsed[wi]); });
+      var autoOw = (e.weapons || []).some(function (w, wi) { return w.alwaysOverwatch && !w.noOverwatch && !(e.weaponOverwatchUsed && e.weaponOverwatchUsed[wi]); });
       if (!normalOw && !autoOw) continue; // v0.29：武器级永警戒（防空导弹）也算警戒覆盖
       var dummy = { side: side, domain: domain, x: x, y: y, hp: 1, maxHp: 1, arenaId: arenaId,
         footprint: [[0, 0]], size: 1,
@@ -1566,6 +1568,7 @@
         descending: false, descendingRound: -1, attackDirs: [], evasion: 0, shield: 0, armor: 0 };
       for (var k = 0; k < (e.weapons || []).length; k++) {
         var wp = e.weapons[k];
+        if (wp.noOverwatch) continue; // v0.73：不可警戒的武器不算警戒覆盖
         if (!normalOw && !wp.alwaysOverwatch) continue;
         if (wp.alwaysOverwatch && e.weaponOverwatchUsed && e.weaponOverwatchUsed[k]) continue;
         if (_weaponCanHit(state, arena, e, wp, dummy)) return true;
@@ -1870,6 +1873,54 @@
     }
     return pen;
   }
+  // ================================================================ v0.73 瞄准（陆地天使歼击炮车）
+  // unit.aim = { targetUid, weaponIndex, bonus, facing, x, y }；命中时 _calcHitChance 对该目标 +bonus。
+  // 失效：炮车转向/移动（含被推/传送）、目标离开 60° 射界（移动路径任一点也算；哪怕之后返回）、目标被毁/离场。
+  function _aimArcOkAt(state, aimer, target, weapon, px, py) {
+    if (!aimer || !target || !weapon) return false;
+    if (aimer.arenaId !== target.arenaId) return false;
+    if (aimer.x === px && aimer.y === py) return true; // 同格：射界规则不拦
+    var cells = _cellsAt(px, py, target.footprint);
+    var nearest = cells[0], bd = 99;
+    for (var i = 0; i < cells.length; i++) {
+      var d = hexDistance(aimer.x, aimer.y, cells[i].x, cells[i].y);
+      if (d < bd) { bd = d; nearest = cells[i]; }
+    }
+    var effArc = weapon.arc != null ? weapon.arc : aimer.arc;
+    return arcContains(aimer.facing, effArc, aimer.x, aimer.y, nearest.x, nearest.y);
+  }
+  function _clearAim(state, unit, why) {
+    if (!unit || !unit.aim) return;
+    unit.aim = null;
+    if (why) _log(state, '【瞄准失效】' + unit.name + '：' + why + '，需重新瞄准', { type: 'info', side: unit.side });
+  }
+  function _validateAims(state, movedTarget, path) {
+    if (!state) return;
+    state.arenaOrder.forEach(function (aid) {
+      var ar = state.arenas[aid];
+      if (!ar) return;
+      (ar.units || []).slice().forEach(function (u) {
+        if (!u || !u.aim) return;
+        var why = '';
+        var t = getUnit(state, u.aim.targetUid);
+        var w = u.weapons && u.weapons[u.aim.weaponIndex];
+        if (!t || t.hp <= 0 || !w) why = '目标已不存在';
+        else if (u.hp <= 0) why = '炮车被击毁';
+        else if (u.arenaId !== t.arenaId) why = '目标离开战场';
+        else if (u.x !== u.aim.x || u.y !== u.aim.y) why = '炮车移动过';
+        else if (u.facing !== u.aim.facing) why = '炮车转向过';
+        else {
+          if (movedTarget && t.uid === movedTarget.uid && path && path.length) {
+            for (var pi = 0; pi < path.length; pi++) {
+              if (!_aimArcOkAt(state, u, t, w, path[pi].x, path[pi].y)) { why = '目标离开射界'; break; }
+            }
+          }
+          if (!why && !_aimArcOkAt(state, u, t, w, t.x, t.y)) why = '目标离开射界';
+        }
+        if (why) _clearAim(state, u, why);
+      });
+    });
+  }
   function _calcHitChance(state, attacker, target, weapon, opts) {
     opts = opts || {};
     var r = state.rules;
@@ -1888,7 +1939,16 @@
     if (!w.ignoreCover) p -= cover * (r.coverPenalty == null ? 8 : r.coverPenalty);
     if (r.suppressionEnabled && attacker.suppression > 0) p -= attacker.suppression * (r.suppressionPenalty == null ? 5 : r.suppressionPenalty);
     if (opts.overwatch && !opts.noOverwatchPenalty) p -= (r.overwatchPenalty == null ? 10 : r.overwatchPenalty);
-    if (attacker.turnPenalty) p -= attacker.turnPenalty; // v0.8 转向命中惩罚
+    // v0.73：转向惩罚按武器字段取较大（天使歼击炮 -30；普通仍 -15）。
+    var wpTurnPen = isNum(w.turnPenalty) ? Math.max(0, Number(w.turnPenalty)) : 0;
+    // 只在“本次激活已转向”（attacker.turnPenalty > 0）时生效；未转向不因武器字段常驻扣 30。
+    var turnPen = (attacker.turnPenalty || 0) > 0 ? Math.max(attacker.turnPenalty || 0, wpTurnPen) : 0;
+    if (turnPen) p -= turnPen;
+    // v0.73：陆地天使歼击炮的瞄准 +40（只对瞄准的目标、只对天使歼击炮这件武器）。
+    if (!opts.ignoreAim && attacker.aim && attacker.aim.targetUid === target.uid && attacker.aim.weaponIndex != null &&
+        attacker.weapons[attacker.aim.weaponIndex] === w && isNum(attacker.aim.bonus)) {
+      p += Math.max(0, Number(attacker.aim.bonus));
+    }
     p += _commandHitPenalty(state, attacker.side, target.arenaId); // v0.6 指挥链/旗舰命中惩罚（负值）
     // v0.15/v0.16/v0.19：战舰（ship）对空中/太空高速目标的专用火控；+30→+20 仍偏帝国（v0.18 orbit 100%），回调为 +10。
     if (attacker.ship && (target.domain === 'air' || target.domain === 'space')) p += 10;
@@ -1917,6 +1977,8 @@
     if (target.markedBySide && target.markedBySide === attacker.side && target.markedUntilRound != null && state.round <= target.markedUntilRound) p += (target.markedBonus || 0);
     // v0.39：纠缠反应等特殊射击的命中加成（在各项修正后相加；仍受 5~95 夹取）。
     if (isNum(opts.accuracyBonus)) p += opts.accuracyBonus;
+    // v0.73：流弹误击的额外 -10（不享受瞄准 +40；其余正常修正照算）。
+    if (isNum(opts.strayPenalty)) p -= Math.max(0, Number(opts.strayPenalty));
     return roundInt(clamp(p, 5, 95));
   }
   // v0.7：射程按两个 footprint 的最近格距离（边缘），不是锚点→锚点；近战/range≤1 忽略射界。
@@ -2408,6 +2470,7 @@
       if (!_canPlaceUnit(state, arena, n.x, n.y, target.side, target.size, target.domain, target.uid, target.footprint, false)) break;
       target.x = n.x; target.y = n.y; moved++;
     }
+    if (moved > 0 && target.aim) _clearAim(state, target, '被击退');
     return { fromX: fromX, fromY: fromY, x: target.x, y: target.y, requested: steps, moved: moved, dir: dir };
   }
   // 刀劈导弹：直击伤害归零，仅以目标格为中心造成范围伤害（含目标、友军、敌军；目标只算一次）。
@@ -3089,8 +3152,135 @@
       result.entangled = true;
       _log(state, '【纠缠】' + centerTarget.name + ' 被 ' + attacker.name + ' 缠住（若主动远离 → 高精度警戒射击）', { type: 'ability', side: attacker.side });
     }
+    _resolveStrayFire(state, attacker, target, weaponIndex, result, opts); // v0.73：未命中弹的流弹误击
     return result;
   }
+  // ================================================================ v0.73 误击（流弹）
+  // 只有战舰体积大会被流弹误伤：ship:true 的舰船 + 陆地巡洋舰。
+  function _isStrayWarship(u) {
+    if (!u || u.hp <= 0) return false;
+    return u.ship === true || u.templateId === 'concord_landcruiser';
+  }
+  // 沿“攻击者→原目标”的延长线，取原目标后方 1~4 格内的格子（按锚点连线延长）。
+  function _strayExtensionCells(arena, attacker, target) {
+    var n = hexDistance(attacker.x, attacker.y, target.x, target.y);
+    if (!(n > 0) || !arena) return [];
+    var a = offsetToCube(attacker.x, attacker.y), t = offsetToCube(target.x, target.y);
+    var out = [], seen = {};
+    for (var k = 1; k <= 4; k++) {
+      var f = k / n;
+      var q = t.q + (t.q - a.q) * f + 1e-6;
+      var r = t.r + (t.r - a.r) * f + 1e-6;
+      var s = -q - r;
+      var c = cubeRound(q, r, s);
+      var o = cubeToOffset(c.q, c.r);
+      if (o.x < 0 || o.y < 0 || o.x >= arena.width || o.y >= arena.height) break;
+      var key = o.x + ',' + o.y;
+      if (seen[key]) continue;
+      seen[key] = true;
+      out.push({ x: o.x, y: o.y, step: k });
+    }
+    return out;
+  }
+  function _strayVictimFor(state, attacker, target, weapon) {
+    var arena = state.arenas[attacker.arenaId];
+    if (!arena) return null;
+    var cells = _strayExtensionCells(arena, attacker, target);
+    if (!cells.length) return null;
+    var maxR = _effectiveWeaponRange(state, attacker, weapon);
+    var minR = weapon.minRange != null ? weapon.minRange : 0;
+    for (var ci = 0; ci < cells.length; ci++) {
+      var cell = cells[ci];
+      for (var ui = 0; ui < (arena.units || []).length; ui++) {
+        var u = arena.units[ui];
+        if (!u || u.uid === attacker.uid || u.uid === target.uid) continue;
+        if (u.hp <= 0 || !_isStrayWarship(u)) continue;
+        if (u.arenaId !== attacker.arenaId) continue;
+        var uc = _unitCells(u);
+        var onCell = false;
+        for (var j = 0; j < uc.length; j++) if (uc[j].x === cell.x && uc[j].y === cell.y) { onCell = true; break; }
+        if (!onCell) continue;
+        var d = _unitMinDistance(attacker, u);
+        if (d < minR || d > maxR) continue;
+        return u;
+      }
+    }
+    return null;
+  }
+  function _strayMissedRolls(result) {
+    if (!result || !Array.isArray(result.rolls) || !isNum(result.hitChance)) return 0;
+    var n = 0;
+    for (var i = 0; i < result.rolls.length; i++) {
+      var r = result.rolls[i];
+      if (r != null && r > result.hitChance) n++;
+    }
+    return n;
+  }
+  // 一次攻击结算后：每个未命中弹各掷一次 -10 误击骰；一次攻击只选背后最近一艘战舰。
+  function _resolveStrayFire(state, attacker, target, weaponIndex, result, opts) {
+    opts = opts || {};
+    if (!state || !state.rules || state.rules.strayFire !== true) return null;
+    if (!result || !result.ok || result.selfHit) return null;
+    var weapon = attacker && attacker.weapons ? attacker.weapons[weaponIndex] : null;
+    if (!weapon) return null;
+    if (weapon.indirect || weapon.melee === true || Number(weapon.range) <= 1) return null;
+    var misses = _strayMissedRolls(result);
+    if (!(misses > 0)) return null;
+    var victim = _strayVictimFor(state, attacker, target, weapon);
+    if (!victim) return null;
+    var chance = _calcHitChance(state, attacker, victim, weapon, {
+      strayPenalty: 10, ignoreAim: true,
+      overwatch: !!opts.overwatch,
+      noOverwatchPenalty: !!opts.noOverwatchPenalty,
+      accuracyBonus: 0
+    });
+    var rolls = [], hitCount = 0, dmgSum = 0, shSum = 0, hpSum = 0, killed = false;
+    var dmg = isNum(weapon.damage) ? weapon.damage : 0;
+    if (weapon.laser) {
+      var lr = _laserResistOf(state, victim);
+      if (lr > 0) dmg = Math.round(dmg * (1 - lr));
+    }
+    if (attacker.infantry && attacker.maxHp) {
+      var powF = 0.5 + 0.5 * attacker.hp / attacker.maxHp;
+      dmg = Math.max(1, Math.round(dmg * powF));
+    }
+    var dmgOpts = { ignoreShield: !!(weapon.ignoreShieldVsShip && victim.ship), shieldPierce: weapon.shieldPierce != null ? Math.max(0, Math.min(1, Number(weapon.shieldPierce) || 0)) : 0, psychic: _isPsychicAttack(attacker, weapon) };
+    var killerSide = otherSide(state, victim.side); // 误伤击沉：由被击沉方的对手拿击沉 VP/击杀统计
+    for (var i = 0; i < misses; i++) {
+      var rr = Math.floor(rand(state) * 100) + 1;
+      rolls.push(rr);
+      if (rr <= chance) {
+        hitCount++;
+        if (victim.hp > 0) {
+          var one = _damageUnit(state, victim, dmg, killerSide, dmgOpts);
+          dmgSum += one.damage; shSum += one.shieldDamage; hpSum += one.hpDamage;
+          if (one.killed) killed = true;
+        }
+      }
+    }
+    var ev = {
+      targetUid: target.uid, targetName: target.name, targetX: target.x, targetY: target.y,
+      victimUid: victim.uid, victimName: victim.name, victimSide: victim.side, victimX: victim.x, victimY: victim.y,
+      weaponIndex: weaponIndex, weaponName: weapon.name, misses: misses, hits: hitCount,
+      hitChance: chance, rolls: rolls, damage: dmgSum, shieldDamage: shSum, hpDamage: hpSum,
+      killed: killed, killerSide: killerSide
+    };
+    if (killed && victim.shipKillVP) ev.shipKillVP = victim.shipKillVP;
+    if (!result.strayFire) result.strayFire = [];
+    result.strayFire.push(ev);
+    var txt = '【误击】' + attacker.name + ' 的「' + weapon.name + '」未命中 ' + target.name + '，流弹扫到背后的 ' + victim.name +
+      '（' + ev.misses + ' 发未中弹各掷误击，误击命中 ' + chance + '%，掷 ' + ev.misses + ' 发：' + (rolls.length ? rolls.join('/') : '-') + '；命中 ' + hitCount + ' 发）';
+    if (hitCount > 0) {
+      if (dmgSum > 0 || shSum > 0 || hpSum > 0) txt += '：' + (shSum > 0 ? '护盾-' + shSum + ' ' : '') + (hpSum > 0 ? 'HP-' + hpSum + ' ' : '');
+      txt += killed ? '→ 击沉' : ('（HP ' + victim.hp + '/' + victim.maxHp + '）');
+    } else {
+      txt += '：全失';
+    }
+    if (killed) txt += '；击沉胜利点归' + SIDE_NAMES[killerSide];
+    _log(state, txt, { type: 'attack', side: attacker.side });
+    return ev;
+  }
+
   function _applyAttack(state, attacker, target, weaponIndex, opts) {
     opts = opts || {};
     var weapon = attacker.weapons[weaponIndex];
@@ -3177,6 +3367,7 @@
         (multi ? shots + ' 发全失' : '未命中') + '（命中 ' + chance + '%，掷 ' + rolls.join('/') + '）';
       _log(state, missTxt, { type: opts.overwatch ? 'overwatch' : 'attack', side: attacker.side });
       _applyRecoil(state, attacker, target, weapon, result);
+      _resolveStrayFire(state, attacker, target, weaponIndex, result, opts); // v0.73：未命中弹的流弹误击
       return result;
     }
     // v0.12 同格缠斗：其他单位从格外对同格合成人做远程攻击 → 40% 打中同格步兵（误伤友军/误中）。
@@ -3332,6 +3523,7 @@
       result.entangled = true;
       _log(state, '【纠缠】' + target.name + ' 被 ' + attacker.name + ' 缠住（若主动远离 → 高精度警戒射击）', { type: 'ability', side: attacker.side });
     }
+    _resolveStrayFire(state, attacker, target, weaponIndex, result, opts); // v0.73：部分未命中弹的流弹误击
     return result;
   }
   function _hasAmmo(unit, wi) {
@@ -3585,7 +3777,9 @@
   }
   // v0.49：天使歼击炮（angelKiller）不参与对非天使之羽目标的警戒射击（普通主动攻击不受限）。
   function _overwatchWeaponAllowed(weapon, target) {
-    if (!weapon || !weapon.angelKiller) return true;
+    if (!weapon) return false;
+    if (weapon.noOverwatch) return false; // v0.73：天使歼击炮不可警戒射击
+    if (!weapon.angelKiller) return true;
     return !!(target && target.templateId === 'apex_vanguard');
   }
   function _findOverwatchWeapon(state, watcher, target) {
@@ -3706,6 +3900,7 @@
       var wi = -1;
       for (var k = 0; k < (w.weapons || []).length; k++) {
         var wp = w.weapons[k];
+        if (wp.noOverwatch) continue; // v0.73
         if (!(wp.alwaysOverwatch && wp.missile && wp.antiAir)) continue; // 只永警戒的防空导弹（速射高炮不算）
         if (w.weaponOverwatchUsed && w.weaponOverwatchUsed[k]) continue;
         if (!_hasAmmo(w, k)) continue;
@@ -4190,6 +4385,14 @@
   function _abilityTargetLegal(state, unit, ab, target) {
     if (ab.target === 'self') return true;
     if (!target) return false;
+    if (ab.effect === 'aim') {
+      var atU = target.targetUid != null ? getUnit(state, target.targetUid) : null;
+      if (!atU || atU.arenaId !== unit.arenaId) return false;
+      var atWp = unit.weapons && unit.weapons[ab.weaponIndex != null ? Math.floor(Number(ab.weaponIndex)) : 0];
+      if (!atWp) return false;
+      var atAr = state.arenas[unit.arenaId];
+      return !!(atAr && _weaponCanHit(state, atAr, unit, atWp, atU));
+    }
     if (ab.effect === 'boardShip') {
       return _boardTargets(state, unit, ab).some(function (t) { return t.targetUid === target.targetUid; });
     }
@@ -4261,6 +4464,19 @@
     if (ab.effect === 'deployTurret') return _deployTargets(state, unit, ab);
     if (ab.effect === 'salvageCharge') return _salvageTargets(state, unit, ab);
     if (ab.effect === 'boardShip') return _boardTargets(state, unit, ab);
+    if (ab.effect === 'aim') {
+      // v0.73：陆地天使歼击炮「瞄准」——目标须是当前这门炮可打的目标（射程/60°射界/视线/地面/未跳帮）。
+      var aimAr = state.arenas[unit.arenaId];
+      var aimWi = ab.weaponIndex != null ? Math.floor(Number(ab.weaponIndex)) : 0;
+      var aimWp = unit.weapons && unit.weapons[aimWi];
+      if (!aimAr || !aimWp) return [];
+      (aimAr.units || []).forEach(function (tu) {
+        if (!tu || tu.side === unit.side || tu.hp <= 0) return;
+        if (!_weaponCanHit(state, aimAr, unit, aimWp, tu)) return;
+        out.push({ arenaId: unit.arenaId, x: tu.x, y: tu.y, targetUid: tu.uid, targetName: tu.name });
+      });
+      return out;
+    }
     if (ab.effect === 'markTarget') {
       // v0.41：目标标记——同战场、射程内、按 targets 的敌方单位。
       var mArT = state.arenas[unit.arenaId];
@@ -4778,7 +4994,18 @@
     var cx = unit.x, cy = unit.y;
     var result = { ok: true, abilityId: abilityId, effect: ab.effect };
     var clearedStrikeWasDone = false;
-    if (ab.effect === 'markTarget') {
+    if (ab.effect === 'aim') {
+      // v0.73：陆地天使歼击炮「瞄准」——1AP，记录目标与当前朝向/位置；不转向、不移动。
+      var au = getUnit(state, target.targetUid);
+      if (!au) return { ok: false, error: '瞄准目标不存在' };
+      var awi = ab.weaponIndex != null ? Math.floor(Number(ab.weaponIndex)) : 0;
+      if (!unit.weapons || !unit.weapons[awi]) return { ok: false, error: '没有可瞄准的武器' };
+      if (unit.aim && unit.aim.targetUid === au.uid && unit.aim.weaponIndex === awi) return { ok: false, error: '已经瞄准该目标' };
+      var aimBonus = ab.aimBonus != null ? Math.max(0, Number(ab.aimBonus)) : 40;
+      unit.aim = { targetUid: au.uid, weaponIndex: awi, bonus: aimBonus, facing: unit.facing, x: unit.x, y: unit.y };
+      result.aimed = true; result.targetUid = au.uid; result.targetName = au.name; result.aimBonus = aimBonus; result.weaponIndex = awi;
+      _log(state, '【瞄准】' + unit.name + ' 瞄准 ' + au.name + '：下次「' + unit.weapons[awi].name + '」命中 +' + aimBonus + '（跨回合保留；自身转向/移动、目标离开射界或目标被毁即失效；发射后消耗）', { type: 'ability', side: unit.side });
+    } else if (ab.effect === 'markTarget') {
       var mu = getUnit(state, target.targetUid);
       if (!mu) return { ok: false, error: '标记目标不存在' };
       mu.markedBySide = unit.side;
@@ -5277,6 +5504,7 @@
     var plan = _movePlan(state, unit, x, y);
     if (plan.error) return { ok: false, error: plan.error };
     _beginActivation(state, unit);
+    if (unit.aim) _clearAim(state, unit, '自身移动');
     // v0.39：机器人主动移动 → 放开它缠住的所有目标（纠缠解除）。
     _clearEntangledByUnit(state, unit.uid);
     var arena = state.arenas[unit.arenaId];
@@ -5321,6 +5549,7 @@
       }
       unit.facing = plan.dirs[plan.dirs.length - 1];
       if (unit.turret) _autoFaceTurret(state, unit); // 坦克炮塔：移动后自动转向（一发可杀/高威胁目标）
+      _validateAims(state, unit, plan.path); // v0.73：目标移动路径任一点离开射界 → 瞄准失效
       // v0.26：移动消耗 AP（战舰前 N 次免费）；本回合可移动多次，moved 仅表示「本回合已移动」（重武器 steadyAim / 战机接近判定用）。
       // v0.35：开足马力——优先扣额外移动 AP（只用于移动）；扣完前闪避加成仍生效。
       var usedBonus = 0;
@@ -5374,6 +5603,7 @@
     if (!(facing >= 0 && facing <= 5)) return { ok: false, error: '朝向必须为 0~5' };
     if (facing === unit.facing) return { ok: false, error: '已经朝向该方向' };
     _beginActivation(state, unit);
+    if (unit.aim) _clearAim(state, unit, '自身转向');
     unit.facing = facing;
     unit.nextMeleeDiscount = 0; // v0.27：转向也是一次行动 → 移动后的近战折扣被消耗
     // v0.8：转向不消耗 AP，改为本次激活内命中 -15。
@@ -5426,11 +5656,17 @@
     var apCost = acAtk.cost;
     if (unit.ap < apCost) return { ok: false, error: '行动点不足' };
     if (!_weaponCanHit(state, arena, unit, weapon, target)) return { ok: false, error: '目标不在射程/射界/视线内' };
+    _validateAims(state); // v0.73：开火前再核一次瞄准（目标是否离开过射界等）
     _beginActivation(state, unit);
     // v0.14：unlimited 武器（Angel 近战）只要还有 AP 就能重复使用，不设 weaponUsed。
     if (!weapon.unlimited) unit.weaponUsed[wi] = true;
     var adjAtkPen = _adjacentRangedPenalty(state, unit, target, weapon);
     var res = _applyAttack(state, unit, target, wi, {});
+    // v0.73：发射天使歼击炮后消耗本次瞄准（无论命中/是否打原目标；只打自卫机枪不消耗）。
+    if (res && res.ok && unit.aim && unit.aim.weaponIndex === wi) {
+      unit.aim = null;
+      res.aimConsumed = true;
+    }
     unit.ap = Math.max(0, unit.ap - apCost);
     unit.nextMeleeDiscount = 0; // v0.27：本次攻击就是“移动后的下一次行动”；无论是否近战，折扣在此消耗
     if (res && res.ok) {
@@ -5592,6 +5828,7 @@
   }
   function postAction(state, unit) {
     if (state.winner) return;
+    _validateAims(state); // v0.73：每次行动后核对瞄准（目标出射界/炮车被推/目标被毁等）
     if (checkVictory(state)) { _clearActingPhase(state); return; }
     // v0.36：行动者被自己的范围伤害/反击打死（如灵能者星火术自伤）→ 交还行动权；否则最后一个单位自爆后
     // 会卡在“当前行动方没有可行动单位”的非终局状态。
