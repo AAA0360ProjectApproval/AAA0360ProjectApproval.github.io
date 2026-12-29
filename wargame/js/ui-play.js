@@ -421,6 +421,18 @@
     UI.afterEngineCall(res, res && res.ok ? { toast: UI.unitDisplayName(d.sel) + ' 进入警戒', toastType: 'ok', duration: 1800 } : null);
   };
 
+  /* v0.72：天使之羽暂存待命（保留 AP，不结束激活） */
+  UI.doHoldActivation = function () {
+    var G = UI.state.game, d = UI.state.derived || {};
+    if (!G || !d.sel || !d.actionable) return;
+    if (!WG.holdActivation) { UI.toast('引擎尚未提供暂存待命接口', 'warn'); return; }
+    var uid = d.sel.uid, name = UI.unitDisplayName(d.sel);
+    var res;
+    try { res = WG.holdActivation(G, uid); } catch (e) { res = { ok: false, error: e.message }; }
+    if (res && res.ok) UI.clearSelection();
+    UI.afterEngineCall(res, (res && res.ok) ? { toast: '「' + name + '」AP 已保留：请先激活另一支己方单位；之后可再次激活她（本阶段最多两次）', toastType: 'ok', duration: 3600 } : null);
+  };
+
   UI.doEndActivation = function () {
     var G = UI.state.game, d = UI.state.derived || {};
     if (!G || !d.sel || !d.actionable) return;
@@ -1569,6 +1581,7 @@
       case 'rotate': UI.doRotate(Number(el.getAttribute('data-dir'))); return;
       case 'overwatch': UI.doOverwatch(); return;
       case 'end-activation': UI.doEndActivation(); return;
+      case 'hold-activation': UI.doHoldActivation(); return;
       case 'cancel-mode': UI.cancelMode(); return;
       case 'reinforce-pick': UI.startReinforce(el.getAttribute('data-side'), Number(el.getAttribute('data-index'))); return;
       case 'domain-switch': UI.startDomainSwitch(el.getAttribute('data-todomain'), el.getAttribute('data-arena'), el.getAttribute('data-x'), el.getAttribute('data-y')); return;

@@ -100,6 +100,8 @@
         { key: 'stackingMode', label: '占格模式', hint: 'slots：按容量叠加；single：每格最多 1 个单位；unlimited：不限。', type: 'select', options: [{ id: 'slots', name: 'slots · 按容量' }, { id: 'single', name: 'single · 每格 1 个' }, { id: 'unlimited', name: 'unlimited · 不限' }] },
         { key: 'hexCapacity', label: '每格占格容量（同格容量权重）', hint: 'slots 模式下，一格最多容纳多少“占格”权重（v0.4 默认 7）。单位 size 1~7 是同一格内的容量权重，不是跨多格；棋子会按 size 放大。', type: 'num', min: 1, max: 10, unit: '格' },
         { key: 'airMaxAltitude', label: '最大高度层', hint: '空中单位可设置的高度上限（1～N），也决定单位编辑器中高度字段的上限。', type: 'num', min: 1, max: 5, unit: '层' },
+        { key: 'activationLock', label: '一次激活锁定（activationLock，v0.72）', hint: '开启后（v0.72 内容）：普通单位一次激活用完；只有天使之羽可暂存分两次（暂存后保留 AP、先激活另一支己方单位、最多两次）；其他单位在当前激活未结束时不可行动/不可切换。旧内容缺省 false → 旧行为。', type: 'bool' },
+        { key: 'spaceBlocking', label: '太空阻挡（v0.72）', hint: '开启后：仅轨道/太空层，攻击者→目标锚点连线经过其他战舰单位（含裂星炮船/缴获舰）或舰骸 → 不可攻击；贴脸/相邻不受阻挡；旧“穿骸 −40”改为不可攻击。旧内容缺省 false → 旧规则。', type: 'bool' },
         { key: 'splashDecayDefault', label: '默认范围伤害衰减系数（%）', hint: 'v0.70：新范围规则开关（字符串，默认 50%）；武器没有单独 splashDecay 时用它从直击伤害推导各半径伤害；可写 30%、25%*x 等。', type: 'text', placeholder: '50%' },
       ]
     },
@@ -554,7 +556,8 @@
       '<div class="field span-2" style="justify-content:center">' + toggle('可抢修（repairable，v0.69）', 'data-ed-field="repairable"', !!u.repairable, '铁壁突击兵：工程师「战地抢修」可修复') + '</div>' +
       '<div class="field span-2" style="justify-content:center">' + toggle('空中载具（vehicle，v0.69）', 'data-ed-field="vehicle"', !!u.vehicle, '妖灵 / 拦截者：可被「战地抢修」修复（不能修舰船/建筑/其他步兵）') + '</div>' +
       '<div class="field span-2" style="justify-content:center">' + toggle('致命伤自动透支（overdrawOnLethal，v0.71）', 'data-ed-field="overdrawOnLethal"', !!u.overdrawOnLethal, '任意致命伤害自动发动透支：身体减半/AP−2/闪避减半；默认 false（旧内容只在 AK 路径触发）') + '</div>' +
-      '</div>' +
+
+      '<div class="field span-2" style="justify-content:center">' + toggle('可分次激活（splitActivation，v0.72）', 'data-ed-field="splitActivation"', !!u.splitActivation, '天使之羽：保留 AP 分两次激活（仅她）；其他单位默认 false；旧内容不启用') + '</div>' +      '</div>' +
       '<div class="field-hint" style="margin-top:8px;line-height:1.7">被 <code>missile:true</code> 的武器命中时：直击伤害变为 0、不造成直击压制；改为以该格为中心，对半径 <code>splashRadius</code>（默认 1）内所有单位各造成 <code>splash</code> 点范围伤害（含目标、友军、敌军；护盾/护甲照常）。未命中不触发；非导弹武器不受影响。</div>' +
     '</div>';
     // 武器

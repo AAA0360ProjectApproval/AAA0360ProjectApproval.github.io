@@ -1013,13 +1013,24 @@
     if (o && o.destroyed) v = Math.max(1, Math.ceil(v / 2));
     return v;
   }
+  // v0.72：真实内容的 objective 没有 controller 字段，控制权由 WG.getObjectiveStatuses 现算并写入 ctx.objectives。
+  // 断点跳过己方点/控制方倍率必须读这份“当前控制权”，不能读原始 arena.objectives。
+  function objectiveControllerOf(ctx, obj) {
+    if (!obj) return null;
+    var list = (ctx && ctx.objectives) || [];
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
+      if ((obj.id != null && o.id === obj.id) || (obj.id == null && o.x === obj.x && o.y === obj.y)) return o.controller || null;
+    }
+    return obj.controller || null; // 旧内容/无 ctx 兜底
+  }
   // v0.11 断点破坏：Apex Angel 在据点 ≤range 内 2AP/0CP → 据点永久失效 + +3VP。
   function sabotageGainFor(ctx, obj) {
     var vpCfg = (ctx.state.rules && ctx.state.rules.vp) || {};
     var vw = vpWorthFor(ctx);
     var sabVP = vpCfg.sabotage != null ? vpCfg.sabotage : 3;
     var objVP = vpOfObj(obj);
-    var deny = objVP * 1.7; // 阻止帝国每轮从该据点拿分（含 2 分点加权）
+    var deny = objectiveControllerOf(ctx, obj) === 'apex' ? 0 : objVP * 1.7; // 己方点不按“阻止帝国拿分”估
     return { direct: sabVP * vw, deny: deny * vw, total: (sabVP + deny) * vw };
   }
   function bestSabotage(ctx, unit, info, ab) {
@@ -1046,16 +1057,17 @@
         if (o.id === t.objectiveId || (t.objectiveId == null && o.x === t.x && o.y === t.y)) { obj = o; break; }
       }
       if (!obj || obj.destroyed) continue;
+      var ctrlObj = objectiveControllerOf(ctx, obj);
+      if (ctrlObj === 'apex') continue; // v0.72：绝不破坏己方已控据点（读 ctx 当前控制权，含机器人/争夺）
       var g = sabotageGainFor(ctx, obj);
       var mult = 1;
-      if (obj.controller === 'concord') mult = 1.25; // 帝国正靠它拿分 → 断掉收益最大
-      else if (obj.controller === 'apex') mult = 0.85; // 己方已控：永久失效也断自己，但仍 +3VP + 断帝国
+      if (ctrlObj === 'concord') mult = 1.25; // 帝国正靠它拿分 → 断掉收益最大
       // 2 分点 / 高价值据点优先
       var value = (g.direct + g.deny * mult) * 0.92 * (1 + 0.12 * Math.max(0, vpOfObj(obj) - 1));
       if (!best || value > best.value + 1e-9) {
         best = {
           value: value, target: { arenaId: unit.arenaId, x: t.x, y: t.y, objectiveId: obj.id || t.objectiveId },
-          objectiveId: obj.id || t.objectiveId, objectiveVp: obj.vp || 1, controller: obj.controller || null,
+          objectiveId: obj.id || t.objectiveId, objectiveVp: obj.vp || 1, controller: ctrlObj,
           direct: g.direct, deny: g.deny * mult, mult: mult
         };
       }
@@ -1227,6 +1239,7 @@
     for (var i = 0; i < ctx.enemies.length; i++) {
       var e = ctx.enemies[i];
       if (!e || e.hp <= 0 || e.boardedBy || e.arenaId !== ctx.arena.id) continue;
+      if (spaceBlocked(ctx, spacePosProbe(unit, unit.x, unit.y), e)) continue; // v0.72：当前站位被挡不算可打/可到
       for (var wi = 0; wi < (unit.weapons || []).length; wi++) {
         var wp = unit.weapons[wi];
         if (!wp || wp.overwatchOnly || !weaponUsable(unit, wi, ctx.state)) continue;
@@ -1459,6 +1472,18 @@
       if (t && t.blocksLos) return false;
     }
     return true;
+  }
+  // v0.72 太空阻挡：仅 orbit/space 且 rules.spaceBlocking===true；攻击者/目标锚点连线中间有其它 ship 或舰骸 → 挡。
+  // 用与引擎 WG.spaceLineBlocked 完全同口径；旧内容/无函数时快速 false（保持旧行为）。
+  function spaceBlockingActive(ctx) {
+    return !!(ctx && ctx.rules && ctx.rules.spaceBlocking === true && typeof WG.spaceLineBlocked === 'function');
+  }
+  function spacePosProbe(unit, x, y) {
+    return { uid: unit.uid, side: unit.side, arenaId: unit.arenaId, x: x, y: y, footprint: unit.footprint };
+  }
+  function spaceBlocked(ctx, attacker, target) {
+    if (!spaceBlockingActive(ctx) || !attacker || !target) return false;
+    try { return WG.spaceLineBlocked(ctx.state, attacker, target) === true; } catch (e) { return false; }
   }
   // v0.4 下降：本轮由 space 降到 ground/air 的单位（到本轮结束前）会被 antiAir 武器当作空中目标打。
   function isDescendingNow(ctx, u) {
@@ -2490,6 +2515,7 @@
     if (needBase && isGround && !selfDescending) selfCover = coverAt(ctx, arena, x, y);
     var selfBlocksLaser = needBase ? blocksLaserAt(ctx, arena, x, y) : false;
     var myCells = unitCellsAt(unit, x, y); // v0.7：假设落点的全部 cell（边缘距离/最近格）
+    var spaceSelf = spaceBlockingActive(ctx) ? spacePosProbe(unit, x, y) : null; // v0.72：候选落点 probe（多格大船带 footprint）
     var myCoInfs = (unit.infiltrator && unit.domain === 'ground') ? coLocatedInfantryList(ctx, unit.side, myCells) : []; // v0.12 同格敌步兵
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
@@ -2502,6 +2528,7 @@
       var losNeed = rules.losEnabled !== false && unit.domain === 'ground' && e.domain === 'ground';
       var eBlocksLaser = -1;
       if (needBase && !neutral) {
+        if (spaceBlocked(ctx, e, spaceSelf)) continue; // v0.72：敌人→候选落点被舰船/舰骸挡住 → 该敌火不计威胁
         for (var ei = 0; ei < e.weapons.length; ei++) {
           var ew = e.weapons[ei];
           if (!weaponUsable(e, ei, ctx.state)) continue; // 弹药打光/冷却中/已用 → 不再构成威胁
@@ -2537,6 +2564,7 @@
         }
       }
       if (apAfter >= 0 && !e.boardedBy) { // v0.13：apAfter=0 仍可打 apCost0 武器（舰船）；v0.40 跳帮中的舰不可再被瞄准
+        if (spaceBlocked(ctx, spaceSelf, e)) continue; // v0.72：候选落点→敌人被挡住 → 不把该目标算进攻收益
         for (var wi = 0; wi < myWeapons.length; wi++) {
           if (!weaponUsable(unit, wi, ctx.state)) continue;
           var wp = myWeapons[wi];
@@ -2656,7 +2684,7 @@
         var sabBest = 0;
         for (var soi = 0; soi < arena.objectives.length; soi++) {
           var so = arena.objectives[soi];
-          if (so.destroyed) continue;
+          if (so.destroyed || objectiveControllerOf(ctx, so) === 'apex') continue; // v0.72：断点接近分不引导去自己的点（读当前控制权）
           var sg = sabotageGainFor(ctx, so);
           var sd = WG.hexDistance(x, y, so.x, so.y);
           var sv = 0;
@@ -2961,6 +2989,8 @@
       var map = null;
       for (var ci = 0; ci < cells.length; ci++) {
         var cell = cells[ci];
+        var spaceCell = spaceBlockingActive(ctx) ? spacePosProbe(unit, cell.x, cell.y) : null;
+        if (spaceBlocked(ctx, e, spaceCell)) continue; // v0.72：警戒射线被挡 → 该格无危险
         var cover = (unit.domain === 'ground' && !isDescendingNow(ctx, unit)) ? coverAt(ctx, ctx.arena, cell.x, cell.y) : 0;
         var myCellsAt = unitCellsAt(unit, cell.x, cell.y);
         var myNearOW = nearestCellToHex(myCellsAt, e.x, e.y);
@@ -3017,6 +3047,7 @@
   // facing = 锚点→目标最近格。这里镜像同一选择（不检查 weaponUsed/ammo，与引擎一致），用于移动后的估值/朝向预测。
   function turretCanHitAt(ctx, unit, x, y, wp, e) {
     if (!weaponDomainOk(ctx, unit, wp, e)) return false;
+    if (spaceBlocked(ctx, spacePosProbe(unit, x, y), e)) return false; // v0.72：炮塔候选位→敌被挡则打不到
     if (wp.laser && blocksLaserAt(ctx, ctx.arena, e.x, e.y)) return false;
     var d = unitEdgeDistAt(unit, x, y, e);
     if (d < (wp.minRange || 0) || d > effectiveRangeFor(ctx, unit, wp)) return false;
@@ -4572,10 +4603,12 @@
     var selfCover = (unit.domain === 'ground' && !isDescendingNow(ctx, unit)) ? coverAt(ctx, arena, target.x, target.y) : 0;
     var selfBlocksLaser = blocksLaserAt(ctx, arena, target.x, target.y);
     var worth = worthOf(ctx, unit);
+    var spaceTarget = spaceBlockingActive(ctx) ? spacePosProbe(unit, target.x, target.y) : null; // v0.72：目标/候选 probe
     var total = 0;
     for (var i = 0; i < ctx.enemies.length; i++) {
       var e = ctx.enemies[i];
       if (!e || e.hp <= 0 || e.boarded) continue;
+      if (spaceBlocked(ctx, e, spaceTarget)) continue; // v0.72：被友舰/舰骸挡住 → 该敌火不进来袭价值
       var eCells = unitCellsNow(e);
       var d = minDistBetweenCells(myCells, eCells);
       var myNearCell = nearestCellToHex(myCells, e.x, e.y);
@@ -4614,6 +4647,7 @@
     var owPenalty = ctx.rules.overwatchPenalty == null ? 10 : ctx.rules.overwatchPenalty;
     for (var i = 0; i < ctx.enemies.length; i++) {
       var e = ctx.enemies[i];
+      if (spaceBlocked(ctx, spacePosProbe(unit, unit.x, unit.y), e)) continue; // v0.72：当前站位被挡 → 不为该目标主动开警戒
       for (var wi = 0; wi < unit.weapons.length; wi++) {
         var wp = unit.weapons[wi];
         // v0.49：天使歼击炮不参与对非天使目标的警戒（普通主动攻击仍可用）
@@ -4916,7 +4950,7 @@
         var vMb = curBase + mbv.value + sumPairs(nowPairs, ap, 0);
         if (vMb > bestVal + 1e-6) {
           bestVal = vMb;
-          best = { type: 'ability', abilityId: info.id, ab: ab, target: { arenaId: unit.arenaId, x: unit.x, y: unit.y }, value: vMb, label: ab.name || info.id };
+          best = { type: 'ability', abilityId: info.id, ab: ab, target: { arenaId: unit.arenaId, x: unit.x, y: unit.y }, value: vMb, label: ab.name || info.id, boostPlan: mbv.plan || null };
         }
       } else if (ab.effect === 'boardShip') {
         // v0.20 跳帮：2AP；目标舰近战累计≥maxHp×1/4 且 ≤1 格；下回合舰毁、Angel 不可选中
@@ -5036,8 +5070,22 @@
       }
     }
 
+    // v0.72：工程师能立刻击杀占点敌人时，先打掉（击杀后剩余 AP 再上点）；不为“多走一格”把上点 AP 花掉。
+    if (isTurretSupport(unit) && ap >= 1 && sorted && sorted.length) {
+      for (var okp = 0; okp < sorted.length; okp++) {
+        var pk = sorted[okp];
+        if (!pk.kill || pk.apCost > ap) continue;
+        var tk = WG.getUnit(state, pk.targetUid);
+        if (!tk || tk.hp <= 0) continue;
+        var tOnObj = false;
+        for (var oko = 0; oko < (ctx.objectives || []).length; oko++) {
+          var objK = ctx.objectives[oko];
+          if (!objK.destroyed && objK.x === tk.x && objK.y === tk.y) { tOnObj = true; break; }
+        }
+        if (tOnObj) return { type: 'attack', wi: pk.wi, targetUid: pk.targetUid, value: curBase + pk.value, pair: pk };
+      }
+    }
     // ---- 移动（v0.26：非舰每次 1AP；战舰每回合前 N 次免费；可多次移动；AP0 有免费舰移仍可动）
-    var boostMove = null; // v0.40：开足马力生效中必须把额外移动 AP 真的用掉（优先连续移动）
     if (unitMoveOf(unit) > 0) {
       var miC = moveInfoOf(state, unit);
       if (miC && miC.ok && miC.canAfford) {
@@ -5051,13 +5099,19 @@
             if (!unit._aiBoostVisited) unit._aiBoostVisited = {};
             unit._aiBoostVisited[cellKey(unit.x, unit.y)] = true;
             engAvoid = unit._aiBoostVisited;
-          } else { delete unit._aiBoostVisited; }
+          } else { delete unit._aiBoostVisited; delete unit._aiBoostPlan; } // v0.72：buff/额外AP 结束即清计划
         }
-        var mv = bestMove(ctx, unit, ap - (mvCost - bonusPay), engAvoid); // 移动后剩余 AP
-        // v0.48：工程师（炮塔支援）不要无意义移动空耗移动AP；无实际收益（部署/回收/占点/躲威胁/阈值）就留在原地
+        // v0.72：同一次激活内没有攻击/技能事件时，不立刻走回刚离开的格（防 A→B→A 抖动）
+        var avoidAll = engAvoid;
+        if (unit._aiPrevMoveFrom) {
+          if (!avoidAll) avoidAll = {};
+          else avoidAll = Object.assign({}, avoidAll);
+          avoidAll[cellKey(unit._aiPrevMoveFrom.x, unit._aiPrevMoveFrom.y)] = true;
+        }
+        var mv = bestMove(ctx, unit, ap - (mvCost - bonusPay), avoidAll); // 移动后剩余 AP
+        // v0.48/v0.72：工程师（炮塔支援）不要无意义移动空耗移动AP；额外AP也不自动放行
         if (mv && isTurretSupport(unit) && !engineerMoveUseful(ctx, unit, mv, curBase)) mv = null;
         if (mv) {
-          if ((unit.moveBonusAP || 0) > 0) boostMove = { type: 'move', x: mv.x, y: mv.y, value: mv.value };
           if (mv.value > bestVal + 1e-6) {
             bestVal = mv.value;
             best = { type: 'move', x: mv.x, y: mv.y, value: mv.value };
@@ -5065,8 +5119,7 @@
         }
       }
     }
-    // v0.40：用了 full_throttle 后，后续动作优先移动（用额外移动 AP 机动），不为 buff 停手/只做别的
-    if (boostMove) return boostMove;
+    // v0.72：取消 v0.40 “开足马力必须先把额外移动 AP 走完”的强制移动；额外 AP 只在移动比当前攻击/技能更值时才用。
 
     // ---- 转向（v0.8：0 AP，但本次激活命中 −15；转完还能打才值）
     if (!isMissionCmd && rules.facingArcs && unit.arc < 360 && !unit.turnPenalty) {
@@ -5110,8 +5163,9 @@
   // v0.48：工程师移动是否值得（只有部署/回收/占点/躲明显威胁/收益>1.5 才动）
   function engineerMoveUseful(ctx, unit, mv, curBase) {
     if (!mv) return false;
-    // 开足马力/额外移动 AP 生效中：这些 AP 本来只为移动，必须真实用掉（否则 buff 白开）
-    if ((unit.moveBonusAP || 0) > 0) return true;
+    // v0.72：开马力时记录了“为到达射程/目标”的移动计划，允许走必要步（否则开马力会零移动空放）
+    if ((unit.moveBonusAP || 0) > 0 && unit._aiBoostPlan) return true;
+    // v0.72：额外移动 AP 不再无条件放行；必须真能占点/部署/躲威胁才动（残值不空耗）
     // v0.48：只有“移动本身”能到部署位（下一轮炮塔能打）/占点/躲致命威胁才动；纯走位不耗AP
     if ((unit.charge || 0) > 0) {
       // 部署：移动到离敌≤8 的格子（下一轮可放炮塔）；不因“旁边有空格”就动
@@ -5291,13 +5345,21 @@
       } else if (choice.type === 'ability') {
         res = WG.useAbility(state, uid, choice.abilityId, choice.target);
         if (res && res.ok) {
+          // v0.72：开马力后记录移动计划（工程师/通用），后续 engineerMoveUseful 允许走朝向目标的必要步
+          if (choice.abilityId === 'apex_full_throttle' && choice.boostPlan) {
+            var boostU = WG.getUnit(state, uid);
+            if (boostU) boostU._aiBoostPlan = choice.boostPlan;
+          }
           actions.push({ type: 'ability', abilityId: choice.abilityId, arenaId: (choice.target && choice.target.arenaId) || state.phase, affected: res.affected, healed: res.healed, shieldRestored: res.shieldRestored, friendlyFire: !!res.friendlyFire, laser: !!res.laser, beamId: res.beamId || null, reactions: (res.reactions && res.reactions.length) ? res.reactions.length : 0, x: choice.target && choice.target.x, y: choice.target && choice.target.y, objectiveId: choice.target && choice.target.objectiveId, objectiveVp: res.objectiveVp != null ? res.objectiveVp : undefined, vpGained: res.vpGained != null ? res.vpGained : undefined, apGain: res.apGain, boarded: !!res.boarded, targetUid: res.targetUid || (choice.target && choice.target.targetUid) || undefined, shipName: res.shipName || undefined, clearedShipStrike: !!res.clearedShipStrike, clearedShipDive: !!res.clearedShipDive, clearedShipThrow: !!res.clearedShipThrow });
           label = (choice.label || choice.abilityId) + (res.affected != null ? '×' + res.affected : '');
         }
       } else if (choice.type === 'move') {
+        var mvFromX = u.x, mvFromY = u.y; // v0.72：记录这次移动的起点，供同一激活防原路折返
         res = WG.moveUnit(state, uid, choice.x, choice.y);
         if (res && res.ok) {
           var mx = res.to ? res.to.x : choice.x, my = res.to ? res.to.y : choice.y;
+          var movedU = WG.getUnit(state, uid);
+          if (movedU) movedU._aiPrevMoveFrom = { x: mvFromX, y: mvFromY };
           actions.push({ type: 'move', to: { x: mx, y: my }, died: !!res.died });
           label = '移动(' + mx + ',' + my + ')' + (res.died ? ' 阵亡' : '');
         }
@@ -5317,19 +5379,41 @@
       }
       fails = 0;
       if (label) summary.push(label);
+      // v0.72：攻击/技能/警戒等新事件发生 → 解除“不能立刻回到上一格”的防抖
+      if (res && res.ok && (choice.type === 'attack' || choice.type === 'ability' || choice.type === 'overwatch' || choice.type === 'rotate')) {
+        var actedU = WG.getUnit(state, uid);
+        if (actedU) delete actedU._aiPrevMoveFrom;
+      }
       if (maxActions && actions.length >= maxActions) { limitReached = true; break; }
       if (choice.type === 'move' && res && res.died) break;
     }
     // 收尾：若该单位仍是当前行动方且没结束，结束它的激活（保证每次调用都有进展）
     // v0.40/task-45：达到 maxActions 时直接停（不提前 endActivation），后续 act 可继续同一单位。
     var fin = WG.getUnit(state, uid);
+    // v0.72：天使之羽分次激活——chooseAction 已决定结束、但仍有 AP 且还有别的可动己方单位时，暂存待命（保留 AP），
+    // 不结束、不换边；act 下次会选另一支单位。只有 canHoldActivation 允许时才做（无其他单位/已用过分次/转场连续行动等仍走 end）。
+    var held = false;
+    if (!limitReached && !state.winner && fin && !fin.done && fin.splitActivation === true && (fin.ap || 0) > 0 && state.activationUid === uid && state.activeSide === side && (state.phase === startArena || state.actingUid === uid) && typeof WG.canHoldActivation === 'function' && typeof WG.holdActivation === 'function') {
+      try {
+        var chold = WG.canHoldActivation(state, uid);
+        if (chold && chold.ok) {
+          var hres = WG.holdActivation(state, uid);
+          if (hres && hres.ok) {
+            held = true;
+            actions.push({ type: 'reserve', unitUid: uid, ap: fin.ap });
+            summary.push('暂存待命(保留 ' + fin.ap + ' AP)');
+          }
+        }
+      } catch (eHold) { held = false; }
+    }
     // v0.13：AP0 未移动仍可移动；若 AI 选择不再动（结束/没法动）要主动结束激活（否则会卡在 AP0 未 done）
-    if (!limitReached && !state.winner && fin && !fin.done && state.activeSide === side && (state.phase === startArena || state.actingUid === uid)) { // v0.26：AI 决定结束时主动结束激活；v0.51 跨场转场后也可结束并恢复原阶段
+    if (!held && !limitReached && !state.winner && fin && !fin.done && state.activeSide === side && (state.phase === startArena || state.actingUid === uid)) { // v0.26：AI 决定结束时主动结束激活；v0.51 跨场转场后也可结束并恢复原阶段
       var er = WG.endActivation(state, uid);
       if (er && er.ok) { actions.push({ type: 'end' }); }
     }
     if (state.winner) summary.push('战斗结束');
     var after = WG.getUnit(state, uid);
+    if (after && !limitReached) delete after._aiPrevMoveFrom; // v0.72：激活结束即清（下一次激活可自由走回）
     var progressed = !!state.winner || !after || after.done || state.activeSide !== side || (state.phase !== startArena && state.actingUid !== uid) || actions.length > 0;
     return {
       ok: progressed, unitUid: uid, summary: summary.join(' → ') || '结束行动', actions: actions,
@@ -5429,7 +5513,8 @@
         } else if (ab.effect === 'wreckPush') {
           score += 11;
         } else if (ab.effect === 'sabotage') {
-          score += 12;
+          var sbPick = bestSabotage(ctx, u, info, ab); // v0.72：只剩己方点时不先手
+          if (sbPick && sbPick.value > 0) score += 12;
         } else if (ab.effect === 'boardShip') {
           score += 16;
         } else if (ab.effect === 'markTarget') {
@@ -5707,6 +5792,7 @@
     if (!wp) return null;
     var ctx = buildCtx(state, attacker.side, resolveDoctrine(attacker.side, null), attacker.arenaId);
     if (!ctx.arena || target.arenaId !== ctx.arena.id) return -1;
+    if (spaceBlocked(ctx, attacker, target)) return -1; // v0.72：被舰/骸挡线 → 不可命中
     if (!weaponDomainOk(ctx, attacker, wp, target)) return -1;
     var cover = effectiveCoverAt(ctx, ctx.arena, target);
     var blocks = blocksLaserAt(ctx, ctx.arena, target.x, target.y);
@@ -5753,6 +5839,7 @@
     if (wp.overwatchOnly) return null; // v0.36：只能警戒射击的武器不参与主动攻击估值
     var ctx = buildCtx(state, attacker.side, resolveDoctrine(attacker.side, null), attacker.arenaId);
     if (!ctx.arena || target.arenaId !== ctx.arena.id) return null;
+    if (spaceBlocked(ctx, attacker, target)) return 0; // v0.72：被舰/骸挡线 → 攻击价值 0
     if (!weaponDomainOk(ctx, attacker, wp, target)) return null;
     var cover = effectiveCoverAt(ctx, ctx.arena, target);
     var blocks = blocksLaserAt(ctx, ctx.arena, target.x, target.y);

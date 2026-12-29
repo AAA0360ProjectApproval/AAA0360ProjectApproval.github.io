@@ -329,6 +329,8 @@
       deflectMissiles: !!tpl.deflectMissiles,
       orbitalReaction: !!tpl.orbitalReaction,
       overdrawOnLethal: !!tpl.overdrawOnLethal, // v0.71：任意致命伤害自动透支保命（天使之羽）
+      splitActivation: !!tpl.splitActivation, // v0.72：可保留 AP 分两次激活（仅天使之羽）
+      splitUsed: false, // v0.72：本阶段是否已用过「暂存待命」（每阶段最多一次分次）
       commandNode: !!tpl.commandNode,
       flagship: !!tpl.flagship,
       turret: !!tpl.turret,
@@ -737,7 +739,10 @@
       quiet: !!options.quiet,
       // v0.51：跨战场转场不结束激活——转场单位可在目的地继续行动；结束后恢复原阶段顺序。
       actingUid: null,
-      phaseReturn: null
+      phaseReturn: null,
+      // v0.72：当前未结束激活的单位 / 暂存待命的天使之羽。普通单位一次激活；Angel 可保留 AP 分两次（splitHold）。
+      activationUid: null,
+      splitHold: null
     };
     sides.forEach(function (s) {
       state.cp[s] = campaign.startCP[s] || 0;
@@ -820,6 +825,21 @@
     if (!arena) return [];
     return arena.units.filter(function (u) { return _unitCells(u).some(function (c) { return c.x === x && c.y === y; }); });
   }
+  // v0.72：严格“一次激活”规则开关。旧内容无 rules.activationLock → 保留旧的隐式可切人行为；
+  // 新内容（v0.72）activationLock=true → 普通单位一次激活、只有带 splitActivation 的天使可暂存分两次。
+  function _activationLockOn(state) {
+    return !!(state && state.rules && state.rules.activationLock === true);
+  }
+  // v0.72：未过滤当前激活/暂存的基础可行动单位（内部给 getReadyUnits / canHoldActivation 用）。
+  function _readyUnitsRaw(state, side) {
+    var arena = getCurrentArena(state);
+    if (!arena) return [];
+    // v0.26：AP0 但本回合尚未移动 → 仍可行动（0AP 技能/转向/结束；旧版“委以重任”等设计保留）。
+    // v0.34：自动炮塔不进入行动队列（它会自动开火，不会主动行动）。
+    // v0.35：开足马力的额外移动 AP 仍可移动（即使普通 AP=0）。
+    // v0.59 热修：轨道防御设施是每回合先手自动开火的建筑，玩家无法操作，不能进入行动队列；否则只剩设施未 done 时会卡在当前方。
+    return arena.units.filter(function (u) { return u.side === side && !u.done && !u.boarded && !u.autoTurret && !u.orbitalDefense && (u.ap > 0 || (u.moveBonusAP || 0) > 0 || !u.moved || _hasFreeMove(state, u)); });
+  }
   function getReadyUnits(state, side) {
     if (state.winner) return [];
     side = side || state.activeSide;
@@ -829,13 +849,19 @@
       if (!au || au.side !== side || au.done || au.boarded || au.autoTurret || au.orbitalDefense) return [];
       return (au.ap > 0 || (au.moveBonusAP || 0) > 0 || !au.moved || _hasFreeMove(state, au)) ? [au] : [];
     }
-    var arena = getCurrentArena(state);
-    if (!arena) return [];
-    // v0.26：AP0 但本回合尚未移动 → 仍可行动（0AP 技能/转向/结束；旧版“委以重任”等设计保留）。
-    // v0.34：自动炮塔不进入行动队列（它会自动开火，不会主动行动）。
-    // v0.35：开足马力的额外移动 AP 仍可移动（即使普通 AP=0）。
-    // v0.59 热修：轨道防御设施是每回合先手自动开火的建筑，玩家无法操作，不能进入行动队列；否则只剩设施未 done 时会卡在当前方。
-    return arena.units.filter(function (u) { return u.side === side && !u.done && !u.boarded && !u.autoTurret && !u.orbitalDefense && (u.ap > 0 || (u.moveBonusAP || 0) > 0 || !u.moved || _hasFreeMove(state, u)); });
+    // v0.72：当前激活未结束时只有该单位可行动（普通单位一次激活；Angel 暂存后才有第二个机会）。
+    if (_activationLockOn(state) && state.activationUid) {
+      var act = getUnit(state, state.activationUid);
+      if (act && act.side === side) {
+        if (act.done || act.boarded || act.arenaId !== state.phase) return [];
+        return (act.ap > 0 || (act.moveBonusAP || 0) > 0 || !act.moved || _hasFreeMove(state, act)) ? [act] : [];
+      }
+    }
+    var list = _readyUnitsRaw(state, side);
+    if (_activationLockOn(state) && state.splitHold && state.splitHold.side === side) {
+      list = list.filter(function (u) { return u.uid !== state.splitHold.uid; });
+    }
+    return list;
   }
   function getTerrain(state, arenaId, x, y) {
     var arena = state.arenas[arenaId];
@@ -1114,6 +1140,7 @@
     if (escorts < 0 || escorts > info.maxEscorts) return { ok: false, error: '护送数量只能 0~' + info.maxEscorts };
     if ((state.cp[unit.side] || 0) < info.baseCP + escorts * info.escortCP) return { ok: false, error: '指挥点不足（需要 ' + (info.baseCP + escorts * info.escortCP) + '）' };
     if (unit.ap < info.apCost) return { ok: false, error: '行动点不足' };
+    _beginActivation(state, unit); // v0.72：开始该单位的激活（普通单位本阶段只此一次）
     var missionId = 'm' + (++state.missionCounter);
     var m = {
       id: missionId, sourceUid: unit.uid, sourceLayer: info.sourceLayer, targetLayer: targetLayer,
@@ -1334,12 +1361,56 @@
     if (unit.boarded) return { error: '正在跳帮中，无法行动' };
     if (unit.autoTurret) return { error: '自动炮塔自动开火，不会主动行动' };
     if (state.actingUid && state.actingUid !== uid) return { error: '当前是转场单位的连续行动，其他单位不能行动' };
+    // v0.72：一次只允许一个未结束的激活；只有当前激活单位可行动（Angel 暂存后须等下一次己方回合再选）。旧内容无 activationLock → 不锁。
+    if (_activationLockOn(state) && state.activationUid && state.activationUid !== uid) {
+      var curAct = getUnit(state, state.activationUid);
+      return { error: '当前正在激活「' + (curAct ? curAct.name : '其他单位') + '」；请先结束' + (curAct && curAct.splitActivation ? '/暂存待命' : '') + '其激活' };
+    }
+    if (_activationLockOn(state) && state.splitHold && state.splitHold.uid === uid) return { error: '已暂存待命（AP已保留）；请先激活另一支己方单位，下一次己方行动再激活她' };
     if (unit.arenaId !== state.phase) return { error: '只能操作当前阶段的战场' };
     if (unit.side !== state.activeSide) return { error: '还没轮到该方行动' };
     if (unit.done) return { error: '该单位本阶段已行动完毕' };
     // v0.26：移动耗 AP；仅战舰每回合前 shipFreeMoves 次移动免费。AP 用尽但本回合尚未移动 → 仍可做 0AP 行动（如委以重任/0AP 转场/转向）；已移动且 AP 用尽（无免费舰移）→ 激活结束。
     if (unit.ap <= 0 && unit.moved && !(unit.moveBonusAP > 0) && !_hasFreeMove(state, unit)) return { error: '该单位没有行动点' };
     return { unit: unit };
+  }
+  // v0.72：某单位开始行动（首次行动）→ 成为当前激活单位；若此前有暂存的天使，另一单位开始行动即结束她的暂存等待。
+  function _beginActivation(state, unit) {
+    if (!state || !unit) return;
+    if (!_activationLockOn(state)) return; // 旧内容无 activationLock：保持旧的隐式切换行为
+    if (state.splitHold && state.splitHold.uid !== unit.uid) state.splitHold = null;
+    if (!state.activationUid) state.activationUid = unit.uid;
+  }
+  // v0.72：天使之羽「暂存待命（保留 AP）」可行性/执行。仅 splitActivation 单位（当前为天使之羽）；
+  // 她必须已经是当前激活单位（本次激活至少做过一次行动）；有剩余 AP；本阶段未暂存过；当前没有别的暂存天使；且本阶段还有另一支己方可激活单位（否则会卡住）。
+  function canHoldActivation(state, uid) {
+    if (!state) return { ok: false, reason: '没有对局' };
+    var u = getUnit(state, uid);
+    if (!u) return { ok: false, reason: '单位不存在' };
+    if (state.winner) return { ok: false, reason: '对局已经结束' };
+    if (!_activationLockOn(state)) return { ok: false, reason: '本局未启用一次激活规则（旧内容保持旧行为，无需暂存）' };
+    if (u.splitActivation !== true) return { ok: false, reason: '该单位不能分次激活（只有天使之羽可以）' };
+    if (u.side !== state.activeSide) return { ok: false, reason: '还没轮到该方行动' };
+    if (u.arenaId !== state.phase) return { ok: false, reason: '只能操作当前阶段的战场' };
+    if (u.done) return { ok: false, reason: '该单位本阶段已行动完毕' };
+    if (state.actingUid === u.uid || state.phaseReturn) return { ok: false, reason: '跨战场转场连续行动中不能暂存' };
+    if (state.activationUid !== uid) return { ok: false, reason: '需先在本次激活中执行一次行动，才能暂存并保留 AP' };
+    if (state.splitHold) return { ok: false, reason: '已有暂存待命的天使之羽，等这次分次激活完成' };
+    if (u.splitUsed) return { ok: false, reason: '本阶段已暂存过一次（天使之羽最多分两次激活）' };
+    if (!((u.ap || 0) > 0)) return { ok: false, reason: '没有剩余普通行动点可保留' };
+    var others = _readyUnitsRaw(state, state.activeSide).filter(function (x) { return x && x.uid !== u.uid; });
+    if (!others.length) return { ok: false, reason: '当前阶段没有其他可激活的己方单位（不能暂存）' };
+    return { ok: true, unitUid: u.uid, ap: u.ap, otherUids: others.map(function (x) { return x.uid; }) };
+  }
+  function holdActivation(state, uid) {
+    var chk = canHoldActivation(state, uid);
+    if (!chk.ok) return { ok: false, error: chk.reason };
+    var u = getUnit(state, uid);
+    u.splitUsed = true;
+    state.activationUid = null;
+    state.splitHold = { uid: u.uid, side: u.side };
+    _log(state, '【暂存】' + u.name + ' 暂存待命：保留 ' + u.ap + ' AP · 不结束激活；先激活另一支己方单位，下一次己方行动可再激活她（本阶段仅此一次分次激活）', { type: 'ability', side: u.side });
+    return { ok: true, unitUid: u.uid, held: true, ap: u.ap, splitHold: { uid: u.uid, side: u.side }, otherUids: chk.otherUids || [] };
   }
   // v0.56：已经结束激活的单位仍可发动的特殊技能（目前只有清空舰的“陨星之手（清空舰）”：0 AP / 1 CP）。
   function _outOfTurnActor(state, uid, abilityId) {
@@ -1602,6 +1673,31 @@
     }
     return false;
   }
+  // v0.72：太空阻挡——轨道/太空层内，攻击者锚点到目标锚点的连线（不含端点）经过其他战舰占格或舰骸 → 攻击被阻挡。
+  // 战舰 = ship:true（含裂星炮船/缴获舰/航母/巡洋/护卫/驱逐/天谴者/天使歼击舰等，不区分敌我/清空）；太空战机、天使等不是战舰，不作阻挡物。
+  // 攻击者/目标自身占格不阻挡。仅 rules.spaceBlocking === true 时启用；旧内容 false/缺省保留旧 −40 穿骸规则。
+  function _spaceLineBlocked(state, attacker, target) {
+    if (!state || !state.rules || state.rules.spaceBlocking !== true) return false;
+    if (!attacker || !target) return false;
+    var arena = state.arenas[attacker.arenaId];
+    if (!arena || (arena.type !== 'orbit' && arena.type !== 'space')) return false;
+    if (target.arenaId !== attacker.arenaId) return false;
+    var line = hexLine(attacker.x, attacker.y, target.x, target.y);
+    for (var i = 1; i < line.length - 1; i++) {
+      var x = line[i].x, y = line[i].y;
+      if (_wreckBlocksShipAt(state, arena, x, y)) return true;
+      for (var ui = 0; ui < arena.units.length; ui++) {
+        var u = arena.units[ui];
+        if (!u || u.hp <= 0 || u.ship !== true) continue;
+        if (u.uid === attacker.uid || u.uid === target.uid) continue;
+        var cells = _unitCells(u);
+        for (var ci = 0; ci < cells.length; ci++) {
+          if (cells[ci].x === x && cells[ci].y === y) return true;
+        }
+      }
+    }
+    return false;
+  }
   function _coverOf(state, target) {
     if (target.descending && target.descendingRound === state.round) return 0; // 下降中/刚落地：取不到地面掩体
     if (target.domain !== 'ground') return 0;
@@ -1803,8 +1899,8 @@
     // v0.45：妖灵旋翼噪音威慑敌方步兵（半径内命中 −15，不叠层）。
     var noisePen = _noiseDeterrencePenalty(state, attacker);
     if (noisePen > 0) p -= noisePen;
-    // v0.44：太空/轨道射击穿过舰骸 → 命中大幅降低（−40；不阻断视线；地面仍按 blocksLos）。
-    if (_spaceWreckBetween(state, state.arenas[attacker.arenaId], attacker, target)) p -= 40;
+    // v0.44：太空/轨道射击穿过舰骸 → 命中大幅降低（−40）。v0.72 起启用 spaceBlocking 时改为直接不可攻击（_weaponCanHit），不再走 −40。
+    if (state.rules.spaceBlocking !== true && _spaceWreckBetween(state, state.arenas[attacker.arenaId], attacker, target)) p -= 40;
     // v0.26/v0.57 圣裁：圣骑武器对天使之羽有额外命中；对非天使的 nonAngelMult 只在小于 1 时于 _applyAttack 减伤（v0.57 圣骑不再设减伤）。
     if (weapon.angelBane && target.templateId === 'apex_vanguard') p += (weapon.angelBane.accuracyBonus || 0);
     // v0.17：太空战机——本回合朝目标接近的移动 → 自身武器 +15 命中（仅战机）；远离某单位后，该单位直到战机下次移动前对战机 -20 命中。
@@ -1930,6 +2026,8 @@
     if (state.rules.losEnabled && !weapon.indirect && !melee && attacker.domain === 'ground' && target.domain === 'ground' && !antiAirVsDescending && !airTransit) {
       if (!_hasLos(state, arena, attacker, target)) return false;
     }
+    // v0.72：轨道/太空层武器攻击被其他战舰/舰骸挡线 → 不可选、不可命中（不掷骰/不耗弹药/不触发范围）。
+    if (state.rules.spaceBlocking === true && _spaceLineBlocked(state, attacker, target)) return false;
     return true;
   }
   // v0.71 天使之羽「透支灵能」：任意一次 HP 伤害足以致死时自动发动。
@@ -4433,6 +4531,7 @@
     var arena = state.arenas[unit.arenaId];
     if (!_canPlaceFootprint(state, arena, unit.x, unit.y, shapes[idx].cells, unit.side, unit.domain, unit.uid)) return { ok: false, error: '新队形有格子被占/不可进入' };
     if (unit.ap < 1) return { ok: false, error: '行动点不足（换队形需要 1 AP）' };
+    _beginActivation(state, unit);
     unit.shape = idx;
     unit.footprint = shapes[idx].cells.map(function (c) { return c.slice(); });
     unit.size = unit.footprint.length;
@@ -4647,10 +4746,12 @@
   }
   function useAbility(state, uid, abilityId, target) {
     var got = _isActiveUnit(state, uid);
+    var outOfTurn = false;
     if (got.error) {
       var ouA = _outOfTurnActor(state, uid, abilityId);
       if (!ouA) return { ok: false, error: got.error };
       got = { unit: ouA };
+      outOfTurn = true;
     }
     var unit = got.unit;
     var ab = state.content.abilities && state.content.abilities[abilityId];
@@ -4668,6 +4769,7 @@
       }
       if (!_abilityTargetLegal(state, unit, ab, target)) return { ok: false, error: '目标不合法' };
     }
+    if (!outOfTurn) _beginActivation(state, unit); // v0.72：开始该单位的激活（out-of-turn 清空舰技能不影响当前激活）
     var apCost = ab.apCost != null ? ab.apCost : 1;
     var cpCost = ab.cpCost || 0;
     var freeWUse = (ab.effect === 'wreckPush' && unit.freeWreckPushWreckId && state.round <= (unit.freeWreckPushUntilRound != null ? unit.freeWreckPushUntilRound : -1)) ? (state.pendingWrecks || []).filter(function (w) { return w.id === unit.freeWreckPushWreckId; })[0] : null;
@@ -5148,6 +5250,7 @@
     unit.cooldowns[abilityId] = ab.cooldown || 0;
     unit.roundUses[abilityId] = (unit.roundUses[abilityId] || 0) + 1; // v0.36：每回合使用次数累计
     if (unit.hp <= 0) {
+      _clearActingPhase(state); // v0.72：施放者自伤阵亡 → 清空当前激活
       if (!checkVictory(state)) { state.activeSide = otherSide(state, state.activeSide); advanceTurn(state); }
       return result;
     }
@@ -5173,6 +5276,7 @@
     if (!freeMove && (unit.ap + (unit.moveBonusAP || 0)) < apCost) return { ok: false, error: '行动点不足（移动需要 ' + apCost + ' AP；额外移动 AP ' + (unit.moveBonusAP || 0) + '）' };
     var plan = _movePlan(state, unit, x, y);
     if (plan.error) return { ok: false, error: plan.error };
+    _beginActivation(state, unit);
     // v0.39：机器人主动移动 → 放开它缠住的所有目标（纠缠解除）。
     _clearEntangledByUnit(state, unit.uid);
     var arena = state.arenas[unit.arenaId];
@@ -5258,6 +5362,7 @@
       return res;
     }
     // 死在路上
+    _clearActingPhase(state); // v0.72：行动者在移动途中阵亡/撤退 → 结束本次激活，避免 activationUid 残留卡住
     if (!checkVictory(state)) { state.activeSide = otherSide(state, state.activeSide); advanceTurn(state); }
     return { ok: true, unitUid: unit.uid, from: from, to: { x: unit.x, y: unit.y }, died: true, enemyPassCells: plan.enemyPassCells || 0 };
   }
@@ -5268,6 +5373,7 @@
     facing = Number(facing);
     if (!(facing >= 0 && facing <= 5)) return { ok: false, error: '朝向必须为 0~5' };
     if (facing === unit.facing) return { ok: false, error: '已经朝向该方向' };
+    _beginActivation(state, unit);
     unit.facing = facing;
     unit.nextMeleeDiscount = 0; // v0.27：转向也是一次行动 → 移动后的近战折扣被消耗
     // v0.8：转向不消耗 AP，改为本次激活内命中 -15。
@@ -5320,6 +5426,7 @@
     var apCost = acAtk.cost;
     if (unit.ap < apCost) return { ok: false, error: '行动点不足' };
     if (!_weaponCanHit(state, arena, unit, weapon, target)) return { ok: false, error: '目标不在射程/射界/视线内' };
+    _beginActivation(state, unit);
     // v0.14：unlimited 武器（Angel 近战）只要还有 AP 就能重复使用，不设 weaponUsed。
     if (!weapon.unlimited) unit.weaponUsed[wi] = true;
     var adjAtkPen = _adjacentRangedPenalty(state, unit, target, weapon);
@@ -5347,6 +5454,7 @@
     if (!unit.weapons.length) return { ok: false, error: '没有武器，无法警戒' };
     if (!unit.weapons.some(function (w, wi) { return _hasAmmo(unit, wi); })) return { ok: false, error: '没有可用弹药，无法警戒' };
     if (unit.ap < 1) return { ok: false, error: '行动点不足（警戒需要 1 AP）' };
+    _beginActivation(state, unit);
     unit.overwatch = true;
     unit.ap -= 1;
     unit.nextMeleeDiscount = 0; // v0.27：警戒也是一次行动 → 移动后的近战折扣被消耗
@@ -5383,6 +5491,7 @@
     var from = unit.domain;
     var curArena = state.arenas[unit.arenaId];
     var cost = sw.cost || 0;
+    _beginActivation(state, unit); // v0.72：转场也是本激活内的行动（跨战场时 actingUid 连续行动）
     var arenaChanged = choice.arenaId !== unit.arenaId;
     // v0.29：任何形态/层间转场（ground↔air / air↔space / ground↔space 等，经过空中）→ 武器级永警戒的防空导弹自动打一发；
     // 不需要防空车开普通警戒。去太空（ground→space、air→space）在离开原战场前用原战场、原位置；其余切换后用目标战场、新位置。
@@ -5391,6 +5500,7 @@
     if (transitKind && toDomain === 'space') {
       transitOverwatch = _transitMissileOverwatch(state, unit);
       if (unit.hp <= 0) {
+        _clearActingPhase(state); // v0.72：转场途中被防空导弹击毁 → 清空当前激活
         if (!checkVictory(state)) { state.activeSide = otherSide(state, state.activeSide); advanceTurn(state); }
         return { ok: true, unitUid: unit.uid, fromDomain: from, toDomain: from, arenaId: unit.arenaId, x: unit.x, y: unit.y, cost: 0, arenaChanged: false, died: true, transitOverwatch: transitOverwatch };
       }
@@ -5427,6 +5537,7 @@
     if (transitKind && toDomain !== 'space') {
       transitOverwatch = _transitMissileOverwatch(state, unit);
       if (unit.hp <= 0) {
+        _clearActingPhase(state); // v0.72：转场途中被防空导弹击毁 → 清空当前激活
         if (!checkVictory(state)) { state.activeSide = otherSide(state, state.activeSide); advanceTurn(state); }
         return { ok: true, unitUid: unit.uid, fromDomain: from, toDomain: toDomain, arenaId: unit.arenaId, x: unit.x, y: unit.y, cost: cost, arenaChanged: arenaChanged, died: true, transitOverwatch: transitOverwatch };
       }
@@ -5459,12 +5570,20 @@
       state.phaseReturn = null;
     }
     state.actingUid = null;
+    // v0.72：阶段恢复/胜负/行动者死亡/结束激活 → 清空当前激活与暂存状态。
+    state.activationUid = null;
+    state.splitHold = null;
   }
   function endActivation(state, uid) {
     if (state.winner) return { ok: true, winner: state.winner };
     var unit = getUnit(state, uid);
     if (!unit) return { ok: false, error: '单位不存在' };
     if (state.actingUid && state.actingUid !== uid) return { ok: false, error: '当前是转场单位的连续行动，不能结束其他单位' };
+    if (_activationLockOn(state) && state.activationUid && state.activationUid !== uid) {
+      var curEnd = getUnit(state, state.activationUid);
+      return { ok: false, error: '当前正在激活「' + (curEnd ? curEnd.name : '其他单位') + '」；请先结束' + (curEnd && curEnd.splitActivation ? '/暂存待命' : '') + '其激活' };
+    }
+    if (_activationLockOn(state) && state.splitHold && state.splitHold.uid === uid) return { ok: false, error: '该单位已暂存待命；请先激活另一支己方单位' };
     if (unit.arenaId !== state.phase) return { ok: false, error: '只能结束当前战场单位的行动' };
     if (unit.side !== state.activeSide) return { ok: false, error: '不是该方单位' };
     if (unit.done) return { ok: false, error: '该单位本阶段已行动完毕' };
@@ -5727,6 +5846,9 @@
   function startPhase(state) {
     var arena = state.arenas[state.phase];
     if (!arena) return;
+    // v0.72：每个阶段是新的激活周期；清空上一阶段未结束的激活/暂存。
+    state.activationUid = null;
+    state.splitHold = null;
     // v0.36：每回合技能使用次数在回合开始时重置（所有战场，不只是当前阶段）。
     if (state.phaseIndex === 0) {
       state.arenaOrder.forEach(function (aid) {
@@ -5770,6 +5892,7 @@
       u.weaponUsed = u.weapons.map(function () { return false; });
       u.weaponOverwatchUsed = u.weapons.map(function () { return false; }); // v0.29：武器级永警戒（防空导弹）每阶段重新装填
       u.switchedThisActivation = false; // v0.52：新阶段重新允许转场
+      u.splitUsed = false; // v0.72：新阶段重新允许天使之羽分次激活（每阶段最多一次）
       // v0.51：跨场转场后提前在目标阶段行动过 → 本回合该阶段真正开始时跳过（不重复激活）。
       if (u.skipPhaseRound) {
         Object.keys(u.skipPhaseRound).forEach(function (k) { if (u.skipPhaseRound[k] < state.round) delete u.skipPhaseRound[k]; });
@@ -6068,6 +6191,10 @@
     captureEscapeAt: captureEscapeAt,
     directionBetween: directionBetween,
     getReadyUnits: getReadyUnits,
+    // v0.72：太空阻挡纯函数 / 天使分次激活接口（AI/UI/测试共用）
+    spaceLineBlocked: _spaceLineBlocked,
+    canHoldActivation: canHoldActivation,
+    holdActivation: holdActivation,
     getTerrain: getTerrain,
     getTile: getTerrain,
     getHexOccupancy: getHexOccupancy,
