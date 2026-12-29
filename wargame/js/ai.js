@@ -785,7 +785,7 @@
       // v0.75：任务运输舰优先按“能不能靠到可夺位置”算，不受当前攻击线/名义射程跳过影响（太空阻挡也能靠近）。
       // 可夺窗口：仍属黑棱、未 cleared；落点越靠近运输舰越高，离下边缘越近越急迫；相邻格给最高。
       if (isMissionTransport(e)) {
-        var tv = transportMissionValue(ctx, e, unit.side);
+        var tv = transportMissionValue(ctx, e, unit.side, unit);
         var hgt = Math.max(1, (ctx.arena.height || 1) - 1);
         var urgency = 1 + Math.max(0, (e.y / hgt) - 0.3) * 2.2;
         var closeness = dDest <= 1 ? 3200 : Math.max(250, 1800 - Math.max(0, dDest - 1) * 95);
@@ -1302,8 +1302,16 @@
     if (target.cooldowns && target.cooldowns[id] != null && Number(target.cooldowns[id]) > (state.round || 0)) return false;
     return true;
   }
-  // 目标当前能对我方（side）造成的期望威胁；已用/无弹/冷却中的武器不计，缺 AP/次数的技能不计。
-  function liveThreatToSide(ctx, enemy, side) {
+  // v0.75 未来考量：下一回合时，AP 与每回合次数已重置；仍受冷却/剩余充能限制。
+  // 注意：不把“本回合已用过/已无 AP”当成下一回合也没有威胁——这正是“目标已经行动过”时容易低估的地方。
+  function liveAbilityUsableNext(target, id, ab, state) {
+    if (!ab || !target) return false;
+    if (target.cooldowns && target.cooldowns[id] != null && Number(target.cooldowns[id]) > ((state.round || 0) + 1)) return false;
+    return true;
+  }
+  // 目标能对我方（side）造成的期望威胁。nextRound=false 看本回合（已有 AP/武器/每轮次数），
+  // nextRound=true 看下一回合（AP/每回合次数重置、武器“本回合已用”重置；弹药/冷却仍算）。
+  function liveThreatToSide(ctx, enemy, side, nextRound) {
     if (!enemy || enemy.hp <= 0 || !ctx || !ctx.state) return 0;
     // v0.75 修正：不能因目标 AP 为 0 就判定无威胁——舰炮/轨道防御炮等武器是 0 AP，AP 花完仍能开火。
     // 逐武器按 apCost 判断；技能由 liveAbilityUsable 检查 AP/次数/冷却。
@@ -1321,8 +1329,15 @@
     for (var wi = 0; wi < (enemy.weapons || []).length; wi++) {
       var w = enemy.weapons[wi];
       if (!w) continue;
-      if (!weaponUsable(enemy, wi, state)) continue; // v0.75：当前可用（弹药/使用/冷却）
-      if (enemy.ap != null && (Number(w.apCost) || 0) > Number(enemy.ap)) continue; // AP 不够的武器不算当前威胁
+      if (nextRound) {
+        // 下一回合：只看弹药与冷却；本回合“已使用/已无 AP”不再算限制
+        if (!weaponHasAmmo(enemy, wi)) continue;
+        if (enemy.weaponCooldown && enemy.weaponCooldown[wi] != null && Number(enemy.weaponCooldown[wi]) >= ((state.round || 0) + 1)) continue;
+        if (enemy.ap != null && (Number(w.apCost) || 0) > maxAPForUnit(enemy, state.rules || {})) continue;
+      } else {
+        if (!weaponUsable(enemy, wi, state)) continue; // v0.75：当前可用（弹药/使用/冷却）
+        if (enemy.ap != null && (Number(w.apCost) || 0) > Number(enemy.ap)) continue; // AP 不够的武器不算当前威胁
+      }
       var raw = (Number(w.damage) || 0) * (Number(w.shots) || 1);
       if (!(raw > 0)) continue;
       var cross = w.crossArena === true;
@@ -1341,7 +1356,7 @@
       var abId = enemy.abilities[bi];
       var ab = state.content && state.content.abilities && state.content.abilities[abId];
       if (!ab || (ab.effect !== 'strike' && ab.effect !== 'orbitalLaser')) continue;
-      if (!liveAbilityUsable(enemy, abId, ab, state)) continue;
+      if (!(nextRound ? liveAbilityUsableNext(enemy, abId, ab, state) : liveAbilityUsable(enemy, abId, ab, state))) continue;
       var doms = ab.targetDomains || [];
       var canAb = false;
       for (var ok = 0; ok < ours.length; ok++) {
@@ -1364,7 +1379,8 @@
     return false;
   }
   // 目标作为“功能单位”的当前价值：指挥/航母/轨道/维修/部署/回收/标记/光环/运输等；随当前 AP/资源/可用性变化。
-  function liveFunctionValue(ctx, target) {
+  // nextRound=true 时按“下一回合已重置 AP/每回合次数”估算，用于把“本回合已用过”的功能平台未来价值算进来。
+  function liveFunctionValue(ctx, target, nextRound) {
     if (!target || target.hp <= 0) return 0;
     var f = 0;
     if (target.commandNode) f += 35;
@@ -1385,13 +1401,14 @@
     }
     var abList = target.abilities || [];
     var contentAb = (ctx.content && ctx.content.abilities) || {};
-    var active = target.ap == null || target.ap > 0;
+    var active = nextRound ? true : (target.ap == null || target.ap > 0);
     var charges = target.charges != null ? target.charges : target.charge;
     var chargeMax = target.chargesMax != null ? target.chargesMax : target.chargeMax;
     for (var i = 0; i < abList.length; i++) {
       var id = abList[i], ab = contentAb[id];
       if (!ab) continue;
-      if (!active || !liveAbilityUsable(target, id, ab, ctx.state)) continue; // v0.75：AP/次数/冷却/费用实时
+      var usableNow = nextRound ? liveAbilityUsableNext(target, id, ab, ctx.state) : liveAbilityUsable(target, id, ab, ctx.state);
+      if (!active || !usableNow) continue; // v0.75：AP/次数/冷却/费用实时
       if ((ab.effect === 'strike' || ab.effect === 'orbitalLaser') && (ab.targetArena === 'anyGround' || ab.range >= 90)) {
         // v0.75：跨战场轨道支援/战略火力按当前可用次数计功能价值（不按 templateId；烟雾等普通 strike 不算）
         f += 100 + (Number(ab.usesPerRound) || 1) * 160;
@@ -1425,8 +1442,8 @@
     }
     return total;
   }
-  function transportMissionDef(ctx, target) {
-    if (!isMissionTransport(target)) return null;
+  function transportMissionDefRaw(ctx, target) {
+    if (!target) return null;
     var st = ctx.state, sc = st && st.scenario;
     var ms = (sc && sc.campaign && sc.campaign.missions) || (st && st.missions) || [];
     for (var i = 0; i < ms.length; i++) {
@@ -1437,9 +1454,102 @@
     }
     return null;
   }
+  function transportMissionDef(ctx, target) {
+    if (!isMissionTransport(target)) return null;
+    return transportMissionDefRaw(ctx, target);
+  }
+  // 夺舰门槛：已损失 HP 严格大于最大 HP 的 1/4；整数化后“至少要损失多少”。
+  function captureLossNeeded(target) {
+    var mx = Number(target && target.maxHp) || 0;
+    var lost = mx - (Number(target && target.hp) || 0);
+    return Math.max(0, Math.floor(mx * 0.25) + 1 - lost);
+  }
+  function targetBoardableNow(target) {
+    return !!(target && target.ship && target.side === 'concord' && target.hp > 0 && captureLossNeeded(target) <= 0 && !target.cleared);
+  }
+  // 估算“这次攻击/能力之后，夺舰时还剩多少 HP”。关键：为了给撤离留血，天使之羽可以用灵能打击（20 伤）
+  // 而不是斩舰刀（35 伤）把 HP 打过 1/4 门槛；取“够过门槛的最小一击”，不按最大伤害算。
+  function estPostCaptureHp(ctx, attacker, target) {
+    if (!target || target.hp <= 0) return 0;
+    var need = captureLossNeeded(target);
+    if (need <= 0) return target.hp;
+    if (!attacker) return target.hp;
+    var best = null, armor = Number(target.armor) || 0, state = ctx && ctx.state;
+    for (var wi = 0; wi < (attacker.weapons || []).length; wi++) {
+      var w = attacker.weapons[wi];
+      if (!w) continue;
+      if (!(w.melee === true || (Number(w.range) || 1) <= 1 || w.autoHit)) continue;
+      if (state && !weaponUsable(attacker, wi, state)) continue;
+      if (attacker.ap != null && (Number(w.apCost) || 0) > Number(attacker.ap)) continue;
+      var d = (Number(w.damage) || 0) * Math.max(1, Number(w.shots) || 1);
+      if (!(w.ignoreShieldVsShip || w.ignoreShield) && (target.shield || 0) > 0) d = Math.max(0, d - (target.shield || 0));
+      d = Math.max(0, d - armor);
+      if (d >= need) best = best == null ? d : Math.min(best, d);
+    }
+    var contentAb = (ctx.content && ctx.content.abilities) || {};
+    for (var ai = 0; ai < (attacker.abilities || []).length; ai++) {
+      var ab = contentAb[attacker.abilities[ai]];
+      if (!ab || ab.effect !== 'strike') continue;
+      if (state && attacker.ap != null && (Number(ab.apCost) || 0) > Number(attacker.ap)) continue;
+      if (ab.targetArena === 'anyGround' && target.domain !== 'ground') continue;
+      if (Array.isArray(ab.targetDomains) && ab.targetDomains.length && ab.targetDomains.indexOf(target.domain) < 0) continue;
+      // 只估能打到的目标（同战场 / 射程内）；灵能打击是范围伤害，按主目标算。
+      if (target.arenaId !== attacker.arenaId) continue;
+      if (unitsMinDist(attacker, target) > (Number(ab.range) || 0)) continue;
+      var dmg = (Number(ab.damage) || 0) * Math.max(1, Number(ab.shots) || 1);
+      dmg = Math.max(0, dmg - armor);
+      if (dmg >= need) best = best == null ? dmg : Math.min(best, dmg);
+    }
+    return best == null ? target.hp : Math.max(0, target.hp - best);
+  }
+  // 被夺走的舰/运输舰能成功撤离的概率（0~1）。按“还要几轮才能到边” × 敌方当前能打到它的每轮期望伤害，
+  // 与“夺舰后剩余 HP + 护盾×0.7”比较；贴边立即撤离 = 1。属于启发式，不是精确概率。
+  function captureEscapeOdds(ctx, target, shipSide, opts) {
+    if (!target || target.hp <= 0) return 0;
+    var state = ctx && ctx.state;
+    var arena = state && state.arenas && state.arenas[target.arenaId];
+    if (!arena) return 0.3;
+    var cells = unitCellsNow(target), edge = 99;
+    for (var ci = 0; ci < cells.length; ci++) {
+      var c = cells[ci];
+      edge = Math.min(edge, c.x, c.y, arena.width - 1 - c.x, arena.height - 1 - c.y);
+    }
+    if (edge <= 0) return 1;
+    var move = Number(target.move) || 0;
+    if (!(move > 0)) return 0.05;
+    var turns = Math.max(1, Math.ceil(edge / move));
+    var hp = opts && opts.hpOverride != null ? Number(opts.hpOverride) : (Number(target.hp) || 0);
+    var effHp = Math.max(1, hp + (Number(target.shield) || 0) * 0.7);
+    var enemySide = WG.otherSide ? WG.otherSide(state, shipSide) : (shipSide === 'concord' ? 'apex' : 'concord');
+    var dmgPerTurn = 0;
+    for (var ui = 0; ui < arena.units.length; ui++) {
+      var e = arena.units[ui];
+      if (!e || e.hp <= 0 || e.side !== enemySide || e.boarded) continue;
+      var dist = unitsMinDist(e, target);
+      for (var wi = 0; wi < (e.weapons || []).length; wi++) {
+        var w = e.weapons[wi];
+        if (!w) continue;
+        if (Array.isArray(w.targets) && w.targets.length && w.targets.indexOf(target.domain) < 0) continue;
+        if (!weaponHasAmmo(e, wi)) continue;
+        if (e.weaponCooldown && e.weaponCooldown[wi] != null && Number(e.weaponCooldown[wi]) >= ((state.round || 0) + 1)) continue;
+        if (e.ap != null && (Number(w.apCost) || 0) > maxAPForUnit(e, state.rules || {})) continue;
+        var rng = effectiveRangeFor(ctx, e, w);
+        if (dist > rng + unitMoveOf(e)) continue;
+        var reachFactor = dist <= rng ? 1 : 0.65; // 够不着要花移动；下回合才有威胁
+        var acc = Math.max(0, Math.min(1, (Number(w.accuracy) || 50) / 100));
+        var shots = Math.max(1, Number(w.shots) || 1);
+        dmgPerTurn += (Number(w.damage) || 0) * shots * acc * reachFactor;
+      }
+    }
+    var incoming = dmgPerTurn * turns;
+    var p = 0.95 - 1.1 * (incoming / effHp);
+    if (!(dmgPerTurn > 0)) p = 0.95;
+    return Math.max(0.05, Math.min(0.95, p));
+  }
+
   // 运输舰任务价值：夺舰后的 captureSupport（第5回合支援）+ 黑棱到站增援的阻断 + 击沉/夺舰 VP。
   // captureSupport 由 rulesmith 放在 mission.captureSupport：{side, arena, units:{...}}；用实时模板价值计算，不写死单位。
-  function transportMissionValue(ctx, target, attackerSide) {
+  function transportMissionValue(ctx, target, attackerSide, attacker) {
     if (!isMissionTransport(target)) return 0;
     var m = transportMissionDef(ctx, target);
     if (!m) return 35; // 旧内容没有 mission 定义时的兜底：仍比普通目标优先
@@ -1447,28 +1557,81 @@
     if (cs && cs.units) supVal = liveUnitsWorth(ctx, cs.side || 'apex', cs.units);
     var rewardVal = 0;
     if (m.reward && m.reward[target.side]) rewardVal = liveUnitsWorth(ctx, target.side, m.reward[target.side].units);
-    var boardable = !!(target.ship && target.hp > 0 && ((target.maxHp || 0) - target.hp) > (target.maxHp || 0) * 0.25 && !target.cleared);
-    var v = 30 + (target.shipKillVP || 0) * 8 + (target.captureBonusVP || 0) * 3 + rewardVal * 1.2;
-    if (cs && cs.side === attackerSide) v += boardable ? supVal * 6 : supVal * 1.5;
-    else if (cs && cs.side !== attackerSide) v += supVal * 1.5; // 阻止对方获得支援
+    var boardable = targetBoardableNow(target);
+    var canBoard = !!(attacker && attacker.orbitalReaction && (attacker.abilities || []).indexOf('apex_board') >= 0);
+    // 未来价值：只有天使之羽能夺舰；用“成功夺下且还能撤离”的概率给撤离奖励与第5回合支援打折。
+    // 击沉/夺舰的即时 VP 与“阻止黑棱到站增援”不随撤离概率打折。
+    var pEsc = 0.5;
+    if (canBoard) {
+      var postHp = boardable ? target.hp : estPostCaptureHp(ctx, attacker, target);
+      pEsc = captureEscapeOdds(ctx, target, attackerSide, { hpOverride: postHp });
+    } else {
+      pEsc = captureEscapeOdds(ctx, target, attackerSide, { hpOverride: target.hp });
+    }
+    // 阻止黑棱到站拿 2 步枪班+2 重武器班，与高萌拿 2 铁壁+2 灵能者是对称的战略收益：同样按 ×6 计入。
+    // （之前只按 ×1.2，导致“放跑运输舰、让黑棱拿 2+2”的代价被严重低估。）
+    var v = 30 + (target.shipKillVP || 0) * 8 + (target.captureBonusVP || 0) * 3 * pEsc + rewardVal * 6;
+    if (cs && cs.side === attackerSide) {
+      if (canBoard) v += supVal * 6 * pEsc;
+      // 非天使单位只能击沉/阻断，拿不到夺舰支援；不把“自己吃不到的支援”算进它的击沉价值。
+    } else if (cs && cs.side !== attackerSide) {
+      v += supVal * 1.5; // 阻止对方获得支援
+    }
     return v;
+  }
+  // 已被高萌夺走的任务运输舰（黑棱反制目标）：它不是“任务运输舰”了，但黑棱击沉它能阻止高萌撤离奖励/2+2。
+  function isCapturedMissionTransport(target) {
+    return !!(target && target.cleared && (target.transportMission === true || target.missionTransport === true) && target.side !== 'concord');
+  }
+  // 高萌队内“能不能夺”的最佳撤离概率：找同战场还能跳帮的天使之羽；用于决定是否还值得去夺，
+  // 以及低撤离时是否允许其他高萌单位转为“击沉/阻断”目标。
+  function missionCaptureOddsBest(ctx, target) {
+    if (!isMissionTransport(target)) return 0;
+    var best = 0;
+    for (var i = 0; i < (ctx.allies || []).length; i++) {
+      var a = ctx.allies[i];
+      if (!a || a.hp <= 0 || a.side !== 'apex' || a.arenaId !== target.arenaId) continue;
+      if (!(a.orbitalReaction && (a.abilities || []).indexOf('apex_board') >= 0)) continue;
+      var boardable = targetBoardableNow(target);
+      var postHp = boardable ? target.hp : estPostCaptureHp(ctx, a, target);
+      var p = captureEscapeOdds(ctx, target, 'apex', { hpOverride: postHp });
+      if (p > best) best = p;
+    }
+    return best;
   }
   function isMissionTransportCaptureSupport(ctx, target) {
     var m = transportMissionDef(ctx, target);
     return !!(m && m.captureSupport && m.captureSupport.units && isMissionTransport(target));
   }
   function liveTargetValue(ctx, attacker, target, weapon) {
-    var out = { fire: 0, function: 0, vp: 0, synergy: 0, protection: 0, transport: 0, mission: 0, total: 0 };
+    var out = { fire: 0, function: 0, future: 0, vp: 0, synergy: 0, protection: 0, transport: 0, mission: 0, total: 0 };
     if (!ctx || !attacker || !target || target.hp <= 0) return out;
     // 火力：目标当前可用武器/技能对我方单位的期望威胁（弹药/使用/冷却/AP 会实时改变）
     var threat = liveThreatToSide(ctx, target, attacker.side);
     out.fire = Math.min(420, threat * 1);
     // 功能
-    out.function = liveFunctionValue(ctx, target);
+    out.function = liveFunctionValue(ctx, target, false);
+    // v0.75 未来考量：下一回合仍能发挥的火力/功能。
+    // 目标本回合已行动、AP 用光、每轮次数用光，不代表下一回合没威胁；把“未来值”按 0.35 折现计入。
+    var futureThreat = liveThreatToSide(ctx, target, attacker.side, true);
+    var futureFn = liveFunctionValue(ctx, target, true);
+    // 联动混合对阵实测：下一回合预测对高萌侧有效，但直接给黑棱侧会令其目标选择变差；
+    // 本轮先只在高萌侧启用（0.10 小权重），黑棱侧保留运输舰反制等未来价值，下一轮再单独调黑棱。
+    out.future = attacker.side === 'apex' ? Math.min(300, Math.min(180, futureThreat * 0.10) + Math.max(0, futureFn - out.function) * 0.10) : 0;
     // 保护队友（仅高萌天使；沿用 angelProtectionBonus 的威胁公式，但内部改用能力/实时威胁）
     if (attacker.orbitalReaction) out.protection = angelProtectionBonus(ctx, attacker, target);
-    // 运输舰任务价值
-    out.transport = transportMissionValue(ctx, target, attacker.side);
+    // 运输舰任务价值（含“夺下后能不能撤离”的未来期望）
+    out.transport = transportMissionValue(ctx, target, attacker.side, attacker);
+    // 黑棱反制：已夺运输舰的“阻止高萌撤离奖励 + 第5回合 2+2 支援”的期望值。
+    // 撤离概率越高，黑棱越值得花火力去打沉它；仍属黑棱的运输舰走上面的运输任务价值。
+    if (isCapturedMissionTransport(target)) {
+      var cm = transportMissionDefRaw(ctx, target);
+      if (cm && cm.captureSupport && cm.captureSupport.units) {
+        var pDeny = captureEscapeOdds(ctx, target, target.side, { hpOverride: target.hp });
+        var denySup = liveUnitsWorth(ctx, cm.captureSupport.side || 'apex', cm.captureSupport.units);
+        out.transport += pDeny * ((target.captureBonusVP || 0) * 8 + denySup * 6);
+      }
+    }
     // VP
     var vp = 0;
     if ((target.shipKillVP || 0) > 0) vp += target.shipKillVP * 8;
@@ -1485,8 +1648,13 @@
     out.vp = vp;
     // 配合：可跳帮、spawnOnDeath 净价值、交叉火力、攻击者/武器适配等
     var syn = 0;
-    var boardable = !!(target.ship && target.side === 'concord' && target.hp > 0 && ((target.maxHp || 0) - target.hp) > (target.maxHp || 0) * 0.25 && !target.cleared);
-    if (boardable) syn += 35 + (target.captureBonusVP || 0) * 4;
+    var boardable = targetBoardableNow(target);
+    var boardEscapeP = 0.5;
+    if (boardable) {
+      boardEscapeP = captureEscapeOdds(ctx, target, attacker.side, { hpOverride: target.hp });
+      // v0.75 未来考量：可跳帮的价值也要看“夺下后能不能撤走”；撤离希望越低，跳帮加分越低。
+      syn += 35 + (target.captureBonusVP || 0) * 4 * boardEscapeP;
+    }
     if (target.spawnOnDeath) syn -= Math.max(20, spawnWorthOf(ctx, target) * 9); // 击毁后还会留下新单位 → 净价值下降
     if (target.side === 'concord' && target.domain === 'space' && target.wreckOnDeath !== false) {
       var nearW = false, anyAngel = false;
@@ -1518,12 +1686,16 @@
     }
     if (target.weapons && target.weapons.some(function (w) { return w && w.angelKiller; })) syn += 7;
     out.synergy = syn;
-    var baseTotal = out.fire + out.function + out.vp + out.synergy + out.protection + out.transport;
-    // v0.75：任务运输舰在“可夺窗口”给独立任务级保底：夺舰 stakes（4VP+第5回合2铁壁+2灵能者+阻断增援）
-    // 必须能压过当前最高普通威胁，但按距离/下边缘紧迫度衰减；不可夺（非任务/已 cleared）不触发。
-    // v0.75 修正：任务保底只给“能跳帮夺舰”的单位（天使之羽）；其他高萌单位不抢运输舰，
-    // 避免裂星炮船/缴获舰把运输舰提前打沉，反而让天使没得夺。
+    var baseTotal = out.fire + out.function + out.future + out.vp + out.synergy + out.protection + out.transport;
+    // v0.75 未来考量：任务运输舰的“任务级保底”只在**夺下后撤离概率够高**时触发（阈值 0.6）。
+    // 理由：夺舰要花天使的 AP；如果黑棱下一轮几乎必定能打沉，它就不该无条件压过其他目标。
+    // 撤离概率 < 0.6 时仍按即时夺舰 VP + 阻断黑棱增援 + 期望支援计分（transport 项），但不再强行抬到最高。
+    var missionP = 0;
     if (isMissionTransport(target) && attacker.side === 'apex' && !target.cleared && attacker.orbitalReaction && (attacker.abilities || []).indexOf('apex_board') >= 0) {
+      var missionPostHp = boardable ? target.hp : estPostCaptureHp(ctx, attacker, target);
+      missionP = captureEscapeOdds(ctx, target, attacker.side, { hpOverride: missionPostHp });
+    }
+    if (missionP > 0) {
       var hMax = (ctx.arena && ctx.arena.height) ? Math.max(1, ctx.arena.height - 1) : 1;
       var dTr = unitsMinDist(attacker, target);
       var maxW = 0;
@@ -1610,10 +1782,10 @@
       // v0.75：运输舰/火力/功能/VP/保护队友/反猎手/交叉/spawn 等价值由 liveTargetValue 计算；以下只留硬性战术规则。
       var hasHunterAlive = hasAngelHunterAlive(ctx);
       var missionTransportTarget = isMissionTransport(target);
-      // v0.75 修正：高萌只有天使之羽能跳帮；运输舰必须留给天使之羽去夺。
-      // 其他高萌单位（裂星炮船、缴获舰等）在运输舰尚未被夺时不做主要目标，避免提前击沉。
+      // v0.75 未来考量：运输舰仍留给天使之羽去夺；但如果队里天使夺下后撤离概率很低（<0.6），
+      // 不再阻止其他高萌单位把它当“击沉/阻断黑棱 2+2 增援”的目标——否则只能放跑它。
       if (missionTransportTarget && !(attacker.orbitalReaction && (attacker.abilities || []).indexOf('apex_board') >= 0)) {
-        b -= 5000;
+        if (missionCaptureOddsBest(ctx, target) >= 0.6) b -= 5000;
       }
       var boardableShip = !!(target.ship && target.side === 'concord' && target.hp > 0 && ((target.maxHp || 0) - target.hp) > (target.maxHp || 0) * 0.25 && !target.cleared);
       var isPaladinTarget = !!(target.weapons && target.weapons.some(function (w) { return w && w.angelBane; }));
@@ -1644,6 +1816,11 @@
         if (target.ship) b += 5;
         if (target.attackDirs && target.attackDirs.length) b += 3;
         if (target.orbitalReaction) b -= 10;
+      }
+      // v0.61 保留的“高威胁支援平台优先”：裂星炮船的重雷应优先招呼每轮支援次数特别多的平台
+      // （天谴者 3 次 > 巡洋舰 2 次）；按当前可用支援次数判断，不按 templateId。
+      if (attacker.weapons && attacker.weapons.some(function (w) { return w && w.ammo === 1 && (Number(w.damage) || 0) >= 40 && (Number(w.range) || 0) >= 20; })) {
+        if (crossArenaSupportUses(ctx, target) >= 3) b += 30;
       }
     }
     // v0.63：天堂航空的简单通用目标块（不影响 Concord/Apex 现有分支）：先清占点敌人，轻步兵优先，关键节点/舰船次之。
@@ -5126,8 +5303,13 @@
               edgeB = Math.min(edgeB, cB.x, cB.y, ctx.arena.width - 1 - cB.x, ctx.arena.height - 1 - cB.y);
             }
             var scB = (sb.shipKillVP || 0) * 4 + (sb.captureBonusVP || 0) * 3 + (edgeB <= 1 ? 8 : (edgeB <= 3 ? 5 : (edgeB <= 6 ? 2 : 0)));
-            // v0.75：运输舰作为跳帮目标时，把 captureSupport（2 铁壁+2 灵能者）等任务价值算进 scB。
-            if (isMissionTransport(sb)) scB += transportMissionValue(ctx, sb, unit.side) * 0.8;
+            // 保留 v0.54 的硬规则：低血非任务舰仍可走“顶层优先跳帮”，避免 hunter 击杀抢走。
+            // 未来考量只作用于任务运输舰：撤离概率太低时不再走捷径，改走普通评分与其它目标比较。
+            if (isMissionTransport(sb)) {
+              var scP = captureEscapeOdds(ctx, sb, unit.side, { hpOverride: sb.hp });
+              if (scP < 0.6) continue;
+              scB += transportMissionValue(ctx, sb, unit.side, unit) * 0.8;
+            }
             if (scB > bestBScore) { bestBScore = scB; bestB = { tb: tb, sb: sb }; }
           }
           if (bestB) {
@@ -5316,11 +5498,24 @@
             var bc0 = bCells[bci];
             bEdge = Math.min(bEdge, bc0.x, bc0.y, ctx.arena.width - 1 - bc0.x, ctx.arena.height - 1 - bc0.y);
           }
-          var escChance = bEdge <= 1 ? 1 : (bEdge <= 3 ? 0.75 : (bEdge <= 6 ? 0.45 : 0.2));
+          // v0.75 未来考量：撤离概率不再只看“离边近不近”，还看敌方下一轮能不能打沉它。
+          var escChance = captureEscapeOdds(ctx, bShip, unit.side, { hpOverride: bShip.hp });
           var killVP = (bShip.shipKillVP || 0) * bVP;
           var capVP = (bShip.captureBonusVP || 0) * bVP;
           // 立即船VP + 撤离奖励机会 + 该舰剩余战力/占位（现在归我方，仍可打）+ 近边优先
           var vBoard = killVP + capVP * escChance + (bShip.hp + (bShip.shield || 0) * 0.3 + 1.6) * bWorth * 0.35 + (bEdge <= 3 ? 6 : 0);
+          // 任务运输舰：把“撤离成功后的第5回合支援”和“阻止黑棱到站增援”按撤离概率计入跳帮价值。
+          if (isMissionTransport(bShip)) {
+            var bm = transportMissionDef(ctx, bShip);
+            if (bm) {
+              if (bm.captureSupport && bm.captureSupport.side === unit.side) {
+                vBoard += liveUnitsWorth(ctx, bm.captureSupport.side, bm.captureSupport.units) * 6 * escChance;
+              }
+              if (bm.reward && bm.reward[bShip.side]) {
+                vBoard += liveUnitsWorth(ctx, bShip.side, bm.reward[bShip.side].units) * 1.2;
+              }
+            }
+          }
           var vB = curBase + vBoard + sumPairs(nowPairs, ap - apCost, 0);
           if (vB > bestVal + 1e-6) {
             bestVal = vB;
@@ -6355,6 +6550,38 @@
     if (!ctx.arena || t.arenaId !== ctx.arena.id) return null;
     return liveTargetValue(ctx, a, t, (a.weapons || [])[wi] || null);
   }
+  // v0.75 未来考量调试：夺舰后撤离概率 / 预估夺舰后 HP（供小战场 A/B 与测试观察）。
+  function debugCaptureEscape(state, targetUid, shipSide, hpOverride) {
+    var t = WG.getUnit(state, targetUid);
+    if (!t) return null;
+    var side = shipSide || t.side;
+    var ctx = buildCtx(state, side, resolveDoctrine(side, null), t.arenaId);
+    if (!ctx.arena) return null;
+    return captureEscapeOdds(ctx, t, side, { hpOverride: hpOverride != null ? hpOverride : t.hp });
+  }
+  function debugPostCaptureHp(state, attackerUid, targetUid) {
+    var a = WG.getUnit(state, attackerUid), t = WG.getUnit(state, targetUid);
+    if (!a || !t) return null;
+    var ctx = buildCtx(state, a.side, resolveDoctrine(a.side, null), a.arenaId);
+    if (!ctx.arena) return null;
+    return estPostCaptureHp(ctx, a, t);
+  }
+  // v0.75 未来考量调试：运输舰任务的组成值（撤离概率、夺舰后 HP、支援/到站奖励价值、即时 VP）。
+  function debugTransportDetails(state, attackerUid, targetUid) {
+    var a = WG.getUnit(state, attackerUid), t = WG.getUnit(state, targetUid);
+    if (!a || !t) return null;
+    var ctx = buildCtx(state, a.side, resolveDoctrine(a.side, null), a.arenaId);
+    if (!ctx.arena) return null;
+    var m = transportMissionDef(ctx, t) || transportMissionDefRaw(ctx, t);
+    if (!m) return null;
+    var cs = m.captureSupport, supVal = 0, rewardVal = 0;
+    if (cs && cs.units) supVal = liveUnitsWorth(ctx, cs.side || 'apex', cs.units);
+    if (m.reward && m.reward[t.side]) rewardVal = liveUnitsWorth(ctx, t.side, m.reward[t.side].units);
+    var boardable = targetBoardableNow(t);
+    var canBoard = !!(a.orbitalReaction && (a.abilities || []).indexOf('apex_board') >= 0);
+    var postHp = canBoard && !boardable ? estPostCaptureHp(ctx, a, t) : t.hp;
+    return { boardable: boardable, canBoard: canBoard, postHp: postHp, pEscape: captureEscapeOdds(ctx, t, a.side, { hpOverride: postHp }), supportVal: supVal, rewardVal: rewardVal, shipKillVP: t.shipKillVP || 0, captureBonusVP: t.captureBonusVP || 0, captureSupport: cs ? cs.side : null };
+  }
   // v0.61 调试/自检：空天战机在当前位置给“后续重武器”拉交叉的期望收益；位置价值（启发式）；本回合够不够得着。
   function debugFighterSynergy(state, uid, targetUid) {
     var u = WG.getUnit(state, uid), t = WG.getUnit(state, targetUid);
@@ -6469,6 +6696,9 @@
     _debugOverwatchDanger: debugOverwatchDanger,
     _debugTargetBonus: debugTargetBonus,
     _debugTargetValue: debugTargetValue,
+    _debugCaptureEscape: debugCaptureEscape,
+    _debugPostCaptureHp: debugPostCaptureHp,
+    _debugTransportDetails: debugTransportDetails,
     _debugFighterSynergy: debugFighterSynergy,
     _debugFighterFlank: debugFighterFlank,
     _debugFighterStrike: debugFighterStrike,
