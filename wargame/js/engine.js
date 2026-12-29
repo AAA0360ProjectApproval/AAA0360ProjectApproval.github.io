@@ -6324,8 +6324,38 @@
       });
     }
     var shortName = function (s) { return s === 'concord' ? '黑棱' : (s === 'apex' ? '高萌' : SIDE_NAMES[s]); };
+    // v0.75：运输舰被高萌跳帮夺走并驶离（capturedEscaped）→ 第5回合支援结算时给高萌战区额外地面增援；
+    // 不替换原支援、不把运输舰放进修复返场池；未撤离/被击沉/正常到站均不触发。
+    (state.campaign.missions || []).forEach(function (mission) {
+      var cs = mission && mission.captureSupport;
+      if (!cs || !cs.side || !cs.units) return;
+      var run = state.transportRuns && state.transportRuns[mission.id];
+      if (!run || run.status !== 'capturedEscaped') return;
+      if (state.sides.indexOf(cs.side) < 0) return;
+      var arenaId = cs.arena || 'theater';
+      if (!state.arenas[arenaId]) {
+        _log(state, '【支援·夺舰】' + shortName(cs.side) + ' 的夺舰地面增援战场不存在（' + arenaId + '），未部署', { type: 'reinforce', side: cs.side });
+        return;
+      }
+      var types = Object.keys(cs.units || {});
+      types.sort(function (a, b) { var ta = state.content.units[a] || {}, tb = state.content.units[b] || {}; return (tb.size || 0) - (ta.size || 0); });
+      types.forEach(function (type) {
+        var total = Math.max(0, Math.floor(Number(cs.units[type]) || 0));
+        for (var i = 0; i < total; i++) {
+          var u = _spawnTransportRewardUnit(state, cs.side, type, arenaId);
+          if (u) {
+            u.captureSupportArrival = true;
+            made[cs.side] = made[cs.side] || [];
+            made[cs.side].push({ type: type, name: u.name, x: u.x, y: u.y, arenaId: u.arenaId, captureSupport: true });
+            _log(state, '【支援·夺舰】' + shortName(cs.side) + ' 夺走并撤离的运输舰「' + ((state.content.units[mission.unit] && state.content.units[mission.unit].name) || '运输舰') + '」带来地面增援：' + u.name + ' 于' + (PHASE_NAMES[u.arenaId] || u.arenaId) + ' (' + u.x + ',' + u.y + ') 登场', { type: 'reinforce', side: cs.side });
+          } else {
+            _log(state, '【支援·夺舰】' + shortName(cs.side) + ' 的夺舰地面增援「' + ((state.content.units[type] && state.content.units[type].name) || type) + '」没有合法落点，未部署', { type: 'reinforce', side: cs.side });
+          }
+        }
+      });
+    });
     var parts = state.sides.map(function (s) {
-      var arr = (made[s] || []).map(function (x) { return x.name + (x.recovered ? '（修复返场）' : ''); });
+      var arr = (made[s] || []).map(function (x) { return x.name + (x.recovered ? '（修复返场）' : (x.captureSupport ? '（夺舰支援）' : '')); });
       return shortName(s) + '获得：' + (arr.length ? arr.join('、') : '无');
     });
     _log(state, '【支援】第' + after + '回合结束仍未分胜负；' + parts.join('；') + '（此前击杀天使之羽 ' + kills + ' 次；撤离缴获舰 ' + ((state.capturedEscaped || []).length) + ' 艘）', { type: 'reinforce' });

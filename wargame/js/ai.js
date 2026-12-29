@@ -640,7 +640,7 @@
   function hasAngelHunterAlive(ctx) {
     for (var i = 0; i < (ctx.enemies || []).length; i++) {
       var e = ctx.enemies[i];
-      if (e && e.templateId === 'concord_angel_hunter' && e.hp > 0) return true;
+      if (e && e.hp > 0 && hasAngelKillerWeapon(e)) return true; // v0.75：反天使能力，不按 templateId
     }
     return false;
   }
@@ -659,16 +659,44 @@
   // 0.5×P 的接近分（evalHex/cheapScore），避免只加分却永远到不了；可及时攻击的目标不走这条。
   // 另：本战场天谴者存活时，天使不换场/不转形态（maybeDomainSwitch），避免刚打两下就飞走导致 0 死。
   var ANGEL_PROTECT = { base: 160, perThreat: 16, threatCap: 1200, lowHp: 20, approach: 0.5, supportBonus: 1800 };
-  var ANGEL_THREAT_IDS = [
-    'concord_harbinger', 'concord_artillery', 'concord_orbital_defense', 'concord_tank', 'concord_mech',
-    'concord_laser', 'concord_angel_hunter_ground', 'concord_landcruiser', 'concord_paladin',
-    'concord_heavy', 'concord_aa', 'concord_gunship', 'concord_cmd'
-  ];
-  function angelThreatRole(target) {
+  function hasAngelBaneWeapon(u) { return !!(u && u.weapons && u.weapons.some(function (w) { return w && w.angelBane; })); }
+  function hasAngelKillerWeapon(u) { return !!(u && u.weapons && u.weapons.some(function (w) { return w && w.angelKiller; })); }
+  function hasCrossArenaOrbitalSupport(ctx, u) {
+    if (!u || !ctx || !ctx.state || !ctx.state.content) return false;
+    var abs = ctx.state.content.abilities || {};
+    var list = u.abilities || [];
+    for (var i = 0; i < list.length; i++) {
+      var ab = abs[list[i]];
+      if (!ab) continue;
+      if ((ab.effect === 'strike' || ab.effect === 'orbitalLaser') && (ab.targetArena === 'anyGround' || ab.range >= 90)) return true;
+    }
+    return false;
+  }
+  function crossArenaSupportUses(ctx, u) {
+    if (!u || !ctx || !ctx.state || !ctx.state.content) return 0;
+    var abs = ctx.state.content.abilities || {}, n = 0;
+    for (var i = 0; i < (u.abilities || []).length; i++) {
+      var ab = abs[u.abilities[i]];
+      if (!ab) continue;
+      if ((ab.effect === 'strike' || ab.effect === 'orbitalLaser') && (ab.targetArena === 'anyGround' || ab.range >= 90)) n += (Number(ab.usesPerRound) || 1);
+    }
+    return n;
+  }
+  function angelThreatRole(target, ctx) {
     if (!target) return false;
-    if (target.orbitalDefense) return true;
-    if (target.ship || (target.shipKillVP || 0) > 0) return true;
-    return ANGEL_THREAT_IDS.indexOf(target.templateId) >= 0;
+    if (target.orbitalDefense || target.ship || (target.shipKillVP || 0) > 0) return true;
+    if (hasAngelKillerWeapon(target) || hasAngelBaneWeapon(target)) return true;
+    if (target.evasionAura) return true;
+    // 能跨战场/远程打击的全队支援能力视为高威胁角色；由能力定义判断（不按 templateId）。
+    if (ctx && ctx.state && ctx.state.content) {
+      var abs = ctx.state.content.abilities || {};
+      for (var i = 0; i < (target.abilities || []).length; i++) {
+        var ab = abs[target.abilities[i]];
+        if (!ab) continue;
+        if ((ab.effect === 'strike' || ab.effect === 'orbitalLaser') && (ab.targetArena === 'anyGround' || ab.range >= 90)) return true;
+      }
+    }
+    return false;
   }
   function angelThreatToAllies(ctx, enemy) {
     if (!enemy || enemy.hp <= 0 || !ctx || !ctx.state) return 0;
@@ -688,7 +716,7 @@
     // 武器：只算当前站位/射程/领域确实够得着高萌单位的（像 incomingDamageValue 一样按当前局面）。
     for (var wi = 0; wi < (enemy.weapons || []).length; wi++) {
       var w = enemy.weapons[wi];
-      if (!w) continue; // 威胁按“本轮/下轮还能打”的潜力算：已用过/在冷却的炮仍可能下轮开火
+      if (!w) continue; // 保护权重按“本轮/下轮还能打”的潜力；live.fire 才严格按当前可用武器/弹药
       var raw = (Number(w.damage) || 0) * (Number(w.shots) || 1);
       if (!(raw > 0)) continue;
       var cross = w.crossArena === true;
@@ -724,12 +752,12 @@
   }
   function angelProtectionBonus(ctx, attacker, target) {
     if (!attacker || !attacker.orbitalReaction || !target || target.hp <= 0) return 0;
-    if (!angelThreatRole(target)) return 0;
+    if (!angelThreatRole(target, ctx)) return 0;
     var t = angelThreatToAllies(ctx, target);
-    if (!(t > 0)) return 0;
+    var supUses = crossArenaSupportUses(ctx, target);
+    var support = supUses > 0 ? 1400 * supUses : 0; // v0.75：按跨战场支援次数（天谴者3次>巡洋2次），不再按 templateId
+    if (!(t > 0) && !(support > 0)) return 0;
     var hpFrac = target.maxHp ? Math.max(0, Math.min(1, target.hp / target.maxHp)) : 0;
-    // 天谴者是跨战场轨道支援平台（轰炸/激光直接打高萌后排）；固定支援优先 +180，保证其实际攻击估值压过巡洋/跳帮吸引。
-    var support = target.templateId === 'concord_harbinger' ? ANGEL_PROTECT.supportBonus : 0;
     return ANGEL_PROTECT.base + Math.min(ANGEL_PROTECT.threatCap, t * ANGEL_PROTECT.perThreat) + (1 - hpFrac) * ANGEL_PROTECT.lowHp + support;
   }
   function angelMaxStrikeRange(ctx, unit) {
@@ -752,16 +780,27 @@
     for (var i = 0; i < ctx.enemies.length; i++) {
       var e = ctx.enemies[i];
       if (!e || e.hp <= 0 || e.arenaId !== unit.arenaId) continue;
-      if (!angelThreatRole(e)) continue;
+      var dNow = minDistBetweenCells(myNow, unitCellsNow(e));
+      var dDest = minDistBetweenCells(myAt, unitCellsNow(e));
+      // v0.75：任务运输舰优先按“能不能靠到可夺位置”算，不受当前攻击线/名义射程跳过影响（太空阻挡也能靠近）。
+      // 可夺窗口：仍属黑棱、未 cleared；落点越靠近运输舰越高，离下边缘越近越急迫；相邻格给最高。
+      if (isMissionTransport(e)) {
+        var tv = transportMissionValue(ctx, e, unit.side);
+        var hgt = Math.max(1, (ctx.arena.height || 1) - 1);
+        var urgency = 1 + Math.max(0, (e.y / hgt) - 0.3) * 2.2;
+        var closeness = dDest <= 1 ? 3200 : Math.max(250, 1800 - Math.max(0, dDest - 1) * 95);
+        total += closeness * urgency * ANGEL_PROTECT.approach;
+        continue;
+      }
+      if (dNow <= maxR + move) continue; // 本回合移动+射程就能打 → 攻击估值已处理
+      if (dDest > maxR + move) continue; // 下回合也到不了
+      if (!angelThreatRole(e, ctx)) continue;
       var t = angelThreatToAllies(ctx, e);
       if (!(t > 0)) continue;
-      var dNow = minDistBetweenCells(myNow, unitCellsNow(e));
-      if (dNow <= maxR + move) continue; // 本回合移动+射程就能打 → 攻击估值已处理
-      var dDest = minDistBetweenCells(myAt, unitCellsNow(e));
-      if (dDest > maxR + move) continue; // 下回合也到不了
       var hpFrac = e.maxHp ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;
       var p = ANGEL_PROTECT.base + Math.min(ANGEL_PROTECT.threatCap, t * ANGEL_PROTECT.perThreat) + (1 - hpFrac) * ANGEL_PROTECT.lowHp;
-      if (e.templateId === 'concord_harbinger') p += ANGEL_PROTECT.supportBonus;
+      var appUses = crossArenaSupportUses(ctx, e);
+      if (appUses > 0) p += 1400 * appUses;
       total += p * ANGEL_PROTECT.approach;
     }
     return total;
@@ -782,9 +821,9 @@
     var myCells = unitCellsAt(unit, x, y);
     for (var i = 0; i < ctx.enemies.length; i++) {
       var e = ctx.enemies[i];
-      if (e.templateId === 'concord_paladin') {
+      if (hasAngelBaneWeapon(e)) {
         if (e.hp <= 0 || paladinNearAlliesCount(ctx, e, unit.uid) <= 0) continue;
-      } else if (e.templateId !== 'concord_angel_hunter' || e.hp <= 0) continue;
+      } else if (!hasAngelKillerWeapon(e) || e.hp <= 0) continue;
       var d = minDistBetweenCells(myCells, unitCellsNow(e));
       if (d < best) best = d;
     }
@@ -1252,25 +1291,273 @@
     return { canAttack: canAttack, canReach: canReach };
   }
   // v0.8 目标权重：高萌优先压制/击毁带天使歼击炮的单位；摧毁天使 4 格内可坠舰的敌舰（拿舰骸标记）；帝国歼击炮优先打天使。
+  // ================================================================ v0.75 实时目标价值（攻击目标评分）
+  // 从当前局面算：火力（目标当前可用武器/技能对我方单位的期望威胁）、功能（指挥/维修/航母/轨道/召唤/光环/运输/标记等当前资源）、
+  // VP（舰击沉/跳帮/据点/任务奖励）、配合（可跳帮/保护队友/反猎手/交叉火力/spawnOnDeath 净价值等）。
+  // 只用运行时字段与能力，不写死目标 templateId；目标评分仍可叠加少数硬性战术规则。
+  function liveAbilityUsable(target, id, ab, state) {
+    if (!ab || !target) return false;
+    if (target.ap != null && ab.apCost != null && Number(target.ap) < Number(ab.apCost)) return false;
+    if (ab.usesPerRound && target.roundUses && (target.roundUses[id] || 0) >= ab.usesPerRound) return false;
+    if (target.cooldowns && target.cooldowns[id] != null && Number(target.cooldowns[id]) > (state.round || 0)) return false;
+    return true;
+  }
+  // 目标当前能对我方（side）造成的期望威胁；已用/无弹/冷却中的武器不计，缺 AP/次数的技能不计。
+  function liveThreatToSide(ctx, enemy, side) {
+    if (!enemy || enemy.hp <= 0 || !ctx || !ctx.state) return 0;
+    // v0.75 修正：不能因目标 AP 为 0 就判定无威胁——舰炮/轨道防御炮等武器是 0 AP，AP 花完仍能开火。
+    // 逐武器按 apCost 判断；技能由 liveAbilityUsable 检查 AP/次数/冷却。
+    var state = ctx.state, ours = [];
+    for (var ai = 0; ai < state.arenaOrder.length; ai++) {
+      var ar = state.arenas[state.arenaOrder[ai]];
+      if (!ar) continue;
+      for (var ui = 0; ui < ar.units.length; ui++) {
+        var au = ar.units[ui];
+        if (au && au.hp > 0 && !au.boarded && au.side === side) ours.push(au);
+      }
+    }
+    if (!ours.length) return 0;
+    var total = 0;
+    for (var wi = 0; wi < (enemy.weapons || []).length; wi++) {
+      var w = enemy.weapons[wi];
+      if (!w) continue;
+      if (!weaponUsable(enemy, wi, state)) continue; // v0.75：当前可用（弹药/使用/冷却）
+      if (enemy.ap != null && (Number(w.apCost) || 0) > Number(enemy.ap)) continue; // AP 不够的武器不算当前威胁
+      var raw = (Number(w.damage) || 0) * (Number(w.shots) || 1);
+      if (!(raw > 0)) continue;
+      var cross = w.crossArena === true;
+      var can = false;
+      for (var oj = 0; oj < ours.length; oj++) {
+        var o = ours[oj];
+        if (o.arenaId !== enemy.arenaId && !cross) continue;
+        if (!weaponDomainOk(ctx, enemy, w, o)) continue;
+        var d = cross ? 0 : unitsMinDist(enemy, o);
+        if (d < (w.minRange || 0) || d > effectiveRangeFor(ctx, enemy, w)) continue;
+        can = true; break;
+      }
+      if (can) total += raw * Math.max(0, Math.min(1, (Number(w.accuracy) || 50) / 100));
+    }
+    for (var bi = 0; bi < (enemy.abilities || []).length; bi++) {
+      var abId = enemy.abilities[bi];
+      var ab = state.content && state.content.abilities && state.content.abilities[abId];
+      if (!ab || (ab.effect !== 'strike' && ab.effect !== 'orbitalLaser')) continue;
+      if (!liveAbilityUsable(enemy, abId, ab, state)) continue;
+      var doms = ab.targetDomains || [];
+      var canAb = false;
+      for (var ok = 0; ok < ours.length; ok++) {
+        var oa = ours[ok];
+        if (doms.length && doms.indexOf(oa.domain) < 0) continue;
+        if (ab.targetArena === 'anyGround' && oa.domain !== 'ground') continue;
+        canAb = true; break;
+      }
+      if (!canAb) continue;
+      var dmg = (ab.damageByDistance && ab.damageByDistance.length) ? Number(ab.damageByDistance[0]) : (Number(ab.damage) || 0);
+      total += dmg * (Number(ab.usesPerRound) || 1) * 0.9;
+    }
+    return total;
+  }
+  function liveHasDamagedAlly(ctx, side) {
+    for (var i = 0; i < (ctx.allies || []).length; i++) {
+      var a = ctx.allies[i];
+      if (a && a.side === side && a.hp > 0 && (a.hp < (a.maxHp || 0) || (a.shield || 0) < (a.maxShield || 0))) return true;
+    }
+    return false;
+  }
+  // 目标作为“功能单位”的当前价值：指挥/航母/轨道/维修/部署/回收/标记/光环/运输等；随当前 AP/资源/可用性变化。
+  function liveFunctionValue(ctx, target) {
+    if (!target || target.hp <= 0) return 0;
+    var f = 0;
+    if (target.commandNode) f += 35;
+    if (target.carrier) {
+      f += 22;
+      if (target.hangar) f += Math.min(6, target.hangar) * 2;
+      if (target.carrierRepair) f += Math.min(4, target.carrierRepair) * 2;
+    }
+    if (target.orbitalDefense) f += 50;
+    if (target.evasionAura) {
+      var rad = target.evasionAura.radius || 0;
+      var auraN = 0;
+      for (var ai = 0; ai < (ctx.allies || []).length; ai++) {
+        var au = ctx.allies[ai];
+        if (au && au.uid !== target.uid && au.hp > 0 && unitsMinDist(au, target) <= rad) auraN++;
+      }
+      f += 8 + Math.min(4, auraN) * 3;
+    }
+    var abList = target.abilities || [];
+    var contentAb = (ctx.content && ctx.content.abilities) || {};
+    var active = target.ap == null || target.ap > 0;
+    var charges = target.charges != null ? target.charges : target.charge;
+    var chargeMax = target.chargesMax != null ? target.chargesMax : target.chargeMax;
+    for (var i = 0; i < abList.length; i++) {
+      var id = abList[i], ab = contentAb[id];
+      if (!ab) continue;
+      if (!active || !liveAbilityUsable(target, id, ab, ctx.state)) continue; // v0.75：AP/次数/冷却/费用实时
+      if ((ab.effect === 'strike' || ab.effect === 'orbitalLaser') && (ab.targetArena === 'anyGround' || ab.range >= 90)) {
+        // v0.75：跨战场轨道支援/战略火力按当前可用次数计功能价值（不按 templateId；烟雾等普通 strike 不算）
+        f += 100 + (Number(ab.usesPerRound) || 1) * 160;
+      } else if (ab.effect === 'repair' || ab.effect === 'heal') {
+        if (liveHasDamagedAlly(ctx, target.side)) f += 20;
+      } else if (ab.effect === 'deployTurret') {
+        if (charges == null || charges >= (ab.chargeCost || 1)) f += 16;
+      } else if (ab.effect === 'salvageCharge') {
+        if (charges != null && chargeMax != null && charges < chargeMax) f += 8;
+      } else if (ab.effect === 'moveBoost') {
+        f += 6;
+      } else if (ab.effect === 'markTarget') {
+        f += 12;
+      } else if (ab.effect === 'launchFighter') {
+        if ((target.hangar || 0) > 0) f += 14;
+      }
+    }
+    return Math.min(700, f);
+  }
+  function liveUnitsWorth(ctx, side, units) {
+    var total = 0;
+    for (var id in (units || {})) {
+      if (!Object.prototype.hasOwnProperty.call(units, id)) continue;
+      var n = Number(units[id]) || 0;
+      if (!(n > 0)) continue;
+      var tpl = ctx.content && ctx.content.units && ctx.content.units[id];
+      if (!tpl) continue;
+      var v = computeWorth(ctx.content, side, tpl.maxHp || tpl.hp || 0, tpl.maxShield || tpl.shield || 0, tpl.orbitPower || 0, tpl.weapons || [], tpl.abilities || [], tpl.role || '');
+      if ((tpl.shipKillVP || 0) > 0) v += tpl.shipKillVP * 1.5;
+      total += n * v;
+    }
+    return total;
+  }
+  function transportMissionDef(ctx, target) {
+    if (!isMissionTransport(target)) return null;
+    var st = ctx.state, sc = st && st.scenario;
+    var ms = (sc && sc.campaign && sc.campaign.missions) || (st && st.missions) || [];
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i];
+      if (!m || m.type !== 'transportRun') continue;
+      if (target.transportMissionId && m.id !== target.transportMissionId) continue;
+      return m;
+    }
+    return null;
+  }
+  // 运输舰任务价值：夺舰后的 captureSupport（第5回合支援）+ 黑棱到站增援的阻断 + 击沉/夺舰 VP。
+  // captureSupport 由 rulesmith 放在 mission.captureSupport：{side, arena, units:{...}}；用实时模板价值计算，不写死单位。
+  function transportMissionValue(ctx, target, attackerSide) {
+    if (!isMissionTransport(target)) return 0;
+    var m = transportMissionDef(ctx, target);
+    if (!m) return 35; // 旧内容没有 mission 定义时的兜底：仍比普通目标优先
+    var cs = m.captureSupport, supVal = 0;
+    if (cs && cs.units) supVal = liveUnitsWorth(ctx, cs.side || 'apex', cs.units);
+    var rewardVal = 0;
+    if (m.reward && m.reward[target.side]) rewardVal = liveUnitsWorth(ctx, target.side, m.reward[target.side].units);
+    var boardable = !!(target.ship && target.hp > 0 && ((target.maxHp || 0) - target.hp) > (target.maxHp || 0) * 0.25 && !target.cleared);
+    var v = 30 + (target.shipKillVP || 0) * 8 + (target.captureBonusVP || 0) * 3 + rewardVal * 1.2;
+    if (cs && cs.side === attackerSide) v += boardable ? supVal * 6 : supVal * 1.5;
+    else if (cs && cs.side !== attackerSide) v += supVal * 1.5; // 阻止对方获得支援
+    return v;
+  }
+  function isMissionTransportCaptureSupport(ctx, target) {
+    var m = transportMissionDef(ctx, target);
+    return !!(m && m.captureSupport && m.captureSupport.units && isMissionTransport(target));
+  }
+  function liveTargetValue(ctx, attacker, target, weapon) {
+    var out = { fire: 0, function: 0, vp: 0, synergy: 0, protection: 0, transport: 0, mission: 0, total: 0 };
+    if (!ctx || !attacker || !target || target.hp <= 0) return out;
+    // 火力：目标当前可用武器/技能对我方单位的期望威胁（弹药/使用/冷却/AP 会实时改变）
+    var threat = liveThreatToSide(ctx, target, attacker.side);
+    out.fire = Math.min(420, threat * 1);
+    // 功能
+    out.function = liveFunctionValue(ctx, target);
+    // 保护队友（仅高萌天使；沿用 angelProtectionBonus 的威胁公式，但内部改用能力/实时威胁）
+    if (attacker.orbitalReaction) out.protection = angelProtectionBonus(ctx, attacker, target);
+    // 运输舰任务价值
+    out.transport = transportMissionValue(ctx, target, attacker.side);
+    // VP
+    var vp = 0;
+    if ((target.shipKillVP || 0) > 0) vp += target.shipKillVP * 8;
+    if ((target.captureBonusVP || 0) > 0) vp += target.captureBonusVP * 2;
+    var tCells = unitCellsNow(target);
+    for (var oi = 0; oi < (ctx.objectives || []).length; oi++) {
+      var o = ctx.objectives[oi];
+      if (!o || o.destroyed) continue;
+      var on = false;
+      for (var ci = 0; ci < tCells.length; ci++) if (tCells[ci].x === o.x && tCells[ci].y === o.y) { on = true; break; }
+      if (on) vp += vpOfObj(o) * 7;
+      else if (target.orbitalReaction && WG.hexDistance(target.x, target.y, o.x, o.y) <= 3) vp += 12 + (o.vp || 1) * 6;
+    }
+    out.vp = vp;
+    // 配合：可跳帮、spawnOnDeath 净价值、交叉火力、攻击者/武器适配等
+    var syn = 0;
+    var boardable = !!(target.ship && target.side === 'concord' && target.hp > 0 && ((target.maxHp || 0) - target.hp) > (target.maxHp || 0) * 0.25 && !target.cleared);
+    if (boardable) syn += 35 + (target.captureBonusVP || 0) * 4;
+    if (target.spawnOnDeath) syn -= Math.max(20, spawnWorthOf(ctx, target) * 9); // 击毁后还会留下新单位 → 净价值下降
+    if (target.side === 'concord' && target.domain === 'space' && target.wreckOnDeath !== false) {
+      var nearW = false, anyAngel = false;
+      for (var wi = 0; wi < (ctx.allies || []).length; wi++) {
+        var a = ctx.allies[wi];
+        if (a.orbitalReaction && a.hp > 0 && a.arenaId === target.arenaId) {
+          anyAngel = true;
+          if (WG.hexDistance(target.x, target.y, a.x, a.y) <= 4) nearW = true;
+        }
+      }
+      if (nearW) syn += 12; else if (anyAngel) syn += 5;
+    }
+    // 交叉火力配合（v0.55 口径，按武器强弱决定吃/建交叉）
+    if (weapon) {
+      var cfV = crossfirePenaltyFor(target, attacker.x, attacker.y, target.x, target.y);
+      var wDmg = (weapon.damage || 0);
+      if (target.attackDirs && target.attackDirs.length && cfV > 0) syn += wDmg >= 20 ? cfV * 1.2 : cfV * 0.4;
+      else if ((!target.attackDirs || !target.attackDirs.length) && wDmg > 0 && wDmg <= 12 && crossfireStrongAllySetup(ctx, attacker, target)) syn += 8;
+    }
+    if (weapon && weapon.bonusVsInfantry && target.infantry) syn += 4;
+    if (weapon && weapon.closeRangeAccuracy && target.infantry && !(target.armor >= 2)) syn -= 6;
+    if (attacker.infiltrator && target.infantry) syn += 6;
+    if (attacker.weapons && attacker.weapons.some(function (w) { return w && w.bonusVsInfantry; })) syn += target.infantry ? 4 : -3;
+    if (attacker.weapons && attacker.weapons.some(function (w) { return w && w.entangle; })) {
+      if (target.orbitalReaction) syn -= 8;
+      if (target.ship) syn -= 10;
+      if (target.attackDirs && target.attackDirs.length) syn += 3; else syn += 4;
+      if (target.commandNode) syn += 2;
+    }
+    if (target.weapons && target.weapons.some(function (w) { return w && w.angelKiller; })) syn += 7;
+    out.synergy = syn;
+    var baseTotal = out.fire + out.function + out.vp + out.synergy + out.protection + out.transport;
+    // v0.75：任务运输舰在“可夺窗口”给独立任务级保底：夺舰 stakes（4VP+第5回合2铁壁+2灵能者+阻断增援）
+    // 必须能压过当前最高普通威胁，但按距离/下边缘紧迫度衰减；不可夺（非任务/已 cleared）不触发。
+    // v0.75 修正：任务保底只给“能跳帮夺舰”的单位（天使之羽）；其他高萌单位不抢运输舰，
+    // 避免裂星炮船/缴获舰把运输舰提前打沉，反而让天使没得夺。
+    if (isMissionTransport(target) && attacker.side === 'apex' && !target.cleared && attacker.orbitalReaction && (attacker.abilities || []).indexOf('apex_board') >= 0) {
+      var hMax = (ctx.arena && ctx.arena.height) ? Math.max(1, ctx.arena.height - 1) : 1;
+      var dTr = unitsMinDist(attacker, target);
+      var maxW = 0;
+      for (var lw = 0; lw < (attacker.weapons || []).length; lw++) {
+        var ww = attacker.weapons[lw];
+        if (ww && weaponUsable(attacker, lw, ctx.state)) maxW = Math.max(maxW, effectiveRangeFor(ctx, attacker, ww));
+      }
+      var reach = unitMoveOf(attacker) + maxW + 4;
+      var factor = dTr <= reach ? 1 : (dTr <= reach + 8 ? 0.7 : (dTr <= reach + 16 ? 0.45 : 0.25));
+      var edgePos = (Number(target.y) || 0) / hMax;
+      if (edgePos >= 0.5) factor = Math.min(1.15, factor * 1.08);
+      if (edgePos >= 0.8) factor = Math.min(1.25, factor * 1.12);
+      var otherMax = 0;
+      for (var oe = 0; oe < (ctx.enemies || []).length; oe++) {
+        var ot = ctx.enemies[oe];
+        if (!ot || ot.uid === target.uid || ot.hp <= 0 || isMissionTransport(ot)) continue;
+        var ov = liveTargetValue(ctx, attacker, ot, weapon);
+        if (ov && ov.total > otherMax) otherMax = ov.total;
+      }
+      var floorVal = (otherMax + 250) * factor;
+      out.mission = Math.max(0, floorVal - baseTotal);
+    }
+    out.total = baseTotal + out.mission;
+    return out;
+  }
   function v08TargetBonus(ctx, attacker, target, weapon) {
     if (!target || !attacker) return 0;
     var b = 0;
+    // v0.75：双方攻击目标先用实时价值；下面只保留硬性战术规则/角色差异。
+    if (attacker.side === 'concord' || attacker.side === 'apex') b += liveTargetValue(ctx, attacker, target, weapon).total;
     if (attacker.side === 'concord') {
       if (weapon && weapon.angelKiller && target.orbitalReaction) b += 8;
       // v0.57：圣骑不再因 angelBane 获得额外目标权重；按通用重装目标选择（圣裁只保留命中/圣印）
-      // v0.11：Angel 靠近未破坏据点（≤3 格）→ 帝国应阻止/守点（断点 +3VP + 每轮失分）
-      if (target.orbitalReaction && target.arenaId && ctx.state && ctx.state.arenas) {
-        var tArena = ctx.state.arenas[target.arenaId];
-        if (tArena && tArena.objectives) {
-          for (var oi = 0; oi < tArena.objectives.length; oi++) {
-            var o = tArena.objectives[oi];
-            if (o.destroyed) continue;
-            if (WG.hexDistance(target.x, target.y, o.x, o.y) <= 3) {
-              b += 12 + (o.vp || 1) * 6; // 高价值据点更优先
-            }
-          }
-        }
-      }
+      // v0.75：Angel 靠近未破坏据点（≤3 格）的守点权重由 liveTargetValue.vp 实时给出。
       // v0.61：战机优先打掉压在“未归己方的高价值据点”（如深空中继）上的敌人——清掉占点者，才能又把 3VP 抢回来；
       // 同时该目标往往就在重武器射界内，战机从侧后打它也能给后续大枪拉交叉（一石二鸟）。
       if (attacker.fighter) {
@@ -1288,52 +1575,17 @@
           }
         }
       }
-      // v0.61：驱逐舰优先打占着高价值据点（尤其深空中继 3VP）的敌舰（如裂星炮船）；鱼雷别浪费在低价值步兵上
-      if (attacker.templateId === 'concord_destroyer' && target.side === 'apex') {
-        if (target.ship) {
-          var tdCells = unitCellsNow(target), tdBestVp = 0;
-          for (var tdoi = 0; tdoi < (ctx.objectives || []).length; tdoi++) {
-            var tdo = ctx.objectives[tdoi];
-            if (!tdo || tdo.destroyed) continue;
-            for (var tdci = 0; tdci < tdCells.length; tdci++) {
-              if (tdCells[tdci].x === tdo.x && tdCells[tdci].y === tdo.y) { tdBestVp = Math.max(tdBestVp, tdo.vp || 1); }
-            }
-          }
-          if (tdBestVp > 0) b += 10 + tdBestVp * 3; // 占点舰：中继/高价值据点优先
-        }
-        if (weapon && weapon.closeRangeAccuracy && target.infantry && target.templateId !== 'apex_bulwark') b -= 6; // 鱼雷不浪费在普通步兵
-      }
-      // v0.55：交叉火力目标权重（仅帝国侧）——强武器优先吃已拉好的交叉；弱武器先建立交叉
-      var cfV = crossfirePenaltyFor(target, attacker.x, attacker.y, target.x, target.y);
-      var wDmg = (weapon && weapon.damage) || 0;
-      if (target.attackDirs && target.attackDirs.length && cfV > 0) {
-        b += wDmg >= 20 ? cfV * 1.2 : cfV * 0.4; // 强武器吃交叉增量更多
-      } else if ((!target.attackDirs || !target.attackDirs.length) && wDmg > 0 && wDmg <= 12 && crossfireStrongAllySetup(ctx, attacker, target)) {
-        b += 8; // 弱武器先打出一侧 attackDirs，给强友军下一手吃交叉
-      }
-      // v0.56：优先压制高输出支援单位（灵能者 2454 伤、裂星炮船 3349 伤）——帝国不能只挨打
-      if (target.templateId === 'apex_mage') b += 8;
-      if (target.templateId === 'apex_fireboat') b += 5;
+      // v0.75：驱逐舰/交叉火力/妖灵/灵能者/火船的目标权重改由 liveTargetValue（占点/交叉/威胁/spawn 净价值）计算。
       // v0.45：妖灵被毁会原地变成铁壁（满状态）——不当作一次清空；目标优先级降低
-      if (target.spawnOnDeath) b -= 8;
+      // v0.75：spawnOnDeath 净价值由 liveTargetValue.synergy 计算。
       // v0.57：拟造圣骑不再只追天使；同场不足 4 台时不啃天使，优先打普通目标；4 台齐射才将其视为可威胁目标。
-      if (attacker.templateId === 'concord_paladin') {
+      if (attacker.weapons && attacker.weapons.some(function (w) { return w && w.angelBane; })) {
         var packN = 0;
         for (var ppi = 0; ppi < (ctx.allies || []).length; ppi++) {
           var pp = ctx.allies[ppi];
-          if (pp && pp.templateId === 'concord_paladin' && pp.hp > 0) packN++;
+          if (pp && pp.hp > 0 && pp.weapons && pp.weapons.some(function (w) { return w && w.angelBane; })) packN++;
         }
-        if (target.templateId === 'apex_vanguard') {
-          b += packN >= 4 ? 20 : -300; // 同场不足 4 台时别把回合浪费在打不动的天使身上
-        } else {
-          // 20 伤怕步兵逐发封顶 5：优先高价值、非步兵合成人；机器人/妖灵不是好目标
-          if (target.templateId === 'apex_mage') b += 38;
-          else if (target.templateId === 'apex_commander') b += 30;
-          else if (target.templateId === 'apex_bulwark') b += 20;
-          else if (target.templateId === 'apex_robot' || target.templateId === 'apex_scout_robot' || target.templateId === 'apex_support_robot') b -= 30;
-          else if (target.templateId === 'apex_wraith') b -= 25;
-          else b += 12;
-        }
+        if (target.orbitalReaction) b = packN >= 4 ? (b + 20) : Math.min(b, -300); // 同场不足 4 台：硬性压成负权重（不被实时价值抵消）
       }
       return b;
     }
@@ -1355,84 +1607,43 @@
         if (kbBestVp > 0) b += 35 + kbBestVp * 10 + 150;
       }
       // v0.47/v0.48：Angel 优先靠近并近战斩 hunter（+1VP）；有 hunter 时不用一次性导弹巢/远程武器打别的目标
+      // v0.75：运输舰/火力/功能/VP/保护队友/反猎手/交叉/spawn 等价值由 liveTargetValue 计算；以下只留硬性战术规则。
       var hasHunterAlive = hasAngelHunterAlive(ctx);
-      // v0.74：黑棱任务运输舰是高萌优先目标（击沉/打残/夺走都影响任务），+30 且不受 hunter 降权压掉。
       var missionTransportTarget = isMissionTransport(target);
-      // v0.56：已损失 HP 严格大于最大 HP×1/4 即可跳帮（等价于剩余 HP < 最大HP×3/4）；可夺目标不被 hunter 偏好完全压掉
+      // v0.75 修正：高萌只有天使之羽能跳帮；运输舰必须留给天使之羽去夺。
+      // 其他高萌单位（裂星炮船、缴获舰等）在运输舰尚未被夺时不做主要目标，避免提前击沉。
+      if (missionTransportTarget && !(attacker.orbitalReaction && (attacker.abilities || []).indexOf('apex_board') >= 0)) {
+        b -= 5000;
+      }
       var boardableShip = !!(target.ship && target.side === 'concord' && target.hp > 0 && ((target.maxHp || 0) - target.hp) > (target.maxHp || 0) * 0.25 && !target.cleared);
-      // v0.57：拟造圣骑变成对友军的普遍威胁；天使必须先处理落在友军附近的圣骑，再考虑猎 hunter
-      if (attacker.orbitalReaction && target.templateId === 'concord_paladin') {
+      var isPaladinTarget = !!(target.weapons && target.weapons.some(function (w) { return w && w.angelBane; }));
+      var isHunterTarget = !!(target.weapons && target.weapons.some(function (w) { return w && w.angelKiller; }));
+      if (attacker.orbitalReaction && isPaladinTarget) {
         var palNearAllies = paladinNearAlliesCount(ctx, target, attacker.uid);
         b += palNearAllies > 0 ? 30 + Math.min(3, palNearAllies) * 8 : 4; // 孤立圣骑只给基础分，不再压过 hunter/其他目标
       }
-      if (attacker.orbitalReaction && target.templateId === 'concord_angel_hunter') {
+      if (attacker.orbitalReaction && isHunterTarget) {
         b += (weapon && weapon.autoHit && (weapon.range || 1) <= 1) ? 40 : 14;
-      } else if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && target.templateId !== 'concord_paladin' && !missionTransportTarget) {
-        b -= 80; // 有 hunter 时别的目标大幅降权（低血可跳帮舰、以及必须先处理的圣骑除外）
+      } else if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && !isPaladinTarget && !missionTransportTarget) {
+        b -= 80; // 有 hunter 时别的目标大幅降权（低血可跳帮舰、先处理圣骑/运输舰除外）
       }
-      if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && target.templateId !== 'concord_paladin' && !missionTransportTarget && weapon && !(weapon.autoHit && (weapon.range || 1) <= 1)) {
+      if (attacker.orbitalReaction && hasHunterAlive && !boardableShip && !isPaladinTarget && !missionTransportTarget && weapon && !(weapon.autoHit && (weapon.range || 1) <= 1)) {
         b -= 40; // 远离导弹巢/便携炮击：hunter 还活着时 Angel 只接受近战（或先移动/转场）
       }
-      if (missionTransportTarget) b += 30; // v0.74：任务运输舰（击沉/打残优先）
-      if (attacker.orbitalReaction && boardableShip) b += 18; // v0.53：低血可夺舰优先级
-      // v0.61：火船保留旧的天谴者/轨道防御偏好（非天使单位，不走保护公式）。
-      if (attacker.templateId === 'apex_fireboat') {
-        if (target.templateId === 'concord_harbinger') b += 100;
-        if (target.orbitalDefense) b += 65;
-      }
-      // v0.69：天使之羽按“保护队友”的实际威胁给显式保护权重 P（见 angelProtectionBonus）。
-      // 它叠加在 hunter -80/-40、跳帮顶层、圣骑 +30 之上：只有当前确实威胁到高萌单位的支援/火力/重装才配 P；
-      // 普通步兵不会被放过；可跳帮舰仍在 chooseAction 顶层先跳帮，不因 P 放弃夺舰。
-      if (attacker.orbitalReaction) b += angelProtectionBonus(ctx, attacker, target);
-      // v0.45：反步兵武器优先打步兵；妖灵（反步兵平台）不当作反装甲单位去追非步兵
-      if (weapon && weapon.bonusVsInfantry && target.infantry) b += 4;
-      if (attacker.templateId === 'apex_wraith') b += target.infantry ? 4 : -3;
-      if ((target.weapons || []).some(function (w) { return w.angelKiller; })) b += 7; // 优先压制载炮单位
-      if (attacker.infiltrator && target.infantry) b += 6; // v0.12：合成人优先贴步兵（同格近战/自伤风险）
-      // v0.56 跳帮：不再看 meleeDamage 累计；只看“已损失 HP 是否严格大于最大HP×1/4”（等价剩余 HP < 最大HP×3/4）
+      // v0.56 跳帮：已损失 HP 超过 1/4 时，近战这一刀把损失打过门槛 → 下回合可跳帮
       if (attacker.orbitalReaction && weapon && weapon.autoHit && (weapon.range || 1) <= 1 && target.ship && target.side === 'concord' && !target.boardedBy) {
         var bMax2 = (target.maxHp || 0), bTh = bMax2 * 0.25;
         var bDmg2 = Math.max(0, (weapon.damage || 0) - (target.armor || 0));
         var bLostNow = bMax2 - (target.hp || 0), bLostAfter = bMax2 - ((target.hp || 0) - bDmg2);
-        if (!(bLostNow > bTh) && bLostAfter > bTh) b += 6; // 这一刀把损失打过 1/4 → 下回合可跳帮
-        else if (bLostNow > bTh) b += 2; // 已达标：贴身优先跳帮
-      }
-      // v0.20 突击机器人：screen/交叉火力（制造方向），不指望输出/击杀 Angel
-      if (attacker.templateId === 'apex_robot') {
-        if (target.orbitalReaction) b -= 8;
-        if (target.ship) b -= 10;
-        if (target.attackDirs && target.attackDirs.length) b += 3; else b += 4;
-        if (target.commandNode) b += 2;
+        if (!(bLostNow > bTh) && bLostAfter > bTh) b += 6;
+        else if (bLostNow > bTh) b += 2;
       }
       if (attacker.fighter) {
         // v0.17：战机做交叉火力支援（优先战舰/已被打出的方向/制造方向），不指望击杀 Angel
-        if (target.mission) b += 14; // v0.6 护航/拦截：战机优先打敌方临时任务单位（拦截者），其次才做交叉
+        if (target.mission) b += 14;
         if (target.ship) b += 5;
         if (target.attackDirs && target.attackDirs.length) b += 3;
         if (target.orbitalReaction) b -= 10;
-      }
-      if (target.carrier) b += 12; // v0.21：击毁航母 → 机库丢失/不再释放/不再维修
-      if ((target.shipKillVP || 0) > 0) b += target.shipKillVP * 3; // v0.37：高价值舰（巡洋3/航母2/天谴者1）优先斩首
-      if (target.orbitalDefense) b += 10; // v0.13：轨道防御设施每回合先手打轨道舰 → 高萌优先拆
-      if (attacker.orbitalReaction && target.domain === 'space') b += 6; // v0.9：天使优先打舰（拿舰骸/制轨）
-      if (attacker.templateId === 'apex_robot') {
-        if (target.orbitalReaction) b -= 8;
-        if (target.ship) b -= 10;
-        if (target.attackDirs && target.attackDirs.length) b += 3; else b += 4;
-        if (target.commandNode) b += 2;
-      }
-      if (target.side === 'concord' && target.orbitalDefense) b += 10; // 任何攻击者优先拆设施
-      if (target.side === 'concord' && target.domain === 'space' && target.wreckOnDeath !== false) {
-        // v0.40：击毁后残骸留在原地（无 token）；只有同战场有 Angels 才能后续靠过去推，异战场不因此加分。
-        var near = false, anyAngel = false;
-        for (var i = 0; i < ctx.allies.length; i++) {
-          var a = ctx.allies[i];
-          if (a.orbitalReaction && a.hp > 0 && a.arenaId === target.arenaId) {
-            anyAngel = true;
-            if (WG.hexDistance(target.x, target.y, a.x, a.y) <= 4) near = true;
-          }
-        }
-        if (near) b += 12; else if (anyAngel) b += 5;
       }
     }
     // v0.63：天堂航空的简单通用目标块（不影响 Concord/Apex 现有分支）：先清占点敌人，轻步兵优先，关键节点/舰船次之。
@@ -1543,14 +1754,14 @@
     var atkSide = attacker.side;
     var bonus = 0;
     if (atkSide === 'apex') {
-      if (target.side === 'concord' && target.mission && target.templateId === 'concord_cmd') bonus += 36;
+      if (target.side === 'concord' && target.mission && target.commandNode) bonus += 36;
       return bonus;
     }
     if (target.side === 'apex' && target.mission) bonus += 16;
     var cmd = null;
     for (var i = 0; i < ctx.allies.length; i++) {
       var a = ctx.allies[i];
-      if (a.mission && a.templateId === 'concord_cmd') { cmd = a; break; }
+      if (a.mission && a.commandNode) { cmd = a; break; }
     }
     if (cmd && target.side !== atkSide && unitsMinDist(target, cmd) <= 3) bonus += 8;
     return bonus;
@@ -3582,6 +3793,21 @@
     if (!idle) return null; // 非空闲只给 deepStrike/圣骑跨层机会，不做同战场换形态
 
     // 2) 同战场换形态（地面战场内 ground ↔ air）
+    // v0.57/v0.75：拟造圣骑不为了机动性乱换形态；只有同场 ≥4 台且同场有天使之羽时才换形态齐射。
+    var isPaladinUnit = !!(unit.weapons && unit.weapons.some(function (w) { return w && w.angelBane; }));
+    if (isPaladinUnit) {
+      var palPackN = 0;
+      for (var ppk = 0; ppk < (ctx.allies || []).length; ppk++) {
+        var pAl = ctx.allies[ppk];
+        if (pAl && pAl.hp > 0 && pAl.weapons && pAl.weapons.some(function (w) { return w && w.angelBane; })) palPackN++;
+      }
+      var palAngelHere = false;
+      for (var ppe = 0; ppe < (ctx.enemies || []).length; ppe++) {
+        var pEn = ctx.enemies[ppe];
+        if (pEn && pEn.hp > 0 && pEn.orbitalReaction) { palAngelHere = true; break; }
+      }
+      if (palPackN < 4 || !palAngelHere) return null;
+    }
     var sameOpts = [];
     for (var j = 0; j < sw.options.length; j++) if (sw.options[j].sameArena) sameOpts.push(sw.options[j]);
     if (sameOpts.length) {
@@ -4915,6 +5141,8 @@
               edgeB = Math.min(edgeB, cB.x, cB.y, ctx.arena.width - 1 - cB.x, ctx.arena.height - 1 - cB.y);
             }
             var scB = (sb.shipKillVP || 0) * 4 + (sb.captureBonusVP || 0) * 3 + (edgeB <= 1 ? 8 : (edgeB <= 3 ? 5 : (edgeB <= 6 ? 2 : 0)));
+            // v0.75：运输舰作为跳帮目标时，把 captureSupport（2 铁壁+2 灵能者）等任务价值算进 scB。
+            if (isMissionTransport(sb)) scB += transportMissionValue(ctx, sb, unit.side) * 0.8;
             if (scB > bestBScore) { bestBScore = scB; bestB = { tb: tb, sb: sb }; }
           }
           if (bestB) {
@@ -6134,6 +6362,14 @@
     if (!ctx.arena || t.arenaId !== ctx.arena.id) return null;
     return v08TargetBonus(ctx, a, t, a.weapons[wi] || null);
   }
+  // v0.75 调试/自检：实时目标价值四维分解（火力/功能/VP/配合 + 保护/运输）。
+  function debugTargetValue(state, aUid, tUid, wi) {
+    var a = WG.getUnit(state, aUid), t = WG.getUnit(state, tUid);
+    if (!a || !t) return null;
+    var ctx = buildCtx(state, a.side, resolveDoctrine(a.side, null), a.arenaId);
+    if (!ctx.arena || t.arenaId !== ctx.arena.id) return null;
+    return liveTargetValue(ctx, a, t, (a.weapons || [])[wi] || null);
+  }
   // v0.61 调试/自检：空天战机在当前位置给“后续重武器”拉交叉的期望收益；位置价值（启发式）；本回合够不够得着。
   function debugFighterSynergy(state, uid, targetUid) {
     var u = WG.getUnit(state, uid), t = WG.getUnit(state, targetUid);
@@ -6212,7 +6448,7 @@
     var a = WG.getUnit(state, attackerUid), t = WG.getUnit(state, targetUid);
     if (!a || !t) return null;
     var ctx = buildCtx(state, a.side, resolveDoctrine(a.side, null), a.arenaId);
-    return { threat: angelThreatToAllies(ctx, t), role: angelThreatRole(t), bonus: angelProtectionBonus(ctx, a, t) };
+    return { threat: angelThreatToAllies(ctx, t), role: angelThreatRole(t, ctx), bonus: angelProtectionBonus(ctx, a, t) };
   }
   function debugAngelApproach(state, uid, x, y) {
     var u = WG.getUnit(state, uid);
@@ -6247,6 +6483,7 @@
     _debugMeleeRisk: debugMeleeRisk,
     _debugOverwatchDanger: debugOverwatchDanger,
     _debugTargetBonus: debugTargetBonus,
+    _debugTargetValue: debugTargetValue,
     _debugFighterSynergy: debugFighterSynergy,
     _debugFighterFlank: debugFighterFlank,
     _debugFighterStrike: debugFighterStrike,
