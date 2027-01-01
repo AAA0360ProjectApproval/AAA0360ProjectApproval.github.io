@@ -547,8 +547,18 @@
     tries = tries || 0;
     var bv = battleView();
     if (bv) { cb(bv); return; }
-    if (tries > 240) { cb(null); return; }
+    if (tries > 1800) { cb(null); return; } // 首次加载战斗界面（ui-game/ui-play）较慢时最多等 72 秒
     setTimeout(function () { waitForBattleView(cb, tries + 1); }, 40);
+  }
+  // 提前在后台载入 battle-view iframe：战略图先显示，用户点战术层/轨道层时通常已就绪。
+  function preloadBattleView() {
+    if (ST.preloaded) return;
+    ST.preloaded = true;
+    var ov = ensureOverlay();
+    var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
+    frame.dataset.loaded = '1';
+    var q = 'battle-view.html?v=0.75.0-strat9';
+    try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
     var f = layerFrame(); if (!f) return;
@@ -589,6 +599,10 @@
     document.body.classList.add('sg-overlay-open');
     var loading = $('sg-layer-loading');
     if (loading) { loading.hidden = false; loading.textContent = '正在载入' + (opts.kind === 'orbit' ? '轨道层' : '战术层') + '战斗界面…'; }
+    if (ST._loadingTimer) clearTimeout(ST._loadingTimer);
+    ST._loadingTimer = setTimeout(function () {
+      if (loading && !loading.hidden && ST.overlay) loading.textContent = '首次加载战斗界面较慢（约十几秒），请稍候…';
+    }, 7000);
     var frame = layerFrame();
     ST.overlay = { kind: opts.kind || 'tactical', state: state, target: opts.target || null, battleId: opts.battleId || null, formationId: opts.formationId || null, opts: opts, fallback: false, pendingTarget: null };
     function go() {
@@ -1015,6 +1029,8 @@
     ST.selected = null; ST.trainMode = null; ST.reach = {}; ST.overShown = false; ST.scrollInit = false;
     $('sg-modal').hidden = true;
     renderAll();
+    // 后台预热战斗界面（不阻塞地图）；如果已经载入过则不会重复。
+    setTimeout(preloadBattleView, 1200);
   }
   function showVictory() {
     var g = ST.game; if (!g || !g.winner) return;
