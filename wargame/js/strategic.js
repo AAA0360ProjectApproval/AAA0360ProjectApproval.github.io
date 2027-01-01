@@ -386,14 +386,17 @@
     });
     var best = null, bestScore = -1e9;
     var enemyAngels = st.formations.filter(function (g) { return g.alive && g.air && g.kind === 'angel' && g.side !== f.side; });
+    var enemyFighters = st.formations.filter(function (g) { return g.alive && g.air && g.kind === 'fighter' && g.side !== f.side; });
     Object.keys(byReg).forEach(function (rid) {
       if (rid === f.region) return;
       var p = airPathPlan(st, f, rid); if (!p) return;
       var e = byReg[rid];
       var sc = (e.reg.vp || 0) * 2.2 + (e.reg.airfield ? 1.0 : 0) + (e.reg.port ? 0.4 : 0) + Math.min(5, e.n) * 0.9 + Math.min(10, e.units) * 0.08 - p.cost * 0.03;
-      // AI 只知道天使当前所在格（不知道玩家刚下的指令）：航路经过天使所在格就重罚，避免送机。
+      // AI 只知道敌方天使/战斗机当前所在格（不知道玩家刚下的指令）：
+      // 航路经过天使所在格就重罚；经过敌方战斗机所在格也重罚（战斗机可在航路拦截，见 resolveMovement）。
       var danger = false;
       enemyAngels.forEach(function (a) { if (p.path.indexOf(a.region) >= 0) danger = true; });
+      enemyFighters.forEach(function (a) { if (a.region !== rid && p.path.indexOf(a.region) >= 0) danger = true; });
       if (danger) sc -= 100;
       // 目标格有敌方战斗机/天使也危险（投弹时会被拦截）；轻度扣分。
       var airThreat = st.formations.filter(function (g) { return g.alive && g.air && g.side !== f.side && g.region === rid; }).length;
@@ -692,14 +695,24 @@
     st.formations.forEach(function (f) {
       if (f.alive && f.air && f.kind !== 'bomber' && f.inBattle && f.dest) { removeAirFromBattle(st, f); leavingAir[f.id] = true; }
     });
-    // 1) 天使 vs 轰炸机：路径/同格相遇 → 不战斗，天使不受影响，轰炸机少一架继续
+    // 1) 航路拦截：天使/战斗机 vs 轰炸机 → 不战斗、拦截方不受影响、轰炸机少一架继续
+    //    天使：整条航路（含目标格）相交即拦截；战斗机：航路相交即拦截，但目标格留给“投弹后同格拦截”，避免同一架战斗机重复出手。
     var bombers = st.formations.filter(function (f) { return f.alive && f.kind === 'bomber'; });
     var angels = st.formations.filter(function (f) { return f.alive && f.air && f.kind === 'angel'; });
+    var fighters = st.formations.filter(function (f) { return f.alive && f.air && f.kind === 'fighter'; });
     bombers.forEach(function (b) {
+      if (!b.alive) return;
+      var bp = airRouteForEncounter(st, b);
+      var targetRegion = bp[bp.length - 1];
       angels.forEach(function (a) {
         if (!b.alive || a.side === b.side) return;
-        var ap = airRouteForEncounter(st, a), bp = airRouteForEncounter(st, b);
+        var ap = airRouteForEncounter(st, a);
         if (ap.some(function (rid) { return bp.indexOf(rid) >= 0; })) bomberLoseOneLocal(st, b, a.name);
+      });
+      fighters.forEach(function (fi) {
+        if (!b.alive || fi.side === b.side) return;
+        var fp = airRouteForEncounter(st, fi);
+        if (fp.some(function (rid) { return rid !== targetRegion && bp.indexOf(rid) >= 0; })) bomberLoseOneLocal(st, b, fi.name);
       });
     });
     // 2) 规划本回合路线（所有人都从当前格同时起步）

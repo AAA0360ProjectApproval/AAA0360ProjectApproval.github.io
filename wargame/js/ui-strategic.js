@@ -426,7 +426,7 @@
       h += '<div class="sg-muted" style="margin-top:8px">本回合已行动；结束本回合后，双方按各自速度同时行军，然后自动结算战斗、治疗与轨道轰炸。</div>';
     } else if (f.air) {
       if (f.kind === 'bomber') {
-        h += '<div class="sg-muted" style="margin-top:8px">轰炸机可飞往任意区域（一回合飞抵）；飞到有地面部队的区域后，下回合可在侧栏选择“轰炸这片区域”。<b>正在交战的区域也能轰炸</b>（用真实战斗地图选落点；轰炸机自身不进战斗、不在战术图里显示）。每架轰炸机可投一枚弹，落点数=架数；威力远小于轨道轰炸，只伤地面（含误伤友军）。投弹后会被该格/该战斗中的专业防空武器和敌方战斗机/天使拦截。与敌方天使之羽在路径上相遇时不战斗：天使不受影响，轰炸机少一架继续前进。</div>';
+        h += '<div class="sg-muted" style="margin-top:8px">轰炸机可飞往任意区域（一回合飞抵）；飞到有地面部队的区域后，下回合可在侧栏选择“轰炸这片区域”。<b>正在交战的区域也能轰炸</b>（用真实战斗地图选落点；轰炸机自身不进战斗、不在战术图里显示）。每架轰炸机可投一枚弹，落点数=架数；威力远小于轨道轰炸，只伤地面（含误伤友军）。投弹后会被该格/该战斗中的专业防空武器和敌方战斗机/天使拦截。航路上遇到敌方战斗机（非目标格）或天使之羽会被拦截：不战斗、拦截方不受影响、轰炸机少一架继续；目标格的战斗机/天使仍会在投弹后还击。</div>';
       } else {
         h += '<div class="sg-muted" style="margin-top:8px">' + (f.kind === 'angel' ? '天使之羽一回合可飞抵任意区域；与敌军相遇会开战，也会加入已开打的战斗。与轰炸机在路径/同格相遇时不战斗，直接击落一架轰炸机并继续。' : '战斗机一回合可飞抵任意区域；与敌军相遇会开战，也会加入已开打的战斗；滞空会消耗，请注意返航。') + '</div>';
         if (f.kind !== 'angel') h += '<div class="sg-muted">当前滞空 ' + f.loiter + ' / ' + f.maxLoiter + ' 回合；停在己方机场可以重置。</div>';
@@ -622,7 +622,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat23';
+    var q = 'battle-view.html?v=0.75.0-strat24';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -726,7 +726,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat23';
+    var q = 'battle-view.html?v=0.75.0-strat24';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -1477,6 +1477,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

@@ -148,7 +148,7 @@
       '<span class="brand-text"><span class="brand-name">星海推演</span><span class="brand-sub">XINGHAI WARGAME</span></span></button>';
     var navHome =
       '<button class="btn btn-primary" data-action="new-game">' + UI.icon('play') + '<span class="btn-label">开始推演</span></button>' +
-      '<a class="btn" href="strategic.html?v=0.75.0-strat23" title="战略模式：30×18 北境省战区沙盘、战术层/轨道层完整战斗界面">' + UI.icon('layers') + '<span class="btn-label">战略模式</span></a>' +
+      '<a class="btn" href="strategic.html?v=0.75.0-strat24" title="战略模式：30×18 北境省战区沙盘、战术层/轨道层完整战斗界面">' + UI.icon('layers') + '<span class="btn-label">战略模式</span></a>' +
       '<button class="btn" data-action="open-editor" title="单位与规则编辑">' + UI.icon('sliders') + '<span class="btn-label">编辑器</span></button>' +
       '<button class="btn" data-action="open-batch" title="AI 批量推演">' + UI.icon('chart') + '<span class="btn-label">批量推演</span></button>' +
       '<button class="btn" data-action="open-help" title="规则说明">' + UI.icon('book') + '<span class="btn-label">规则说明</span></button>';
@@ -260,7 +260,7 @@
             '<div class="hero-tags"><span class="chip concord">轨道制权 · 轨道轰炸</span><span class="chip gold">坠舰 · 陨星之手</span><span class="chip apex">战区通道 · 战术增援</span><span class="chip heaven">天堂航空 · 异界交汇</span><span class="chip railway">天堂铁路 · 锁血与环轨</span><span class="chip plain">人机 / 热座 / AI 观战</span></div>' +
             '<div class="hero-actions">' +
               '<button class="btn btn-primary btn-lg" data-action="new-game">' + UI.icon('play') + '开始推演</button>' +
-              '<a class="btn btn-lg" href="strategic.html?v=0.75.0-strat23">' + UI.icon('layers') + '战略模式</a>' +
+              '<a class="btn btn-lg" href="strategic.html?v=0.75.0-strat24">' + UI.icon('layers') + '战略模式</a>' +
               '<button class="btn btn-lg" data-action="open-help">' + UI.icon('book') + '规则说明</button>' +
               '<button class="btn btn-ghost btn-lg" data-action="open-editor">' + UI.icon('sliders') + '自定义单位与规则</button>' +
             '</div>' +
@@ -3221,6 +3221,7 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
   };
 
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 
