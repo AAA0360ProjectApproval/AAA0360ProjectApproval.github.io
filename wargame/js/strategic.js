@@ -505,7 +505,8 @@
       var enemyPower = 0;
       enemyG.forEach(function (g) { enemyPower += formationPower(g); });
       var owner = st.owner[to];
-      var friendHere = aliveGroundAt(st, to).some(function (g) { return g.side === f.side; });
+      var friendHere = false, friendCount = 0;
+      aliveGroundAt(st, to).forEach(function (g) { if (g.side === f.side) { friendCount++; friendHere = true; } });
       var score = 0;
       if (reg.vp) {
         if (owner === f.side) {
@@ -531,6 +532,10 @@
       if (f.kind === 'synth' && (reg.terrain === 'forest' || reg.terrain === 'city' || reg.terrain === 'hills')) score += 1.0;
       if (f.kind === 'robot' && (reg.terrain === 'city' || reg.terrain === 'forest')) score += 0.8;
       score += terrainAiScore(f.kind, reg.terrain) * 0.6;
+      // 反堆叠：目标格已有友军时重罚（每多一支更贵）；原地已有 2 支以上也鼓励分流。
+      // 这样“一大群人去挤同一个城市”会被自然拆开；要地由 1–2 支守/攻，其余分头去别的要点。
+      if (to !== cur && friendCount > 0) score -= 6 + friendCount * 7;
+      else if (to === cur && friendCount > 1) score -= (friendCount - 1) * 3;
       score -= (cands[to].cost || 0) * 0.25;
       if (to === cur) score += 0.2;
       if (score > bestScore) { bestScore = score; best = to; bestMode = cands[to].train ? 'train' : 'move'; }
