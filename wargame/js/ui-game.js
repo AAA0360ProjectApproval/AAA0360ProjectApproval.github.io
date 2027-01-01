@@ -148,7 +148,7 @@
       '<span class="brand-text"><span class="brand-name">星海推演</span><span class="brand-sub">XINGHAI WARGAME</span></span></button>';
     var navHome =
       '<button class="btn btn-primary" data-action="new-game">' + UI.icon('play') + '<span class="btn-label">开始推演</span></button>' +
-      '<a class="btn" href="strategic.html" title="战略模式：六角格战区沙盘、部队编制与自动战术战斗">' + UI.icon('layers') + '<span class="btn-label">战略模式</span></a>' +
+      '<a class="btn" href="strategic.html" title="战略模式：18×12 北境省战区沙盘、部队编制与自动战术战斗">' + UI.icon('layers') + '<span class="btn-label">战略模式</span></a>' +
       '<button class="btn" data-action="open-editor" title="单位与规则编辑">' + UI.icon('sliders') + '<span class="btn-label">编辑器</span></button>' +
       '<button class="btn" data-action="open-batch" title="AI 批量推演">' + UI.icon('chart') + '<span class="btn-label">批量推演</span></button>' +
       '<button class="btn" data-action="open-help" title="规则说明">' + UI.icon('book') + '<span class="btn-label">规则说明</span></button>';
@@ -3221,6 +3221,7 @@ if (u.boarded || myShipU) html += '<div class="trait-line is-debuff"><span class
   };
 
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

@@ -1,4 +1,4 @@
-﻿/* 星海推演 · 战略模式界面（独立页面；不依赖主界面 UI） */
+/* 星海推演 · 战略模式界面（独立页面；不依赖主界面 UI） */
 (function (global) {
   'use strict';
   var SG = global.SG;
@@ -6,7 +6,7 @@
   var SGB = global.SGBattle;
   var BASE = global.WG_CONTENT;
   var ST = { game: null, selected: null, reach: {}, overShown: false, toastTimer: null };
-  var MAP_W = 1000, MAP_H = 720;
+  var MAP_W = 1400, MAP_H = 820;
   var GEO = null;
   var KIND_LABEL = { infantry: '步兵营', mech: '机械化营', fighter: '战斗机编队', bomber: '轰炸机编队', synth: '合成人小队', robot: '机器人兵团', angel: '天使之羽' };
   var TERRAIN_LABEL = { plains: '平原', forest: '森林', mountain: '山地', city: '城市', water: '水域' };
@@ -28,13 +28,15 @@
     ST.toastTimer = setTimeout(function () { el.hidden = true; }, 3200);
   }
   function $(id) { return document.getElementById(id); }
-  // 六角格战区沙盘：16 个战区各占一个六角格；地形、道路、河流、机场都画在格子上。
+  // 六角格战区沙盘：一条省域地形图上的 18×12 六角格；城市格有名字，野外格只显示地形。
   function buildGeo() {
     if (GEO) return GEO;
-    var R = 106;
+    var meta = (global.STRATEGIC_MAP && global.STRATEGIC_MAP.map) || { cols: 18, rows: 12 };
+    var cols = meta.cols || 18, rows = meta.rows || 12;
+    var R = 42;
     var W = Math.sqrt(3) * R;
-    var offX = (MAP_W - 4.5 * W) / 2;
-    var offY = (MAP_H - 6.5 * R) / 2;
+    var offX = (MAP_W - (cols + 0.5) * W) / 2;
+    var offY = (MAP_H - (rows * 1.5 + 0.5) * R) / 2;
     var regs = {};
     DATA.regions.forEach(function (reg) {
       var col = reg.x, row = reg.y;
@@ -49,10 +51,10 @@
       regs[reg.id] = {
         id: reg.id, pts: pts, minX: minX, minY: minY, maxX: maxX, maxY: maxY,
         centroid: { x: cx, y: cy },
-        label: { x: cx - W / 2 + 22, y: minY + 46 },
-        icons: { x: cx + W / 2 - 18, y: minY + 46 },
-        sub: { x: cx - W / 2 + 22, y: maxY - 18 },
-        runway: { x: cx + W / 2 - 37, y: minY + 72 }
+        label: { x: cx - W / 2 + 11, y: minY + 31 },
+        icons: { x: cx + W / 2 - 9, y: minY + 30 },
+        sub: { x: cx - W / 2 + 11, y: maxY - 12 },
+        runway: { x: cx + W / 2 - 25, y: minY + 51 }
       };
     });
     GEO = { regions: regs };
@@ -124,18 +126,20 @@
       var icons = [];
       if (r.vp) icons.push('★' + r.vp);
       if (r.airfield) icons.push('✈');
-      if (r.port) icons.push('⚓');
       var iconStr = icons.join(' ');
       var runway = r.airfield ? '<g class="sg-runway" transform="translate(' + geoR.runway.x + ',' + geoR.runway.y + ')" pointer-events="none">' +
-        '<rect x="-19" y="-7" width="38" height="14" rx="3" fill="#081826" stroke="#7dd3fc" stroke-width="1.2"/>' +
-        '<path d="M-12 0h24M-6 0v4M6 0v4" fill="none" stroke="#a5f3fc" stroke-width="1.2"/></g>' : '';
+        '<rect x="-13" y="-5" width="26" height="10" rx="2" fill="#081826" stroke="#7dd3fc" stroke-width="1"/>' +
+        '<path d="M-8 0h16M-4 0v3M4 0v3" fill="none" stroke="#a5f3fc" stroke-width="1"/></g>' : '';
+      var portMark = r.port ? '<text class="sg-port" x="' + (geoR.maxX - 10) + '" y="' + (geoR.maxY - 12) + '" text-anchor="end" pointer-events="none">⚓</text>' : '';
+      // 野外格不写名字，只保留地形/道路/河流；有城市/机场/港口的格才显示标签。
+      var labelHtml = r.city ? ('<text class="sg-tname" x="' + geoR.label.x + '" y="' + geoR.label.y + '">' + esc(r.name) + '</text>' +
+        (iconStr ? '<text class="sg-ticons" x="' + geoR.icons.x + '" y="' + geoR.icons.y + '" text-anchor="end">' + esc(iconStr) + '</text>' : '')) : '';
       svg += '<g class="' + cls + '" data-region="' + esc(r.id) + '">' +
         '<title>' + esc(r.name + ' · ' + (TERRAIN_LABEL[r.terrain] || r.terrain) + ' · ' + (owner ? sideShort(owner) + '控制' : '未控制') + (r.vp ? ' · ' + r.vp + ' 战役点' : '') + (r.airfield ? ' · 机场' : '') + (r.port ? ' · 港口' : '')) + '</title>' +
         '<polygon class="sg-poly" points="' + pts + '" fill="' + terrainFill[r.terrain] + '"/>' +
         '<polyline class="sg-border" points="' + pts + ' ' + geoR.pts[0].x.toFixed(1) + ',' + geoR.pts[0].y.toFixed(1) + '"/>' +
-        '<text class="sg-tname" x="' + geoR.label.x + '" y="' + geoR.label.y + '">' + esc(r.name) + '</text>' +
-        (iconStr ? '<text class="sg-ticons" x="' + geoR.icons.x + '" y="' + geoR.icons.y + '" text-anchor="end">' + esc(iconStr) + '</text>' : '') +
-        runway +
+        labelHtml +
+        runway + portMark +
         '</g>';
     });
     // 道路/桥梁/浅河/水路线：先画暗色路肩，再画路线；桥在路中央加桥面。
@@ -147,7 +151,7 @@
       var ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
       var t = e.type || 'plain';
       if (t === 'plain') {
-        svg += '<line class="sg-edge plain" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+        return;
       } else if (t === 'road') {
         svg += '<line class="sg-edge-casing" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
         svg += '<line class="sg-edge road" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
@@ -161,8 +165,16 @@
         svg += '<line class="sg-edge water" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
       }
     });
+    // 地形区大字（大兴安岭/小兴安岭/松嫩平原/三江平原/张广才岭/黑龙江）
+    var zones = (global.STRATEGIC_MAP && global.STRATEGIC_MAP.map && global.STRATEGIC_MAP.map.zones) || [];
+    zones.forEach(function (z) {
+      var zr = DATA.regions.filter(function (x) { return x.x === z.x && x.y === z.y; })[0];
+      if (!zr || !geo.regions[zr.id]) return;
+      var pg = geo.regions[zr.id];
+      svg += '<text class="sg-zone" x="' + pg.centroid.x + '" y="' + pg.centroid.y + '" text-anchor="middle" pointer-events="none">' + esc(z.name) + '</text>';
+    });
     // 指北针
-    svg += '<g class="sg-compass" transform="translate(956,58)" aria-hidden="true">' +
+    svg += '<g class="sg-compass" transform="translate(1352,66)" aria-hidden="true">' +
       '<circle r="23" fill="rgba(5,12,22,.78)" stroke="rgba(120,170,220,.35)"/>' +
       '<path d="M0 -15 L6 5 L0 1 L-6 5 Z" fill="#f6c453"/>' +
       '<text x="0" y="18" text-anchor="middle">北</text></g>';

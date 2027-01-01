@@ -1,5 +1,5 @@
 ﻿/* 星海推演 · 战略模式第一版数据
- * 六角格战区地图 4×4；道路/桥梁/浅河/水域；部队编制；战术地图；战略模式专用单位。
+ * 18×12 六角格北境省战区沙盘（92 格、真实城市/公路/河流/机场）；部队编制；战术地图；战略模式专用单位。
  * 这是独立模式数据，不进入原五想定，也不改原单位 desc / 原内容 key。
  */
 (function (global) {
@@ -67,107 +67,31 @@
     ]))
   };
 
-  // 区域图：4 列 × 4 行。x/y 为显示网格坐标（0~3）。
-  var REGIONS = [
-    { id: 'north_ridge', name: '北岭', x: 0, y: 0, terrain: 'mountain', vp: 0, owner: null },
-    { id: 'imperial_airbase', name: '帝国机场', x: 1, y: 0, terrain: 'plains', vp: 1, airfield: true, owner: 'concord' },
-    { id: 'ironbridge', name: '铁桥城', x: 2, y: 0, terrain: 'city', vp: 2, bridge: true, owner: 'concord' },
-    { id: 'east_bank', name: '东岸', x: 3, y: 0, terrain: 'plains', vp: 0, owner: 'concord' },
-    { id: 'west_forest', name: '西林', x: 0, y: 1, terrain: 'forest', vp: 0, owner: null },
-    { id: 'stonebridge', name: '石桥原', x: 1, y: 1, terrain: 'plains', vp: 0, bridge: true, owner: null },
-    { id: 'riverbend', name: '河湾', x: 2, y: 1, terrain: 'water', vp: 0, owner: null },
-    { id: 'east_forest', name: '东林', x: 3, y: 1, terrain: 'forest', vp: 0, owner: null },
-    { id: 'union_airbase', name: '联合体机场', x: 0, y: 2, terrain: 'plains', vp: 1, airfield: true, owner: 'apex' },
-    { id: 'south_city', name: '南城', x: 1, y: 2, terrain: 'city', vp: 2, owner: 'apex' },
-    { id: 'riverport', name: '河港', x: 2, y: 2, terrain: 'city', vp: 1, port: true, owner: 'apex' },
-    { id: 'broken_bridge', name: '断桥原', x: 3, y: 2, terrain: 'plains', vp: 0, bridge: true, owner: null },
-    { id: 'west_port', name: '西港', x: 0, y: 3, terrain: 'city', vp: 1, port: true, owner: 'apex' },
-    { id: 'south_lake', name: '南湖', x: 1, y: 3, terrain: 'water', vp: 0, owner: null },
-    { id: 'south_ridge', name: '南岭', x: 2, y: 3, terrain: 'mountain', vp: 0, owner: null },
-    { id: 'east_outpost', name: '东哨', x: 3, y: 3, terrain: 'plains', vp: 1, airfield: true, owner: 'concord' }
-  ];
-
-  // 4 邻接全部先建为普通陆路；再覆盖道路/桥梁/浅河；水域只保留水路线。
-  var GRID = [
-    ['north_ridge', 'imperial_airbase', 'ironbridge', 'east_bank'],
-    ['west_forest', 'stonebridge', 'riverbend', 'east_forest'],
-    ['union_airbase', 'south_city', 'riverport', 'broken_bridge'],
-    ['west_port', 'south_lake', 'south_ridge', 'east_outpost']
-  ];
-  var EDGE_OVERRIDE = {
-    'imperial_airbase|ironbridge': 'road',
-    'ironbridge|east_bank': 'road',
-    'east_bank|east_forest': 'road',
-    'west_forest|union_airbase': 'road',
-    'union_airbase|south_city': 'road',
-    'south_city|riverport': 'road',
-    'riverport|broken_bridge': 'bridge',
-    'broken_bridge|east_outpost': 'road',
-    'east_outpost|south_ridge': 'road',
-    'north_ridge|imperial_airbase': 'road',
-    'north_ridge|west_forest': 'shallow',
-    'west_forest|stonebridge': 'plain',
-    'stonebridge|riverbend': 'water',
-    'stonebridge|south_city': 'bridge',
-    'ironbridge|riverbend': 'water',
-    'riverbend|east_forest': 'water',
-    'riverbend|riverport': 'water',
-    'west_port|union_airbase': 'road',
-    'west_port|south_lake': 'water',
-    'south_lake|south_city': 'water',
-    'south_lake|south_ridge': 'water',
-    'south_lake|west_port': 'water',
-    'south_ridge|broken_bridge': 'shallow',
-    'south_ridge|south_lake': 'water',
-    'riverport|south_lake': 'plain',
-    'east_forest|east_bank': 'road',
-    'east_forest|riverbend': 'water',
-    'stonebridge|west_forest': 'plain',
-    'union_airbase|west_forest': 'road'
-  };
-  function edgeKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
-  var EDGE_NORM = {};
-  Object.keys(EDGE_OVERRIDE).forEach(function (k) {
-    var p = k.split('|');
-    EDGE_NORM[edgeKey(p[0], p[1])] = EDGE_OVERRIDE[k];
-  });
-  var edges = [];
-  for (var y = 0; y < 4; y++) {
-    for (var x = 0; x < 4; x++) {
-      var a = GRID[y][x];
-      if (x < 3) {
-        var b = GRID[y][x + 1];
-        var t = EDGE_NORM[edgeKey(a, b)] || 'plain';
-        edges.push({ a: a, b: b, type: t });
-      }
-      if (y < 3) {
-        var c = GRID[y + 1][x];
-        var t2 = EDGE_NORM[edgeKey(a, c)] || 'plain';
-        edges.push({ a: a, b: c, type: t2 });
-      }
-    }
-  }
+  // 战区地图：18×12 六角格（由 strategic-map.js 生成；真实东北/黑龙江地形蓝本）。
+  var SM = global.STRATEGIC_MAP;
+  var REGIONS = SM.regions;
+  var edges = SM.edges;
 
   // 部队编制：战略图上的棋子；战术层用 roster 展开。
   var FORMATIONS = [
-    { id: 'imp_mech_1', side: 'concord', kind: 'mech', name: '帝国第1机械化营', region: 'imperial_airbase', roster: { concord_ifv: 3, concord_rifle: 3, concord_cmd: 1, concord_heavy: 1 } },
-    { id: 'imp_inf_1', side: 'concord', kind: 'infantry', name: '帝国第1步兵营', region: 'ironbridge', roster: { concord_rifle: 6, concord_heavy: 2 } },
-    { id: 'imp_mech_2', side: 'concord', kind: 'mech', name: '帝国第2机械化营', region: 'east_bank', roster: { concord_ifv: 3, concord_rifle: 3, concord_cmd: 1, concord_heavy: 1 } },
-    { id: 'imp_inf_2', side: 'concord', kind: 'infantry', name: '帝国第2步兵营', region: 'east_outpost', roster: { concord_rifle: 6, concord_heavy: 2 } },
-    { id: 'imp_fighter', side: 'concord', kind: 'fighter', name: '帝国第1战斗机编队', region: 'imperial_airbase', roster: { concord_spacefighter: 3 }, air: true },
-    { id: 'imp_bomber', side: 'concord', kind: 'bomber', name: '帝国第1轰炸机编队', region: 'east_outpost', roster: { concord_bomber: 2 }, air: true },
-    { id: 'apx_synth_1', side: 'apex', kind: 'synth', name: '联合体第1合成人小队', region: 'union_airbase', roster: { apex_bulwark: 2, apex_mage: 2, apex_commander: 1 } },
-    { id: 'apx_synth_2', side: 'apex', kind: 'synth', name: '联合体第2合成人小队', region: 'south_city', roster: { apex_bulwark: 2, apex_mage: 2, apex_commander: 1 } },
-    { id: 'apx_robot_1', side: 'apex', kind: 'robot', name: '联合体第1机器人兵团', region: 'riverport', roster: { apex_robot: 8, apex_scout_robot: 2, apex_support_robot: 2 } },
-    { id: 'apx_robot_2', side: 'apex', kind: 'robot', name: '联合体第2机器人兵团', region: 'west_port', roster: { apex_robot: 8, apex_scout_robot: 2, apex_support_robot: 2 } },
-    { id: 'apx_angel', side: 'apex', kind: 'angel', name: '天使之羽', region: 'union_airbase', roster: { apex_vanguard_strategic: 1 }, air: true, special: 'angel' }
+    { id: 'imp_mech_1', side: 'concord', kind: 'mech', name: '帝国第1机械化营', region: SM.cityCells.jiamusi, roster: { concord_ifv: 3, concord_rifle: 3, concord_cmd: 1, concord_heavy: 1 } },
+    { id: 'imp_inf_1', side: 'concord', kind: 'infantry', name: '帝国第1步兵营', region: SM.cityCells.suihua, roster: { concord_rifle: 6, concord_heavy: 2 } },
+    { id: 'imp_mech_2', side: 'concord', kind: 'mech', name: '帝国第2机械化营', region: SM.cityCells.mudanjiang, roster: { concord_ifv: 3, concord_rifle: 3, concord_cmd: 1, concord_heavy: 1 } },
+    { id: 'imp_inf_2', side: 'concord', kind: 'infantry', name: '帝国第2步兵营', region: SM.cityCells.jixi, roster: { concord_rifle: 6, concord_heavy: 2 } },
+    { id: 'imp_fighter', side: 'concord', kind: 'fighter', name: '帝国第1战斗机编队', region: SM.cityCells.jiamusi, roster: { concord_spacefighter: 3 }, air: true },
+    { id: 'imp_bomber', side: 'concord', kind: 'bomber', name: '帝国第1轰炸机编队', region: SM.cityCells.mudanjiang, roster: { concord_bomber: 2 }, air: true },
+    { id: 'apx_synth_1', side: 'apex', kind: 'synth', name: '联合体第1合成人小队', region: SM.cityCells.harbin, roster: { apex_bulwark: 2, apex_mage: 2, apex_commander: 1 } },
+    { id: 'apx_synth_2', side: 'apex', kind: 'synth', name: '联合体第2合成人小队', region: SM.cityCells.daqing, roster: { apex_bulwark: 2, apex_mage: 2, apex_commander: 1 } },
+    { id: 'apx_robot_1', side: 'apex', kind: 'robot', name: '联合体第1机器人兵团', region: SM.cityCells.qiqihar, roster: { apex_robot: 8, apex_scout_robot: 2, apex_support_robot: 2 } },
+    { id: 'apx_robot_2', side: 'apex', kind: 'robot', name: '联合体第2机器人兵团', region: SM.cityCells.heihe, roster: { apex_robot: 8, apex_scout_robot: 2, apex_support_robot: 2 } },
+    { id: 'apx_angel', side: 'apex', kind: 'angel', name: '天使之羽', region: SM.cityCells.harbin, roster: { apex_vanguard_strategic: 1 }, air: true, special: 'angel' }
   ];
 
   var DATA = {
     id: 'strategic',
     name: '战略模式 · 北境战役',
-    maxRounds: 10,
-    vpToWin: 24,
+    maxRounds: 12,
+    vpToWin: 30,
     startRound: 1,
     regions: REGIONS,
     edges: edges,
@@ -216,6 +140,8 @@
 
   global.STRATEGIC_DATA = DATA;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
 
 
 

@@ -1,4 +1,4 @@
-/* 星海推演 · 战略模式第一版：区域节点战区图
+﻿/* 星海推演 · 战略模式第一版：区域节点战区图
  * 玩家控制战区部队与空军/天使投入；战术层由 SGBattle 自动打，每战略回合推进一个战术回合。
  */
 (function (root) {
@@ -653,8 +653,11 @@
     regionIndex: regionIndex, waterAdj: waterAdj, landAdjToWater: landAdjToWater, terrainCost: terrainCost, edgeCost: edgeCost,
     describe: describe, log: log,
     // 测试/调试用（界面不调用）：检验战残与滞空结算
-    _applyTransportRule: applyTransportRule, _endAirTurn: endAirTurn, _applyRostersFromBattle: applyRostersFromBattle
+    _applyTransportRule: applyTransportRule, _endAirTurn: endAirTurn, _applyRostersFromBattle: applyRostersFromBattle,
+    _edgeCost: edgeCost, _terrainCost: terrainCost
   };
   root.SG = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
