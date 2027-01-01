@@ -62,7 +62,7 @@
         break;
       }
       if (!r || !r.ok) break;
-      (state.log || []).slice(before).forEach(function (le) { logs.push({ type: le.type || 'info', text: le.text || '', round: le.round || startRound }); });
+      (state.log || []).slice(before).forEach(function (le) { logs.push({ type: le.type || 'info', text: le.text || '', compact: le.compact || '', round: le.round || startRound }); });
     }
     battle.rounds++;
     battle.lastLogs = logs;

@@ -1,4 +1,4 @@
-/* 星海推演 · 战略模式界面（独立页面；不依赖主界面 UI） */
+﻿/* 星海推演 · 战略模式界面（独立页面；不依赖主界面 UI） */
 (function (global) {
   'use strict';
   var SG = global.SG;
@@ -301,7 +301,7 @@
       h += '<div class="sg-battle"><div class="sg-battle-head"><span><b>' + esc(g.regions[b.regionId] ? g.regions[b.regionId].name : b.regionId) + '</b> · 自动战斗</span><span class="sg-muted">第 ' + b.rounds + ' / ' + b.maxRounds + ' 战术回合</span></div>' +
         '<div class="sg-battle-meta">黑棱地面 ' + gc.concord + ' 个单位 · 高萌地面 ' + gc.apex + ' 个单位' + (b.attacker ? ' · 进攻方：' + sideShort(b.attacker) : '') + '</div>';
       if (last && last.logs && last.logs.length) {
-        h += '<details><summary>查看最近一轮战况（' + last.logs.length + ' 条）</summary><div class="sg-battle-logs">' + last.logs.slice(-18).map(function (le) { return '<div>' + esc(le.text || '') + '</div>'; }).join('') + '</div></details>';
+        h += '<details><summary>查看最近一轮战况（' + last.logs.length + ' 条）</summary><div class="sg-battle-logs">' + last.logs.slice(-18).map(function (le) { return '<div>' + esc(le.compact || le.text || '') + '</div>'; }).join('') + '</div></details>';
       }
       h += '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-sm" data-view-battle="' + esc(b.id) + '">查看战术沙盘</button></div></div>';
     });
@@ -364,7 +364,7 @@
       '<div class="sg-viewer-head"><div><div class="sg-kicker">' + esc(kicker) + '</div><h2>' + esc(title) + '</h2><div class="sg-muted">' + esc(note || '') + '</div></div><button type="button" class="sg-btn" data-close="1">关闭</button></div>' +
       '<div class="sg-viewer-stats"><span class="sg-side-badge concord">黑棱 ' + cnt.concord + ' 个单位</span><span class="sg-side-badge apex">高萌 ' + cnt.apex + ' 个单位</span><span class="sg-muted">' + (state.round ? '第 ' + state.round + ' 回合' : '') + '</span></div>' +
       '<div class="sg-viewer-map">' + viewerMapHtml(state, arenaId) + '</div>' +
-      '<div class="sg-viewer-logs">' + (logs && logs.length ? logs.slice(-32).map(function (le) { return '<div>' + esc(le.text || '') + '</div>'; }).join('') : '<div class="sg-empty">暂无战况日志。</div>') + '</div>' +
+      '<div class="sg-viewer-logs">' + (logs && logs.length ? logs.slice(-32).map(function (le) { return '<div>' + esc(le.compact || le.text || '') + '</div>'; }).join('') : '<div class="sg-empty">暂无战况日志。</div>') + '</div>' +
       '</div>';
   }
 
@@ -613,6 +613,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

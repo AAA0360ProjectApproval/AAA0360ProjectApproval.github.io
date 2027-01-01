@@ -3151,7 +3151,24 @@
       else if (result.knockback.immune) txt += '【击退：' + centerTarget.name + ' 免疫击退】';
       else txt += '【击退：' + centerTarget.name + ' 前方受阻，未能移动】';
     }
-    _log(state, txt, { type: opts.overwatch ? 'overwatch' : 'attack', side: attacker.side });
+    // 界面显示用的短日志：只留掷骰与毁伤；完整机制说明仍保留在 txt 里（测试/调试用）。
+    var compactTxt = ffPrefix + (opts.overwatch ? '【警戒】' : '') + attacker.name + ' 用「' + weapon.name + '」攻击 ' + centerTarget.name +
+      '：命中 ' + hits + '/' + shots + '（' + chance + '%，掷 ' + _v2RollsText(rolls) + '）';
+    if (deflected) compactTxt += '【刀劈】';
+    if (wideAny) compactTxt += '【广域护盾】';
+    if (direct.shieldDamage > 0 || direct.hpDamage > 0 || direct.killed) {
+      compactTxt += ' → ' + (direct.shieldDamage > 0 ? '护盾-' + direct.shieldDamage + ' ' : '') + (direct.hpDamage > 0 ? 'HP-' + direct.hpDamage : '') + (direct.killed ? ' 击毁' : '');
+    } else if (hits > 0) compactTxt += ' → 无伤';
+    if (splashOrder.length) {
+      compactTxt += '；溅射：' + splashOrder.map(function (e) {
+        var s = e.name + ' 掷 ' + _v2RollsText(e.rolls) + (e.hits > 0 ? ' 命中' : ' 未中');
+        if (e.shieldDamage > 0 || e.hpDamage > 0 || e.killed) {
+          s += ' → ' + (e.shieldDamage > 0 ? '护盾-' + e.shieldDamage + ' ' : '') + (e.hpDamage > 0 ? 'HP-' + e.hpDamage : '') + (e.killed ? ' 击毁' : '');
+        }
+        return s;
+      }).join('；');
+    }
+    _log(state, txt, { type: opts.overwatch ? 'overwatch' : 'attack', side: attacker.side, compact: compactTxt });
     _applyRecoil(state, attacker, centerTarget, weapon, result);
     if (weapon.entangle && directHits > 0 && centerTarget && centerTarget.hp > 0 && attacker.hp > 0 && centerTarget.side !== attacker.side) {
       if (!centerTarget.entangledBy) centerTarget.entangledBy = [];

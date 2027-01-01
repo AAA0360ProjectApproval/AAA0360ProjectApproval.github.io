@@ -223,7 +223,7 @@
       }
       if (!r || !r.ok) break;
       var after = (state.log || []).slice(before);
-      after.forEach(function (le) { logs.push({ type: le.type || 'info', text: le.text || '', round: le.round || startRound }); });
+      after.forEach(function (le) { logs.push({ type: le.type || 'info', text: le.text || '', compact: le.compact || '', round: le.round || startRound }); });
     }
     battle.rounds++;
     // 防止没有推进：强行结束该回合（战略层会按战力判撤退）
