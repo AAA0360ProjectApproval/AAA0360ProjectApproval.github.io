@@ -98,8 +98,8 @@
       (nBattles ? '<span class="sg-stat" style="color:#ffd7a1;border-color:rgba(246,196,83,.35)">交战中 <b>' + nBattles + '</b></span>' : '');
     var btn = $('sg-end-turn');
     if (btn) {
-      btn.disabled = !!g.winner || g.phase !== 'player';
-      btn.textContent = g.winner ? '战役结束' : (g.phase === 'player' ? '结束本回合' : '自动战斗中…');
+      btn.disabled = !!g.winner || g.phase !== 'player' || !!ST.animating;
+      btn.textContent = ST.animating ? '结算动画中…' : (g.winner ? '战役结束' : (g.phase === 'player' ? '结束本回合' : '自动战斗中…'));
     }
   }
 
@@ -622,7 +622,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat21';
+    var q = 'battle-view.html?v=0.75.0-strat22';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -726,7 +726,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat21';
+    var q = 'battle-view.html?v=0.75.0-strat22';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -1074,7 +1074,7 @@
     }
     renderTop(); renderLayerBar(); renderMap(); renderSelected(); renderRoster(); renderBombard(); renderBattles(); renderOrbital(); renderLog();
     centerMapOnOwn();
-    if (g.winner && !ST.overShown) { ST.overShown = true; showVictory(); }
+    if (g.winner && !ST.overShown && !ST.animating) { ST.overShown = true; showVictory(); }
   }
 
   /* ============================== 交互 ============================== */
@@ -1192,7 +1192,8 @@
       tok.style.left = (pts[0].x / GEO.mapW * 100).toFixed(2) + '%';
       tok.style.top = (pts[0].y / GEO.mapH * 100).toFixed(2) + '%';
       layer.appendChild(tok);
-      items.push({ el: tok, pts: pts, delay: Math.min(idx * 22, 180), dur: Math.max(620, Math.min(1500, 560 + (pts.length - 1) * 140)) });
+      // v3.5：平移放慢（约 1.5–3.2 秒；路程越长越慢），让“从哪走到哪”看得清。
+      items.push({ el: tok, pts: pts, delay: Math.min(idx * 32, 260), dur: Math.max(1500, Math.min(3200, 1000 + (pts.length - 1) * 360)) });
     });
     if (!items.length) { done(); return; }
     // 先把旧位置上的棋子藏起来（避免“旧棋子 + 移动棋子”同屏），选中高亮也清掉。
@@ -1230,22 +1231,93 @@
     }
     raf(frame);
   }
+  // 双剑图标（两把独立剑；CSS 分别做“抬起变大 → 相交并快速缩回”）
+  function swordSvg(cls) {
+    return '<svg class="sg-sword ' + cls + '" viewBox="0 0 20 64" aria-hidden="true">' +
+      '<path d="M10 1 L14.5 10 L13.2 38 L6.8 38 L5.5 10 Z" fill="#eaf3ff" stroke="#0b1626" stroke-width="1.1" stroke-linejoin="round"/>' +
+      '<path d="M10 4 L11.8 11 L11.1 35 L8.9 35 L8.2 11 Z" fill="rgba(255,255,255,.35)"/>' +
+      '<rect x="3.4" y="38" width="13.2" height="3.4" rx="1.3" fill="#f6c453" stroke="#0b1626" stroke-width=".8"/>' +
+      '<rect x="8.6" y="41.2" width="2.8" height="14" rx="1" fill="#8a5a2b" stroke="#0b1626" stroke-width="0.8"/>' +
+      '<circle cx="10" cy="57" r="2.6" fill="#f6c453" stroke="#0b1626" stroke-width=".8"/>' +
+      '</svg>';
+  }
+  // 双剑动画的格子如果不在当前视野里，先把地图滚过去（不改变缩放/布局）。
+  function ensureRegionVisible(rid) {
+    var wrap = $('sg-map-scroll'), map = $('sg-map');
+    if (!wrap || !map || !GEO) return;
+    var gr = GEO.regions[rid]; if (!gr || !gr.centroid) return;
+    var mr = map.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    if (!mr.width || !mr.height) return;
+    var px = mr.left + gr.centroid.x / GEO.mapW * mr.width;
+    var py = mr.top + gr.centroid.y / GEO.mapH * mr.height;
+    var margin = 80;
+    if (px < wr.left + margin || px > wr.right - margin || py < wr.top + margin || py > wr.bottom - margin) {
+      wrap.scrollLeft += px - (wr.left + wr.width / 2);
+      wrap.scrollTop += py - (wr.top + wr.height / 2);
+    }
+  }
+  // 打起来的格子逐个播放：高亮该格 → 两把剑抬起变大 → 相交并快速缩回 → 下一个。
+  function playBattleAnimations(regions, done) {
+    var g = ST.game, map = $('sg-map');
+    if (!g || !map || !GEO || !regions || !regions.length) { done(); return; }
+    var layer = document.createElement('div');
+    layer.className = 'sg-battle-anim-layer';
+    map.appendChild(layer);
+    var idx = 0;
+    function step() {
+      if (idx >= regions.length) {
+        if (layer.parentNode) layer.parentNode.removeChild(layer);
+        done();
+        return;
+      }
+      var rid = regions[idx++];
+      var regEl = map.querySelector('.sg-territory[data-region="' + rid + '"]');
+      var gr = GEO.regions[rid];
+      if (!regEl || !gr || !gr.centroid) { step(); return; }
+      ensureRegionVisible(rid);
+      regEl.classList.add('sg-battle-flash');
+      var wrap = document.createElement('div');
+      wrap.className = 'sg-battle-swords';
+      wrap.style.left = (gr.centroid.x / GEO.mapW * 100).toFixed(2) + '%';
+      wrap.style.top = ((gr.centroid.y + 6) / GEO.mapH * 100).toFixed(2) + '%';
+      wrap.innerHTML = swordSvg('sg-sword-l') + swordSvg('sg-sword-r');
+      layer.appendChild(wrap);
+      global.setTimeout(function () {
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        regEl.classList.remove('sg-battle-flash');
+        global.setTimeout(step, 90);
+      }, 1060);
+    }
+    step();
+  }
   function endTurn() {
     var g = ST.game; if (!g || g.winner || g.phase !== 'player' || ST.animating) return;
     var btn = $('sg-end-turn'); if (btn) btn.disabled = true;
     ST.selected = null; ST.trainMode = null;
     var r = SG.endTurn(g);
     var anim = Array.isArray(g.moveAnim) ? g.moveAnim.slice() : [];
-    g.moveAnim = [];
+    var battles = Array.isArray(g.battleAnim) ? g.battleAnim.slice() : [];
+    g.moveAnim = []; g.battleAnim = [];
     var finish = function () {
       ST.animating = false;
       renderAll();
       if (r && r.winner) toast('战役结束：' + sideName(r.winner) + ' 获胜。');
     };
+    var startBattle = function (alreadyRendered) {
+      if (battles.length && !prefersReducedMotion()) {
+        ST.animating = true;
+        // 先重绘最终局面（棋子到位、战斗卡出现），再叠双剑/高亮动画；胜利弹窗延后到动画结束。
+        if (!alreadyRendered) renderAll();
+        playBattleAnimations(battles, finish);
+      } else finish();
+    };
     if (anim.length && !prefersReducedMotion()) {
       ST.animating = true;
-      playMoveAnimation(anim, finish);
-    } else finish();
+      playMoveAnimation(anim, function () {
+        renderAll();               // 平移结束：先落定最终局面，再播战斗动画
+        startBattle(true);
+      });
+    } else startBattle(false);
   }
   function onLayer(layer) {
     var g = ST.game; if (!g) return;
@@ -1400,6 +1472,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

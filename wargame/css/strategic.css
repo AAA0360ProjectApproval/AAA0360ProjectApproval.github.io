@@ -166,6 +166,33 @@
 .sg-move-token.side-concord { border-color: rgba(76, 201, 255, .9); color: #b9eeff; box-shadow: 0 2px 10px rgba(0, 0, 0, .5), 0 0 8px rgba(76, 201, 255, .35); }
 .sg-move-token.side-apex { border-color: rgba(255, 92, 157, .9); color: #ffd0e2; box-shadow: 0 2px 10px rgba(0, 0, 0, .5), 0 0 8px rgba(255, 92, 157, .35); }
 .sg-move-token.air::before { content: '✈ '; opacity: .8; }
+/* 战斗格高亮 + 双剑动画（v3.5） */
+.sg-battle-anim-layer { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; }
+.sg-battle-swords { position: absolute; width: 0; height: 0; pointer-events: none; }
+/* 注意：.sg-map svg 是给大地图用的（inset:0 / width:100% / z-index:1），会把剑 SVG 也拉满整图；这里用更高优先级压回去。 */
+.sg-battle-swords .sg-sword { position: absolute; inset: auto; left: -11px; top: -36px; width: 22px; height: 72px; z-index: auto; transform-origin: 50% 55%; pointer-events: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .75)); }
+.sg-sword-l { animation: sgSwordL 1s cubic-bezier(.25, .7, .3, 1) both; }
+.sg-sword-r { animation: sgSwordR 1s cubic-bezier(.25, .7, .3, 1) both; }
+@keyframes sgSwordL {
+  0% { opacity: 0; transform: translate(-15px, 14px) rotate(-68deg) scale(.55); }
+  10% { opacity: 1; }
+  46% { opacity: 1; transform: translate(-11px, -14px) rotate(-55deg) scale(1.72); }
+  62% { opacity: 1; transform: translate(0px, 0px) rotate(-45deg) scale(1.02); }
+  70% { opacity: 1; transform: translate(0px, 0px) rotate(-45deg) scale(1); }
+  86% { opacity: 1; transform: translate(0px, 0px) rotate(-45deg) scale(1); }
+  100% { opacity: 0; transform: translate(0px, 0px) rotate(-45deg) scale(1); }
+}
+@keyframes sgSwordR {
+  0% { opacity: 0; transform: translate(15px, 14px) rotate(68deg) scale(.55); }
+  10% { opacity: 1; }
+  46% { opacity: 1; transform: translate(11px, -14px) rotate(55deg) scale(1.72); }
+  62% { opacity: 1; transform: translate(0px, 0px) rotate(45deg) scale(1.02); }
+  70% { opacity: 1; transform: translate(0px, 0px) rotate(45deg) scale(1); }
+  86% { opacity: 1; transform: translate(0px, 0px) rotate(45deg) scale(1); }
+  100% { opacity: 0; transform: translate(0px, 0px) rotate(45deg) scale(1); }
+}
+.sg-territory.sg-battle-flash .sg-poly { stroke: #ffd36b !important; stroke-width: 5px !important; filter: drop-shadow(0 0 9px rgba(255, 190, 80, .95)) drop-shadow(0 0 20px rgba(255, 120, 40, .6)); }
+.sg-territory.sg-battle-flash .sg-border { stroke: #ffd36b !important; stroke-width: 3px !important; }
 .sg-map-legend .lg.terrain-plains { background: #223d33; }
 .sg-map-legend .lg.terrain-forest { background: #17382a; }
 .sg-map-legend .lg.terrain-mountain { background: #38342c; }

@@ -1532,6 +1532,8 @@
     st.phase = 'ai';
     aiTurn(st);               // AI 只看当前局面下指令，看不到玩家刚下的行军终点
     resolveMovement(st);      // 双方同时沿最短路行军；相遇/同格/撞上战斗 → 停下开打（含建战斗/加入战斗）
+    // v3.5：本回合所有要打起来的格子（移动后、战斗推进前）；UI 用来轮流播放高亮+双剑动画。
+    st.battleAnim = (st.battles || []).map(function (b) { return b.regionId; });
     aiOrbitalBombard(st, st.aiSide);
     advanceBattles(st);
     autoHeal(st);
