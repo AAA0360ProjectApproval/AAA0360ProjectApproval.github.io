@@ -688,6 +688,7 @@
     if (!st) return;
     // 0) 已在战术战场中的空军若下达了飞离指令：先收走它在旧战场的战术单位（幸存者回编制）
     var leavingAir = {};
+    var moveAnim = [];
     st.formations.forEach(function (f) {
       if (f.alive && f.air && f.kind !== 'bomber' && f.inBattle && f.dest) { removeAirFromBattle(st, f); leavingAir[f.id] = true; }
     });
@@ -761,6 +762,13 @@
         f.fromRegion = rec.start; f.region = finalRid; f.movedThisRound = true;
         if (f.air) f.grounded = false; // 起飞/转场后不再算停场（否则会被“机场被占”误伤，轰炸机也会一直挂 grounded）
         else f.lastLand = finalRid;
+        // v3.3 地图移动动画：记录本回合实际经过的路径（起点→终点各格中心），供 UI 平移部队图标。
+        var seg = [rec.start];
+        if (rec.path && rec.path.length) {
+          var fi = rec.path.lastIndexOf(finalRid);
+          seg = fi >= 0 ? rec.path.slice(0, fi + 1) : [rec.start, finalRid];
+        } else seg = [rec.start, finalRid];
+        if (seg.length >= 2) moveAnim.push({ id: f.id, side: f.side, name: f.name, kind: f.kind, air: !!f.air, from: rec.start, to: finalRid, path: seg, mode: rec.mode || 'move' });
       }
       if (rec.stop) cancelOrder(st, f.id);
       else if (f.dest && finalRid === f.dest) cancelOrder(st, f.id);
@@ -777,9 +785,10 @@
     // 4b 两栖订单（一步）在结算末尾执行
     embarkOrders.forEach(function (f) {
       if (!f.alive || !f.dest) return;
-      var dest = f.dest;
+      var dest = f.dest, oldRegion = f.region;
       var r = move(st, f.id, dest);
       if (!r || !r.ok) { cancelOrder(st, f.id); log(st, f.name + ' 的两栖移动未能执行', { type: 'move', side: f.side }); }
+      else if (f.region !== oldRegion) moveAnim.push({ id: f.id, side: f.side, name: f.name, kind: f.kind, air: false, from: oldRegion, to: f.region, path: [oldRegion, f.region], mode: 'embark' });
     });
     // 5) 加入已有战斗（地面从己方一侧入场；空军走 addAirFormation）
     st.battles.slice().forEach(function (b) {
@@ -799,6 +808,8 @@
     });
     // 6) 本回合新相遇的区域自动建战斗
     createBattles(st);
+    // 7) 给 UI 的行军动画数据（只包含本回合真正移动过的部队；移动结束后清空）
+    st.moveAnim = moveAnim;
   }
   function sabotageRail(st, fid, key) {
     var f = formationById(st, fid);

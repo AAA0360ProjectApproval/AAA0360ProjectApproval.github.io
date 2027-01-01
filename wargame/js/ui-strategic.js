@@ -10,7 +10,7 @@
   var BASE = global.WG_CONTENT;
   var ST = {
     game: null, selected: null, reach: {}, overShown: false, toastTimer: null, trainMode: null,
-    overlay: null, frameReady: false, layerBusy: false
+    overlay: null, frameReady: false, layerBusy: false, animating: false
   };
   var GEO = null;
   var KIND_LABEL = { infantry: '步兵营', mech: '机械化营', fighter: '战斗机编队', bomber: '轰炸机编队', synth: '合成人小队', robot: '机器人兵团', angel: '天使之羽' };
@@ -622,7 +622,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat19';
+    var q = 'battle-view.html?v=0.75.0-strat20';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -726,7 +726,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat19';
+    var q = 'battle-view.html?v=0.75.0-strat20';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -1165,13 +1165,87 @@
     var r = SG.repairRail(g, f.id, key);
     if (r && r.ok) { toast('铁路已修复。'); renderAll(); } else toast((r && r.error) || '无法修复铁路。');
   }
+  function prefersReducedMotion() {
+    try { return !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
+  // 移动阶段：把本回合真正移动过的部队棋子从旧格沿路径平移到新格；动画结束后再整体重绘最终局面。
+  function playMoveAnimation(anim, done) {
+    var g = ST.game, map = $('sg-map');
+    if (!g || !map || !GEO || !anim || !anim.length) { done(); return; }
+    var nowFn = function () { return (global.performance && global.performance.now) ? global.performance.now() : Date.now(); };
+    var raf = global.requestAnimationFrame ? function (cb) { return global.requestAnimationFrame(cb); } : function (cb) { return setTimeout(cb, 16); };
+    var layer = document.createElement('div');
+    layer.className = 'sg-move-anim-layer';
+    var items = [];
+    anim.forEach(function (a, idx) {
+      var pts = [];
+      (a.path || []).forEach(function (rid) {
+        var gr = GEO.regions[rid];
+        if (gr && gr.centroid) pts.push({ x: gr.centroid.x, y: gr.centroid.y + Math.max(20, GEO.R * 0.68) });
+      });
+      if (pts.length < 2) return;
+      var f = SG.formationById(g, a.id);
+      var tok = document.createElement('div');
+      tok.className = 'sg-move-token side-' + esc(a.side) + (a.air ? ' air' : '');
+      tok.textContent = f ? shortName(f) : (a.name || a.id);
+      tok.style.zIndex = String(10 + idx);
+      tok.style.left = (pts[0].x / GEO.mapW * 100).toFixed(2) + '%';
+      tok.style.top = (pts[0].y / GEO.mapH * 100).toFixed(2) + '%';
+      layer.appendChild(tok);
+      items.push({ el: tok, pts: pts, delay: Math.min(idx * 22, 180), dur: Math.max(620, Math.min(1500, 560 + (pts.length - 1) * 140)) });
+    });
+    if (!items.length) { done(); return; }
+    // 先把旧位置上的棋子藏起来（避免“旧棋子 + 移动棋子”同屏），选中高亮也清掉。
+    anim.forEach(function (a) {
+      try {
+        var old = map.querySelectorAll('[data-unit="' + a.id + '"]');
+        Array.prototype.forEach.call(old, function (el) { el.style.visibility = 'hidden'; });
+      } catch (e) {}
+    });
+    var sel = map.querySelectorAll('.sg-unit.selected');
+    Array.prototype.forEach.call(sel, function (el) { el.classList.remove('selected'); });
+    map.appendChild(layer);
+    var t0 = nowFn();
+    function frame() {
+      var elapsed = nowFn() - t0, allDone = true;
+      items.forEach(function (it) {
+        var p = (elapsed - it.delay) / it.dur;
+        if (p < 0) p = 0;
+        if (p > 1) p = 1;
+        if (p < 1) allDone = false;
+        var e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        var seg = e * (it.pts.length - 1), i = Math.floor(seg);
+        if (i >= it.pts.length - 1) i = it.pts.length - 2;
+        var q = seg - i;
+        var x = it.pts[i].x + (it.pts[i + 1].x - it.pts[i].x) * q;
+        var y = it.pts[i].y + (it.pts[i + 1].y - it.pts[i].y) * q;
+        it.el.style.left = (x / GEO.mapW * 100).toFixed(2) + '%';
+        it.el.style.top = (y / GEO.mapH * 100).toFixed(2) + '%';
+      });
+      if (!allDone) raf(frame);
+      else global.setTimeout(function () {
+        if (layer.parentNode) layer.parentNode.removeChild(layer);
+        done();
+      }, 90);
+    }
+    raf(frame);
+  }
   function endTurn() {
-    var g = ST.game; if (!g || g.winner || g.phase !== 'player') return;
+    var g = ST.game; if (!g || g.winner || g.phase !== 'player' || ST.animating) return;
     var btn = $('sg-end-turn'); if (btn) btn.disabled = true;
     ST.selected = null; ST.trainMode = null;
     var r = SG.endTurn(g);
-    if (r && r.winner) toast('战役结束：' + sideName(r.winner) + ' 获胜。');
-    renderAll();
+    var anim = Array.isArray(g.moveAnim) ? g.moveAnim.slice() : [];
+    g.moveAnim = [];
+    var finish = function () {
+      ST.animating = false;
+      renderAll();
+      if (r && r.winner) toast('战役结束：' + sideName(r.winner) + ' 获胜。');
+    };
+    if (anim.length && !prefersReducedMotion()) {
+      ST.animating = true;
+      playMoveAnimation(anim, finish);
+    } else finish();
   }
   function onLayer(layer) {
     var g = ST.game; if (!g) return;
@@ -1232,6 +1306,7 @@
   function bind() {
     global.addEventListener('message', onFrameMessage);
     document.addEventListener('click', function (e) {
+      if (ST.animating) return; // 行军动画播放中：暂时不接受操作，避免旧 DOM/新状态错位
       var t = e.target;
       var layerBtn = t.closest('[data-layer]');
       if (layerBtn) { onLayer(layerBtn.getAttribute('data-layer')); return; }
@@ -1300,6 +1375,7 @@
       if (reg) { onRegionClick(reg.getAttribute('data-region')); return; }
     });
     document.addEventListener('keydown', function (e) {
+      if (ST.animating) return;
       if (e.key === 'Escape') {
         if (ST.overlay) { closeOverlay(); return; }
         var m = $('sg-modal');
@@ -1324,6 +1400,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

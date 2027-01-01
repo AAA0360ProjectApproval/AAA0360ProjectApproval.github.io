@@ -1,4 +1,4 @@
-﻿/* 星海推演 · 战略模式第一版界面 */
+/* 星海推演 · 战略模式第一版界面 */
 .sg-body { background: radial-gradient(1200px 700px at 20% -10%, #10223d 0%, #04080f 60%); color: var(--text); }
 .sg-app { min-height: 100vh; display: flex; flex-direction: column; }
 .sg-top { display: flex; align-items: center; gap: 18px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: rgba(5, 11, 21, .88); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 20; }
@@ -160,6 +160,12 @@
 .sg-unit-group .sg-unit.side-concord { border-color: rgba(76, 201, 255, .7); }
 .sg-unit-group .sg-unit.side-apex { border-color: rgba(255, 92, 157, .7); }
 .sg-unit-group .sg-unit.selected { background: rgba(246, 196, 83, .22); border-color: #f6c453; color: #fff3cf; }
+/* 移动阶段：单位图标沿路径平移 */
+.sg-move-anim-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; }
+.sg-move-token { position: absolute; transform: translate(-50%, -50%); padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(190, 210, 235, .55); background: rgba(5, 11, 21, .94); color: var(--text); font-size: 10px; line-height: 1.35; white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, .5), 0 0 0 1px rgba(0, 0, 0, .25); pointer-events: none; will-change: left, top; }
+.sg-move-token.side-concord { border-color: rgba(76, 201, 255, .9); color: #b9eeff; box-shadow: 0 2px 10px rgba(0, 0, 0, .5), 0 0 8px rgba(76, 201, 255, .35); }
+.sg-move-token.side-apex { border-color: rgba(255, 92, 157, .9); color: #ffd0e2; box-shadow: 0 2px 10px rgba(0, 0, 0, .5), 0 0 8px rgba(255, 92, 157, .35); }
+.sg-move-token.air::before { content: '✈ '; opacity: .8; }
 .sg-map-legend .lg.terrain-plains { background: #223d33; }
 .sg-map-legend .lg.terrain-forest { background: #17382a; }
 .sg-map-legend .lg.terrain-mountain { background: #38342c; }
