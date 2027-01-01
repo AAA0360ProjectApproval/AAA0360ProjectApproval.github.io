@@ -310,6 +310,45 @@
     });
     return afs[0];
   }
+  function regionHasEnemy(st, rid, side) {
+    return aliveGroundAt(st, rid).some(function (g) { return g.side !== side; }) || aliveAirAt(st, rid).some(function (g) { return g.side !== side; });
+  }
+  // 战斗结束时，败方空军撤往最近己方机场（不能留在敌军头顶）；没有机场就坠毁；天使之羽可退往最近的己方/中立陆地。
+  function retreatAirFromBattle(st, f, curRegion) {
+    var idx = regionIndex(), ra = idx.byId[curRegion];
+    var best = null, bestD = Infinity;
+    friendlyAirfields(st, f.side).forEach(function (id) {
+      if (id === curRegion) return;
+      var rr = idx.byId[id]; if (!rr || !ra) return;
+      var d = Math.abs(rr.x - ra.x) + Math.abs(rr.y - ra.y);
+      if (d < bestD) { bestD = d; best = id; }
+    });
+    if (best) {
+      f.region = best; f.grounded = true; f.loiter = f.maxLoiter;
+      log(st, f.name + ' 从 ' + st.regions[curRegion].name + ' 撤往 ' + st.regions[best].name, { type: 'battle', side: f.side });
+      return true;
+    }
+    if (f.kind === 'angel') {
+      var b2 = null, bd2 = Infinity;
+      Object.keys(st.regions).forEach(function (id) {
+        if (id === curRegion) return;
+        if (st.owner[id] === (f.side === 'concord' ? 'apex' : 'concord')) return;
+        var rr = idx.byId[id]; if (!rr || !ra) return;
+        var d = Math.abs(rr.x - ra.x) + Math.abs(rr.y - ra.y);
+        if (d < bd2) { bd2 = d; b2 = id; }
+      });
+      if (b2) {
+        f.region = b2; f.grounded = false; f.loiter = 0;
+        log(st, f.name + ' 从 ' + st.regions[curRegion].name + ' 撤往 ' + st.regions[b2].name, { type: 'battle', side: f.side });
+        return true;
+      }
+      log(st, f.name + ' 战败后无处可退，留在 ' + st.regions[curRegion].name, { type: 'battle', side: f.side });
+      return false;
+    }
+    f.alive = false; f.units = []; f.roster = {}; f.inBattle = null; f.grounded = false;
+    log(st, f.name + ' 战败后没有可用机场，坠毁', { type: 'battle', side: f.side });
+    return false;
+  }
   function removeAirFromBattle(st, f) {
     if (!f.inBattle) return;
     var b = st.battles.filter(function (x) { return x.id === f.inBattle; })[0];
@@ -709,12 +748,22 @@
         else log(st, f.name + ' 从 ' + st.regions[b.regionId].name + ' 撤离至 ' + st.regions[dest].name + '（双方均退出）', { type: 'battle', side: f.side });
       }
     });
-    // 空军：战斗结束后回到所在区域；若区域是己方机场则降落/重置滞空
+    // 空军：败方先撤离（不能留在敌军头顶）；胜方/天使留下，机场安全时降落
     (b.airFormations || []).forEach(function (id) {
       var f = formationById(st, id);
       if (!f || !f.alive) return;
+      if (winner && f.side !== winner) {
+        f.inBattle = null;
+        retreatAirFromBattle(st, f, b.regionId);
+      }
+    });
+    (b.airFormations || []).forEach(function (id) {
+      var f = formationById(st, id);
+      if (!f || !f.alive) return;
+      if (winner && f.side !== winner) return;
       f.inBattle = null;
-      if (f.kind !== 'angel' && friendlyAirfield(st, f.region, f.side)) { f.grounded = true; f.loiter = f.maxLoiter; }
+      var enemyHere = regionHasEnemy(st, b.regionId, f.side);
+      if (f.kind !== 'angel' && friendlyAirfield(st, f.region, f.side) && !enemyHere) { f.grounded = true; f.loiter = f.maxLoiter; }
     });
     // 战斗结果写入日志
     var regionName = st.regions[b.regionId].name;
@@ -759,21 +808,24 @@
     st.formations.forEach(function (f) {
       if (!f.alive || !f.air || f.kind === 'angel') return;
       if (f.grounded) { f.loiter = f.maxLoiter; return; }
-      if (!f.inBattle && friendlyAirfield(st, f.region, f.side)) { f.grounded = true; f.loiter = f.maxLoiter; return; }
+      if (!f.inBattle && !regionHasEnemy(st, f.region, f.side) && friendlyAirfield(st, f.region, f.side)) { f.grounded = true; f.loiter = f.maxLoiter; return; }
+      var hadLoiter = f.loiter;
       var dec = 1 + (f.foughtThisRound ? 1 : 0);
       f.loiter -= dec;
       if (f.loiter <= 0) {
-        if (friendlyAirfield(st, f.region, f.side)) {
-          // 在己方机场上空：降落，结束本次出击
-          if (f.inBattle) removeAirFromBattle(st, f);
+        if (f.inBattle) {
+          // 滞空耗尽，但所在机场上空还有战斗/敌军：不能安全降落（否则会出现“敌机停在天使面前却从战场消失”）。
+          // 继续留在战斗中、仍在战术地图里，直到战斗结束或被打掉。
+          if (hadLoiter > 0) log(st, f.name + ' 滞空耗尽，但' + st.regions[f.region].name + '仍有敌军，无法降落，继续留在战斗中', { type: 'battle', side: f.side, regionId: f.region });
+          f.loiter = 0;
+          return;
+        }
+        if (friendlyAirfield(st, f.region, f.side) && !regionHasEnemy(st, f.region, f.side)) {
+          // 在己方机场上空且无敌军：降落，结束本次出击
           f.grounded = true; f.loiter = f.maxLoiter;
           log(st, f.name + ' 滞空耗尽，降落在 ' + st.regions[f.region].name, { type: 'battle', side: f.side });
         } else {
-          if (f.inBattle) {
-            var b = st.battles.filter(function (x) { return x.id === f.inBattle; })[0];
-            if (b) { SGB.removeFormation(b, f.id); var bi = b.airFormations.indexOf(f.id); if (bi >= 0) b.airFormations.splice(bi, 1); }
-          }
-          f.alive = false; f.inBattle = null;
+          f.alive = false; f.inBattle = null; f.grounded = false; f.units = []; f.roster = {};
           log(st, f.name + ' 滞空耗尽、未能返航，坠毁', { type: 'battle', side: f.side });
         }
       }
