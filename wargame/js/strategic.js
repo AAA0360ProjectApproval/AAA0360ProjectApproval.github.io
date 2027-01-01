@@ -283,6 +283,7 @@
   function embark(st, fid, waterId) {
     var f = formationById(st, fid);
     if (!f || !f.alive || f.air || f.acted || f.inBattle || f.mode !== 'land') return { ok: false, error: '这支部队不能登船' };
+    if (f.dest) cancelOrder(st, f.id);
     var ws = waterAdj(st, f.region);
     if (!ws.length) return { ok: false, error: '这里不邻水' };
     var wid = waterId && ws.indexOf(waterId) >= 0 ? waterId : ws[0];
@@ -374,35 +375,78 @@
       if (f.grounded) f.loiter = f.maxLoiter;
     });
   }
-  function aiTurn(st) {
-    var side = st.aiSide;
+  function aiBomberTarget(st, f) {
+    var byReg = {};
+    st.formations.forEach(function (g) {
+      if (!g.alive || g.side === f.side || g.air) return;
+      if (st.battles.some(function (b) { return b.regionId === g.region; })) return;
+      var reg = st.regions[g.region]; if (!reg || reg.terrain === 'water') return;
+      var e = byReg[g.region] || (byReg[g.region] = { reg: reg, n: 0, units: 0 });
+      e.n++; e.units += (Array.isArray(g.units) ? g.units.length : 0);
+    });
+    var best = null, bestScore = -1e9;
+    var enemyAngels = st.formations.filter(function (g) { return g.alive && g.air && g.kind === 'angel' && g.side !== f.side; });
+    Object.keys(byReg).forEach(function (rid) {
+      if (rid === f.region) return;
+      var p = airPathPlan(st, f, rid); if (!p) return;
+      var e = byReg[rid];
+      var sc = (e.reg.vp || 0) * 2.2 + (e.reg.airfield ? 1.0 : 0) + (e.reg.port ? 0.4 : 0) + Math.min(5, e.n) * 0.9 + Math.min(10, e.units) * 0.08 - p.cost * 0.03;
+      // AI 只知道天使当前所在格（不知道玩家刚下的指令）：航路经过天使所在格就重罚，避免送机。
+      var danger = false;
+      enemyAngels.forEach(function (a) { if (p.path.indexOf(a.region) >= 0) danger = true; });
+      if (danger) sc -= 100;
+      // 目标格有敌方战斗机/天使也危险（投弹时会被拦截）；轻度扣分。
+      var airThreat = st.formations.filter(function (g) { return g.alive && g.air && g.side !== f.side && g.region === rid; }).length;
+      sc -= airThreat * 4;
+      if (sc > bestScore) { bestScore = sc; best = rid; }
+    });
+    return best;
+  }
+  function aiBomberActions(st, side) {
+    if (!root.SGBomber) return;
+    var bombers = st.formations.filter(function (f) { return f.alive && f.side === side && f.kind === 'bomber' && !f.acted; });
+    bombers.forEach(function (f) {
+      if (f.inBattle) return;
+      try {
+        var res = root.SGBomber.aiStrike ? root.SGBomber.aiStrike(st, f.id) : null;
+        if (res && res.ok) return;
+      } catch (e) {
+        log(st, 'AI 轰炸机结算异常：' + (e && e.message || e), { type: 'error', side: side });
+      }
+      if (f.acted) return;
+      if (!f.dest) {
+        var tgt = aiBomberTarget(st, f);
+        if (tgt) planOrder(st, f.id, tgt);
+      }
+    });
+  }
+  function aiPlanSide(st, side) {
+    // 轰炸机：到位先考虑投弹（已到位就炸；没到位就规划目标）。再给没有行军指令的部队下指令。
+    aiBomberActions(st, side);
     st.formations.slice().forEach(function (f) {
       if (!f.alive || f.side !== side || f.acted) return;
-      if (f.inBattle && !f.air) return;
+      if (f.dest) return;           // 已有行军目标：自动继续，不重新下指令
+      if (f.inBattle) return;       // 正在交战：不能下移动指令
+      if (f.kind === 'bomber') return;
       if (f.air) aiAirMove(st, f);
       else aiGroundMove(st, f);
     });
   }
+  function aiTurn(st) { aiPlanSide(st, st.aiSide); }
   function aiAirMove(st, f) {
-    // 有战斗：优先飞往战斗区；但滞空见底且还在战斗中就先返航
-    if (f.inBattle) {
-      if (f.kind !== 'angel' && f.loiter <= 1) {
-        var af = nearestAirfield(st, f);
-        if (af) move(st, f.id, af);
-      }
-      return;
-    }
+    // 空军沿最短空中路线一回合飞抵任意区域；有战斗就飞往战斗区，滞空见底则返航。
+    if (!f || f.inBattle || f.kind === 'bomber') return;
     var battles = st.battles;
     if (battles.length) {
       var b = battles[0];
       if (f.kind === 'angel' || f.loiter > 1 || f.grounded) {
-        var r = reachable(st, f.id);
-        if (r[b.regionId]) { move(st, f.id, b.regionId); return; }
+        planOrder(st, f.id, b.regionId);
+        return;
       }
     }
     if (!f.grounded && f.loiter <= 1) {
       var af2 = nearestAirfield(st, f);
-      if (af2 && af2 !== f.region) move(st, f.id, af2);
+      if (af2 && af2 !== f.region) planOrder(st, f.id, af2);
     }
   }
   function railKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
@@ -456,10 +500,311 @@
     log(st, f.name + ' 从 ' + st.regions[from].name + ' 乘火车沿铁路线机动至 ' + st.regions[destId].name, { type: 'move', side: f.side, rail: true });
     return { ok: true, regionId: destId };
   }
+  // ===================== v3：隐藏行军指令 / 多回合行军 / 同时结算 =====================
+  // 双方都只下“终点”指令（可点全图任意区域）；等双方行动完，部队按各自速度沿最短路同时走，
+  // 在本回合走到的路段上相遇（同格）、或停在同一格、或撞上已开打的战斗，就在那一格停下开打。
+  // 空军仍是一回合飞抵任意区域（沿最短空中路线）；轰炸机不进入战斗，天使与轰炸机路径相遇时只掉一架。
+  function pathFromPrev(prev, start, dest) {
+    if (dest === start) return [start];
+    var p = [dest], cur = dest, guard = 0;
+    while (cur !== start) {
+      cur = prev[cur];
+      if (cur == null || guard++ > 400) return null;
+      p.unshift(cur);
+    }
+    return p;
+  }
+  function groundDijkstra(st, f) {
+    var idx = regionIndex(), adj = idx.adj, start = f.region, regs = idx.byId;
+    var dist = {}, prev = {};
+    if (!regs[start] || regs[start].terrain === 'water') return { dist: dist, prev: prev };
+    dist[start] = 0;
+    var open = [start];
+    while (open.length) {
+      open.sort(function (a, b) { return dist[a] - dist[b]; });
+      var cur = open.shift();
+      (adj[cur] || []).forEach(function (e) {
+        var to = e.to, tr = regs[to];
+        if (!tr || tr.terrain === 'water' || e.type === 'water') return;
+        var c = edgeCost(f.kind, e.type, tr.terrain);
+        if (!isFinite(c)) return;
+        var nd = dist[cur] + c;
+        if (!(to in dist) || nd < dist[to] - 1e-9) {
+          dist[to] = nd; prev[to] = cur;
+          if (open.indexOf(to) < 0) open.push(to);
+        }
+      });
+    }
+    return { dist: dist, prev: prev };
+  }
+  function edgeTypeBetween(a, b) {
+    var es = regionIndex().adj[a] || [];
+    for (var i = 0; i < es.length; i++) if (es[i].to === b) return es[i].type || 'plain';
+    return 'plain';
+  }
+  function groundPathPlan(st, f, destId) {
+    if (!st.regions[destId] || st.regions[destId].terrain === 'water') return null;
+    var gd = groundDijkstra(st, f);
+    if (!(destId in gd.dist)) return null;
+    var path = pathFromPrev(gd.prev, f.region, destId);
+    if (!path) return null;
+    return { path: path, cost: gd.dist[destId] };
+  }
+  function airPathPlan(st, f, destId) {
+    var idx = regionIndex(), start = f.region;
+    if (!idx.byId[start] || !idx.byId[destId]) return null;
+    if (start === destId) return { path: [start], cost: 0 };
+    var prev = {}, seen = {}, open = [start];
+    seen[start] = 1;
+    while (open.length) {
+      var cur = open.shift();
+      if (cur === destId) break;
+      (idx.adj[cur] || []).forEach(function (e) {
+        var to = e.to;
+        if (seen[to]) return;
+        seen[to] = 1; prev[to] = cur; open.push(to);
+      });
+    }
+    if (!seen[destId]) return null;
+    var path = pathFromPrev(prev, start, destId);
+    if (!path) return null;
+    return { path: path, cost: path.length - 1 };
+  }
+  function railPathPlan(st, f, destId) {
+    if (!f || f.air || f.side !== 'concord' || f.mode !== 'land') return null;
+    if (!railStation(st, f.region) || !railStation(st, destId)) return null;
+    if (f.region === destId) return { path: [f.region], cost: 0 };
+    var adj = {};
+    (DATA.railEdges || []).forEach(function (e) {
+      if ((st.railStatus[railKey(e.a, e.b)] || 'intact') !== 'intact') return;
+      (adj[e.a] = adj[e.a] || []).push(e.b);
+      (adj[e.b] = adj[e.b] || []).push(e.a);
+    });
+    var prev = {}, seen = {}, open = [f.region];
+    seen[f.region] = 1;
+    while (open.length) {
+      var cur = open.shift();
+      if (cur === destId) break;
+      (adj[cur] || []).forEach(function (n) {
+        if (seen[n]) return;
+        seen[n] = 1; prev[n] = cur; open.push(n);
+      });
+    }
+    if (!seen[destId]) return null;
+    var path = pathFromPrev(prev, f.region, destId);
+    if (!path) return null;
+    return { path: path, cost: path.length - 1 };
+  }
+  function cancelOrder(st, fid) {
+    var f = formationById(st, fid);
+    if (!f) return;
+    f.dest = null; f.orderMode = null; f.orderPath = null; f.orderCost = 0;
+  }
+  // 下达/改写行军指令：返回 {ok, path, cost, mode}；不会立即改位置，等双方行动完同时结算。
+  function planOrder(st, fid, destId, opts) {
+    opts = opts || {};
+    var f = formationById(st, fid);
+    if (!f || !f.alive) return { ok: false, error: '部队不存在' };
+    if (f.acted) return { ok: false, error: '这支部队本回合已经行动过' };
+    if (f.inBattle && (!f.air || f.kind === 'bomber')) return { ok: false, error: '这支部队正在交战，不能下达移动指令' };
+    if (!st.regions[destId]) return { ok: false, error: '目标区域不存在' };
+    if (destId === f.region) { cancelOrder(st, fid); return { ok: true, cancel: true, regionId: destId }; }
+    var mode = opts.mode || 'move';
+    if (mode === 'train') {
+      var tp = railPathPlan(st, f, destId);
+      if (!tp) return { ok: false, error: '铁路不通或不在此站' };
+      f.dest = destId; f.orderMode = 'train'; f.orderPath = tp.path; f.orderCost = tp.cost;
+      return { ok: true, regionId: destId, mode: 'train', path: tp.path, cost: tp.cost };
+    }
+    if (f.mode === 'embarked') {
+      var rr = reachable(st, f.id)[destId];
+      if (!rr) return { ok: false, error: '两栖部队只能移动到相邻水域/岸边' };
+      f.dest = destId; f.orderMode = 'embark'; f.orderPath = [f.region, destId]; f.orderCost = 1;
+      return { ok: true, regionId: destId, mode: 'embark', path: [f.region, destId], cost: 1 };
+    }
+    var plan = f.air ? airPathPlan(st, f, destId) : groundPathPlan(st, f, destId);
+    if (!plan) return { ok: false, error: '无法抵达该区域' };
+    f.dest = destId; f.orderMode = 'move'; f.orderPath = plan.path; f.orderCost = plan.cost;
+    return { ok: true, regionId: destId, mode: 'move', path: plan.path, cost: plan.cost };
+  }
+  function orderPlanFor(st, f) {
+    if (!f || !f.dest) return null;
+    var mode = f.orderMode || 'move';
+    if (mode === 'embark') return { mode: 'embark', path: [f.region, f.dest], cost: 1, speed: 1 };
+    if (mode === 'train') {
+      var tp = railPathPlan(st, f, f.dest);
+      if (!tp) return null;
+      return { mode: 'train', path: tp.path, cost: tp.cost, speed: tp.cost || 1 };
+    }
+    if (f.air) {
+      var ap = airPathPlan(st, f, f.dest);
+      if (!ap) return null;
+      return { mode: 'air', path: ap.path, cost: ap.cost, speed: ap.cost || 1 };
+    }
+    var gp = groundPathPlan(st, f, f.dest);
+    if (!gp) return null;
+    return { mode: 'ground', path: gp.path, cost: gp.cost, speed: MP[f.kind] || 2 };
+  }
+  function orderCum(st, f, plan) {
+    var cum = [0], i;
+    if (plan.mode === 'ground') {
+      for (i = 1; i < plan.path.length; i++) {
+        var a = plan.path[i - 1], b = plan.path[i];
+        var tr = st.regions[b];
+        var c = tr ? edgeCost(f.kind, edgeTypeBetween(a, b), tr.terrain) : 1;
+        if (!isFinite(c)) c = 1;
+        cum.push(cum[i - 1] + c);
+      }
+    } else {
+      for (i = 1; i < plan.path.length; i++) cum.push(i);
+    }
+    return cum;
+  }
+  function pathPos(path, cum, t) {
+    var i = 0;
+    for (var k = 1; k < path.length; k++) { if (cum[k] <= t + 1e-9) i = k; else break; }
+    return path[i];
+  }
+  function airRouteForEncounter(st, f) {
+    if (!f || !f.alive || !f.air) return [];
+    if (f.inBattle || !f.dest) return [f.region];
+    var p = airPathPlan(st, f, f.dest);
+    return p ? p.path : [f.region];
+  }
+  // 天使与轰炸机航路相遇：不战斗，天使不受影响，轰炸机直接少一架（继续向目标前进）。
+  function bomberLoseOneLocal(st, f, by) {
+    if (!f || !f.alive || f.kind !== 'bomber') return 0;
+    if (!Array.isArray(f.units)) { if (SGB && SGB.ensureFormationUnits) SGB.ensureFormationUnits(f); else f.units = []; }
+    if (!f.units.length) { f.alive = false; f.dest = null; f.orderMode = null; f.orderPath = null; return 0; }
+    f.units.pop();
+    if (SGB && SGB.syncRosterFromUnits) SGB.syncRosterFromUnits(f); else f.roster = {};
+    var left = f.units.length;
+    if (!left) { f.alive = false; f.units = []; f.roster = {}; f.dest = null; f.orderMode = null; f.orderPath = null; f.orderCost = 0; }
+    f.foughtThisRound = true;
+    log(st, f.name + ' 在航路上遭遇' + (by || '天使之羽') + '，损失 1 架（剩余 ' + left + ' 架）；' + (by || '天使之羽') + ' 不受影响，' + (left ? '轰炸机继续前进。' : '轰炸机编队全灭。'), { type: 'bomb', side: f.side });
+    return left;
+  }
+  function resolveMovement(st) {
+    if (!st) return;
+    // 0) 已在战术战场中的空军若下达了飞离指令：先收走它在旧战场的战术单位（幸存者回编制）
+    var leavingAir = {};
+    st.formations.forEach(function (f) {
+      if (f.alive && f.air && f.kind !== 'bomber' && f.inBattle && f.dest) { removeAirFromBattle(st, f); leavingAir[f.id] = true; }
+    });
+    // 1) 天使 vs 轰炸机：路径/同格相遇 → 不战斗，天使不受影响，轰炸机少一架继续
+    var bombers = st.formations.filter(function (f) { return f.alive && f.kind === 'bomber'; });
+    var angels = st.formations.filter(function (f) { return f.alive && f.air && f.kind === 'angel'; });
+    bombers.forEach(function (b) {
+      angels.forEach(function (a) {
+        if (!b.alive || a.side === b.side) return;
+        var ap = airRouteForEncounter(st, a), bp = airRouteForEncounter(st, b);
+        if (ap.some(function (rid) { return bp.indexOf(rid) >= 0; })) bomberLoseOneLocal(st, b, a.name);
+      });
+    });
+    // 2) 规划本回合路线（所有人都从当前格同时起步）
+    var existingBattle = {};
+    st.battles.forEach(function (b) { existingBattle[b.regionId] = b; });
+    var records = [], maxT = 0, embarkOrders = [];
+    st.formations.forEach(function (f) {
+      if (!f.alive) return;
+      var rec = { f: f, start: f.region, path: [f.region], cum: [0], speed: 0, moveT: 0, mode: null, dest: f.dest || null, inBattle: f.inBattle || null, isBomber: f.kind === 'bomber', leaving: !!leavingAir[f.id], stop: null, pos: f.region };
+      if (rec.inBattle) { records.push(rec); return; }
+      if (f.dest) {
+        var plan = orderPlanFor(st, f);
+        if (!plan) {
+          cancelOrder(st, f.id);
+          log(st, f.name + ' 的行军路线受阻，原地待命', { type: 'move', side: f.side });
+          records.push(rec); return;
+        }
+        if (plan.mode === 'embark') { embarkOrders.push(f); records.push(rec); return; }
+        rec.mode = plan.mode; rec.path = plan.path; rec.cum = orderCum(st, f, plan);
+        rec.speed = plan.speed;
+        rec.moveT = plan.mode === 'ground' ? Math.min(plan.speed, rec.cum[rec.cum.length - 1]) : rec.cum[rec.cum.length - 1];
+        if (rec.moveT > maxT) maxT = rec.moveT;
+      }
+      records.push(rec);
+    });
+    // 3) 0.5 回合步长的同时移动；相遇/撞上战斗就停在该格
+    var events = {}, step = 0.5;
+    for (var t = 0; t <= maxT + 1e-9; t += step) {
+      records.forEach(function (rec) {
+        if (rec.stop) { rec.pos = rec.stop; return; }
+        if (rec.inBattle) { rec.pos = rec.start; return; }
+        rec.pos = pathPos(rec.path, rec.cum, Math.min(t, rec.moveT));
+      });
+      // 3a 进入已有战斗格 → 停在那里（之后加入战斗）
+      records.forEach(function (rec) {
+        if (rec.stop || rec.inBattle || rec.isBomber) return;
+        if (rec.leaving && rec.pos === rec.start) return; // 刚从旧战场起飞离场：不把它当场按回原战斗
+        if (existingBattle[rec.pos]) rec.stop = rec.pos;
+      });
+      // 3b 新相遇：非轰炸机，未停，同格双方都有 → 建立新战斗格；之后到场的单位也停/加入
+      var groups = {};
+      records.forEach(function (rec) {
+        if (rec.stop || rec.inBattle || rec.isBomber) return;
+        (groups[rec.pos] = groups[rec.pos] || []).push(rec);
+      });
+      Object.keys(groups).forEach(function (rid) {
+        if (existingBattle[rid]) return;
+        var list = groups[rid];
+        if (events[rid]) { list.forEach(function (rec) { rec.stop = rid; }); return; }
+        var hasC = list.some(function (rec) { return rec.f.side === 'concord'; });
+        var hasA = list.some(function (rec) { return rec.f.side === 'apex'; });
+        if (hasC && hasA) { events[rid] = true; list.forEach(function (rec) { rec.stop = rid; }); }
+      });
+    }
+    // 4) 落位、清/保留指令、写日志
+    records.forEach(function (rec) {
+      var f = rec.f;
+      var finalRid = rec.inBattle ? rec.start : (rec.stop || rec.pos);
+      if (finalRid !== rec.start) {
+        f.fromRegion = rec.start; f.region = finalRid; f.movedThisRound = true;
+        if (f.air) f.grounded = false; // 起飞/转场后不再算停场（否则会被“机场被占”误伤，轰炸机也会一直挂 grounded）
+        else f.lastLand = finalRid;
+      }
+      if (rec.stop) cancelOrder(st, f.id);
+      else if (f.dest && finalRid === f.dest) cancelOrder(st, f.id);
+      if (finalRid !== rec.start) {
+        if (f.air) log(st, f.name + ' 飞抵 ' + st.regions[finalRid].name, { type: 'move', side: f.side });
+        else if (rec.mode === 'train') log(st, f.name + ' 从 ' + st.regions[rec.start].name + ' 乘火车机动至 ' + st.regions[finalRid].name, { type: 'move', side: f.side, rail: true });
+        else log(st, f.name + ' 从 ' + st.regions[rec.start].name + ' 行军至 ' + st.regions[finalRid].name + (f.dest ? '（继续向 ' + st.regions[f.dest].name + ' 行军）' : ''), { type: 'move', side: f.side });
+      }
+      if (f.dest && finalRid !== f.dest && !rec.stop) {
+        var np = orderPlanFor(st, f);
+        if (np) { f.orderPath = np.path; f.orderCost = np.cost; } else cancelOrder(st, f.id);
+      }
+    });
+    // 4b 两栖订单（一步）在结算末尾执行
+    embarkOrders.forEach(function (f) {
+      if (!f.alive || !f.dest) return;
+      var dest = f.dest;
+      var r = move(st, f.id, dest);
+      if (!r || !r.ok) { cancelOrder(st, f.id); log(st, f.name + ' 的两栖移动未能执行', { type: 'move', side: f.side }); }
+    });
+    // 5) 加入已有战斗（地面从己方一侧入场；空军走 addAirFormation）
+    st.battles.slice().forEach(function (b) {
+      st.formations.forEach(function (f) {
+        if (!f.alive || f.kind === 'bomber' || f.region !== b.regionId || f.inBattle) return;
+        if (f.air) {
+          var n = SGB.addAirFormation(b, f);
+          f.inBattle = b.id; f.grounded = false; f.foughtThisRound = true;
+          if (b.airFormations.indexOf(f.id) < 0) b.airFormations.push(f.id);
+          log(st, f.name + ' 加入 ' + st.regions[b.regionId].name + ' 的战斗' + (n > 0 ? '' : '（未找到落点）'), { type: 'battle', side: f.side, regionId: b.regionId });
+        } else {
+          if (SGB.addGroundFormation) SGB.addGroundFormation(b, f);
+          f.inBattle = b.id; f.foughtThisRound = true;
+          log(st, f.name + ' 加入 ' + st.regions[b.regionId].name + ' 的战斗', { type: 'battle', side: f.side, regionId: b.regionId });
+        }
+      });
+    });
+    // 6) 本回合新相遇的区域自动建战斗
+    createBattles(st);
+  }
   function sabotageRail(st, fid, key) {
     var f = formationById(st, fid);
     if (!f || !f.alive) return { ok: false, error: '部队不存在' };
     if (f.side !== 'apex' || f.air || f.mode !== 'land' || f.inBattle || f.acted) return { ok: false, error: '这支部队不能破坏铁路' };
+    if (f.dest) cancelOrder(st, f.id);
     var adj = railAdjacent(st, f.region);
     var e = adj.filter(function (x) { return x.key === key; })[0];
     if (!e) return { ok: false, error: '这里没有可破坏的铁路' };
@@ -473,6 +818,7 @@
     var f = formationById(st, fid);
     if (!f || !f.alive) return { ok: false, error: '部队不存在' };
     if (f.side !== 'concord' || !f.railEngineer || f.mode !== 'land' || f.inBattle || f.acted) return { ok: false, error: '只有帝国铁道工兵营能修复铁路' };
+    if (f.dest) cancelOrder(st, f.id);
     var adj = railAdjacent(st, f.region);
     var e = adj.filter(function (x) { return x.key === key; })[0];
     if (!e) return { ok: false, error: '这里没有可修复的铁路' };
@@ -517,18 +863,28 @@
       var damaged = railAdjacent(st, f.region, 'damaged');
       if (damaged.length) { if (repairRail(st, f.id, damaged[0].key).ok) return; }
     }
-    var r = reachable(st, f.id);
-    var dests = Object.keys(r);
+    // v3：任意区域都可以作为行军终点（多回合自动沿最短路走）；AI 也只看当前位置，不看玩家指令。
+    var gd = groundDijkstra(st, f);
+    var dests = Object.keys(gd.dist);
     if (!dests.length) return;
-    // 帝国 AI 还会考虑乘火车（连通的任一车站）
     var cands = {};
-    dests.forEach(function (to) { cands[to] = { cost: r[to].cost || 0, train: false }; });
+    dests.forEach(function (to) {
+      if (to === f.region) return;
+      var path = pathFromPrev(gd.prev, f.region, to);
+      if (!path) return;
+      cands[to] = { cost: gd.dist[to] || 0, train: false, path: path };
+    });
+    // 帝国 AI 还会考虑乘火车（连通的任一车站）
     if (f.side === 'concord' && !f.inBattle) {
       var tr = trainReachable(st, f.id);
       Object.keys(tr).forEach(function (to) {
         if (!st.regions[to]) return;
         if (cands[to]) cands[to].train = true;
-        else cands[to] = { cost: 0, train: true };
+        else {
+          // 火车：沿完整铁路；用站间跳数估算成本
+          var rp = railPathPlan(st, f, to);
+          cands[to] = { cost: rp ? rp.cost : 0, train: true, path: rp ? rp.path : [to] };
+        }
       });
     }
     var cur = f.region;
@@ -546,6 +902,8 @@
       var owner = st.owner[to];
       var friendHere = false, friendCount = 0;
       aliveGroundAt(st, to).forEach(function (g) { if (g.side === f.side) { friendCount++; friendHere = true; } });
+      // 反堆叠：把“已经在开往该格的友军”也算进去（AI 知道自己人的命令；不知道敌军的）。
+      st.formations.forEach(function (g) { if (g !== f && g.alive && g.side === f.side && g.region !== to && g.dest === to) friendCount++; });
       var score = 0;
       if (reg.vp) {
         if (owner === f.side) {
@@ -574,16 +932,14 @@
       // 反堆叠：目标格已有友军时重罚（每多一支更贵）；原地已有 2 支以上也鼓励分流。
       // 这样“一大群人去挤同一个城市”会被自然拆开；要地由 1–2 支守/攻，其余分头去别的要点。
       if (to !== cur && friendCount > 0) score -= 6 + friendCount * 7;
-      else if (to === cur && friendCount > 1) score -= (friendCount - 1) * 3;
+      else if (to === cur && friendCount > 1) score -= 12 + (friendCount - 2) * 9; // 原地 3 支以上重罚，逼多余部队去别处
       score -= (cands[to].cost || 0) * 0.25;
       if (to === cur) score += 0.2;
       if (score > bestScore) { bestScore = score; best = to; bestMode = cands[to].train ? 'train' : 'move'; }
     });
     if (best && best !== f.region) {
-      if (bestMode === 'train') {
-        var trr = trainMove(st, f.id, best);
-        if (!trr || !trr.ok) move(st, f.id, best);
-      } else move(st, f.id, best);
+      var po = planOrder(st, f.id, best, bestMode === 'train' ? { mode: 'train' } : undefined);
+      if ((!po || !po.ok) && bestMode === 'train') planOrder(st, f.id, best);
     }
   }
   function createBattles(st) {
@@ -591,7 +947,8 @@
     regions.forEach(function (rid) {
       if (battleAt(st, rid)) return;
       var ground = aliveGroundAt(st, rid);
-      var air = aliveAirAt(st, rid);
+      // v3：轰炸机是战略打击单位，不进入任何战术战斗/战术地图
+      var air = aliveAirAt(st, rid).filter(function (f) { return f.kind !== 'bomber'; });
       if (!ground.length && !air.length) return;
       var sides = {};
       ground.concat(air).forEach(function (f) { sides[f.side] = (sides[f.side] || 0) + 1; });
@@ -620,7 +977,7 @@
   function ensureAirInBattles(st) {
     st.battles.slice().forEach(function (b) {
       st.formations.forEach(function (f) {
-        if (!f.alive || !f.air || f.region !== b.regionId || f.inBattle || f.side === undefined) return;
+        if (!f.alive || !f.air || f.kind === 'bomber' || f.region !== b.regionId || f.inBattle || f.side === undefined) return;
         var n = SGB.addAirFormation(b, f);
         f.inBattle = b.id;
         f.grounded = false;
@@ -797,7 +1154,7 @@
   }
   function ensureAirInBattle(st, b) {
     st.formations.forEach(function (f) {
-      if (!f.alive || !f.air || f.region !== b.regionId || f.inBattle) return;
+      if (!f.alive || !f.air || f.kind === 'bomber' || f.region !== b.regionId || f.inBattle) return;
       var n = SGB.addAirFormation(b, f);
       f.inBattle = b.id; f.grounded = false; f.foughtThisRound = true;
       if (b.airFormations.indexOf(f.id) < 0) b.airFormations.push(f.id);
@@ -806,7 +1163,8 @@
   }
   function endAirTurn(st) {
     st.formations.forEach(function (f) {
-      if (!f.alive || !f.air || f.kind === 'angel') return;
+      // 轰炸机是战略打击单位：不参与战术战斗，也不按战术滞空规则迫降/坠毁（由移动与轰炸节奏约束）
+      if (!f.alive || !f.air || f.kind === 'angel' || f.kind === 'bomber') return;
       if (f.grounded) { f.loiter = f.maxLoiter; return; }
       if (!f.inBattle && !regionHasEnemy(st, f.region, f.side) && friendlyAirfield(st, f.region, f.side)) { f.grounded = true; f.loiter = f.maxLoiter; return; }
       var hadLoiter = f.loiter;
@@ -1159,8 +1517,8 @@
   function endTurn(st) {
     if (st.winner || st.phase !== 'player') return { ok: false, error: '当前不能结束回合' };
     st.phase = 'ai';
-    aiTurn(st);
-    createBattles(st);
+    aiTurn(st);               // AI 只看当前局面下指令，看不到玩家刚下的行军终点
+    resolveMovement(st);      // 双方同时沿最短路行军；相遇/同格/撞上战斗 → 停下开打（含建战斗/加入战斗）
     aiOrbitalBombard(st, st.aiSide);
     advanceBattles(st);
     autoHeal(st);
@@ -1199,12 +1557,9 @@
     return r;
   }
   function autoPlayer(st) {
-    // 测试/观战：玩家侧也用简单 AI 走一步；正常界面不调用。
+    // 测试/观战：玩家侧也用简单 AI 下指令；正常界面不调用。真正的移动由 endTurn 的 resolveMovement 同时结算。
     var side = st.playerSide;
-    st.formations.slice().forEach(function (f) {
-      if (!f.alive || f.side !== side || f.acted || f.inBattle) return;
-      if (f.air) aiAirMove(st, f); else aiGroundMove(st, f);
-    });
+    aiPlanSide(st, side);
     aiOrbitalBombard(st, side);
   }
   function describe(st, f) {
@@ -1215,6 +1570,7 @@
   }
   var api = {
     newGame: newGame, formationById: formationById, regionById: regionById, reachable: reachable, move: move, embark: embark,
+    planOrder: planOrder, cancelOrder: cancelOrder, resolveMovement: resolveMovement,
     endTurn: endTurn, aiTurn: aiTurn, autoPlayer: autoPlayer, createBattles: createBattles, advanceBattles: advanceBattles,
     autoHeal: autoHeal, orbitBombardInfo: orbitBombardInfo, orbitBombardTargets: orbitBombardTargets,
     scatterStateForFormation: scatterStateForFormation, bombard: bombard, aiOrbitalBombard: aiOrbitalBombard, terrainAiScore: terrainAiScore,

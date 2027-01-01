@@ -282,6 +282,21 @@
       if (!n) return;
       svg += '<text class="sg-seatag" x="' + (xs / n).toFixed(1) + '" y="' + (ys / n + 6).toFixed(1) + '" text-anchor="middle" pointer-events="none">' + esc(nm) + '</text>';
     });
+    // 己方行军路线与终点（双方指令互相隐藏：只画自己的；敌方指令不显示）
+    var routes = '';
+    (g.formations || []).forEach(function (f) {
+      if (!f.alive || f.side !== g.playerSide || !f.dest || !Array.isArray(f.orderPath) || f.orderPath.length < 2) return;
+      var pts = [];
+      f.orderPath.forEach(function (rid) { var gr = geo.regions[rid]; if (gr && gr.centroid) pts.push(gr.centroid); });
+      if (pts.length < 2) return;
+      var ptxt = pts.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ');
+      var last = pts[pts.length - 1];
+      routes += '<polyline class="sg-route-casing side-' + esc(f.side) + '" points="' + ptxt + '"/>' +
+        '<polyline class="sg-route side-' + esc(f.side) + '" points="' + ptxt + '"/>' +
+        '<circle class="sg-route-end side-' + esc(f.side) + '" cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="6"/>' +
+        '<circle class="sg-route-dot side-' + esc(f.side) + '" cx="' + last.x.toFixed(1) + '" cy="' + last.y.toFixed(1) + '" r="2"/>';
+    });
+    if (routes) svg += '<g class="sg-routes" pointer-events="none">' + routes + '</g>';
     // 城市名/图标/铁路站压在道路、铁路与区域大字之上
     svg += labelLayer;
     // 指北针
@@ -298,8 +313,8 @@
       var units = g.formations.filter(function (f) { return f.alive && f.region === r.id; });
       if (!units.length) return;
       units = units.filter(function (f) { return !f.air; }).concat(units.filter(function (f) { return f.air; }));
-      var reachHere = !!(ST.reach && ST.reach[r.id]);
-      var moveHint = reachHere ? ' · 点击移动至此' : '';
+      var canOrderHere = canOrderSelectedTo(r.id);
+      var moveHint = canOrderHere ? ' · 点击设行军终点' : '';
       // 同格部队太多时只摆前 3 支 + “+N”按钮：不再把整块地图盖满，底下的地块仍然能点到；
       // 全部部队可在“+N”列表里看/选（若当前已选部队可移动到该格，点 +N 也直接执行移动）。
       var MAX_CHIPS = 3;
@@ -365,13 +380,23 @@
     }
     var own = f.side === g.playerSide;
     var h = '<div class="sg-selected-head"><div><h3>' + esc(f.name) + '</h3><div class="sg-muted">' + esc(kindLabel(f.kind)) + ' · ' + (f.alive ? '存活' : '已损失') + '</div></div><span class="sg-side-badge ' + f.side + '">' + sideName(f.side) + '</span></div>';
+    var stateTxt;
+    if (f.kind === 'bomber') stateTxt = f.acted ? '本回合已行动' : '待命（可飞往任意区域；到位后可轰炸）';
+    else {
+      stateTxt = f.air ? (f.kind === 'angel' ? '单独行动 · 不受地形' : (f.grounded ? '停在机场' : '滞空 ' + f.loiter + ' / ' + f.maxLoiter)) : (f.mode === 'embarked' ? '两栖运兵船上' : '陆地');
+      stateTxt += f.acted ? ' · 本回合已行动' : (own ? ' · 可行动' : '');
+    }
     h += '<div class="sg-kv">' +
       '<span>位置</span><span>' + esc(g.regions[f.region] ? g.regions[f.region].name : '—') + (f.inBattle ? ' · <b style="color:#ffd7a1">交战中</b>' : '') + '</span>' +
       '<span>编制</span><span>' + esc(SG.describe(g, f) || '无') + '</span>' +
-      '<span>状态</span><span>' + (f.air ? (f.kind === 'angel' ? '单独行动 · 不受地形' : (f.grounded ? '停在机场' : '滞空 ' + f.loiter + ' / ' + f.maxLoiter)) : (f.mode === 'embarked' ? '两栖运兵船上' : '陆地')) + (f.acted ? ' · 本回合已行动' : (own ? ' · 可行动' : '')) + '</span>';
+      '<span>状态</span><span>' + esc(stateTxt) + '</span>';
     if (!f.air && f.fromRegion && f.fromRegion !== f.region) h += '<span>来路</span><span>' + esc(g.regions[f.fromRegion] ? g.regions[f.fromRegion].name : f.fromRegion) + '</span>';
     if (f.leftBehind) h += '<span>留战场</span><span>已留下 ' + f.leftBehind + ' 个步兵班</span>';
     h += '</div>';
+    if (own && f.dest) {
+      var odName = g.regions[f.dest] ? g.regions[f.dest].name : f.dest;
+      h += '<div class="sg-order"><b>行军目标：' + esc(odName) + '</b>' + (f.kind === 'bomber' ? '（本回合飞抵后可轰炸）' : '（每回合按速度沿最短路自动前进）') + ' <button type="button" class="sg-btn sg-btn-sm" data-cancel-order="' + esc(f.id) + '">取消指令</button></div>';
+    }
     // 健康与治疗提示
     var hi = healInfo(f);
     if (hi.total) {
@@ -395,17 +420,21 @@
       h += '<div class="sg-muted" style="margin-top:8px">这支部队已经损失。</div>';
     } else if (f.inBattle) {
       h += f.air
-        ? '<div class="sg-muted" style="margin-top:8px">这架空军正在战术战场中。可点击地图上的己方机场或其他区域，飞出战场；飞行会消耗本回合行动。</div>'
+        ? '<div class="sg-muted" style="margin-top:8px">这架空军正在战术战场中。可点击地图上任意区域下达飞离指令（双方同时结算）；也可以留在战场里继续打。</div>'
         : '<div class="sg-muted" style="margin-top:8px">地面部队正在交战；战斗结束前不能从战区图撤离。战斗每个战略回合自动推进一轮，最多 4 轮。</div>';
     } else if (f.acted) {
-      h += '<div class="sg-muted" style="margin-top:8px">本回合已行动；结束本回合后，对面会行动，然后双方自动结算战斗、治疗与轨道轰炸。</div>';
+      h += '<div class="sg-muted" style="margin-top:8px">本回合已行动；结束本回合后，双方按各自速度同时行军，然后自动结算战斗、治疗与轨道轰炸。</div>';
     } else if (f.air) {
-      h += '<div class="sg-muted" style="margin-top:8px">' + (f.kind === 'angel' ? '天使之羽可以飞到任意区域，并可进入已经开打的战术战场；同区域有敌机/敌军会开战。' : '战斗机/轰炸机可以飞到任意区域，并进入已经开打的战术战场；滞空会消耗，请注意返航。') + '</div>';
-      if (f.kind !== 'angel') h += '<div class="sg-muted">当前滞空 ' + f.loiter + ' / ' + f.maxLoiter + ' 回合；停在己方机场可以重置。</div>';
+      if (f.kind === 'bomber') {
+        h += '<div class="sg-muted" style="margin-top:8px">轰炸机可飞往任意区域（一回合飞抵）；飞到有地面部队的区域后，下回合可在侧栏选择“轰炸这片区域”。每架轰炸机可投一枚弹，落点数=架数；威力远小于轨道轰炸，只伤地面（含误伤友军）。投弹后会被该格专业防空武器和敌方战斗机/天使拦截；轰炸机不进入战斗，也不出现在战术地图里。与敌方天使之羽在路径上相遇时不战斗：天使不受影响，轰炸机少一架继续前进。</div>';
+      } else {
+        h += '<div class="sg-muted" style="margin-top:8px">' + (f.kind === 'angel' ? '天使之羽一回合可飞抵任意区域；与敌军相遇会开战，也会加入已开打的战斗。与轰炸机在路径/同格相遇时不战斗，直接击落一架轰炸机并继续。' : '战斗机一回合可飞抵任意区域；与敌军相遇会开战，也会加入已开打的战斗；滞空会消耗，请注意返航。') + '</div>';
+        if (f.kind !== 'angel') h += '<div class="sg-muted">当前滞空 ' + f.loiter + ' / ' + f.maxLoiter + ' 回合；停在己方机场可以重置。</div>';
+      }
     } else if (f.mode === 'embarked') {
-      h += '<div class="sg-muted" style="margin-top:8px">两栖运兵船上：点击相邻水域移动，或点击岸边区域卸船。卸船后本回合不能再行动。</div>';
+      h += '<div class="sg-muted" style="margin-top:8px">两栖运兵船上：点击相邻水域/岸边设移动终点，双方同时结算。</div>';
     } else {
-      h += '<div class="sg-muted" style="margin-top:8px">点击地图上的绿色高亮区域移动（公路更快；机械化过沼泽/森林/山地更慢；水域需要两栖）。</div>';
+      h += '<div class="sg-muted" style="margin-top:8px">点击地图任意区域设行军终点：双方都下令后，部队按各自速度沿最短路同时行军，可多回合自动继续。绿色是<b>本回合</b>可达范围；途中同格相遇、终点同格、或撞上已开打的战斗，就在那一格停下开打。</div>';
       var ws = SG.waterAdj(g, f.region);
       var wbuttons = ws.map(function (wid) { return '<button type="button" class="sg-btn" data-embark="' + esc(wid) + '">登船 → ' + esc(g.regions[wid].name) + '</button>'; }).join('');
       if (wbuttons) h += '<div class="sg-actions">' + wbuttons + '</div>';
@@ -428,6 +457,19 @@
             return '<button type="button" class="sg-btn sg-btn-sm" data-repair="' + esc(e.key) + '">修复 ' + esc(g.regions[e.a].name + '—' + g.regions[e.b].name) + '</button>';
           }).join('') + '</div>';
         }
+      }
+    }
+    // 轰炸机：到达目标格后，在这里进入“选落点”轰炸
+    if (own && f.alive && f.kind === 'bomber' && global.SGBomber) {
+      var bsi = null;
+      try { bsi = SGBomber.strikeInfo ? SGBomber.strikeInfo(g, f.id) : { ok: SGBomber.canStrike(g, f.id), count: SGBomber.count(f) }; } catch (e) { bsi = null; }
+      if (bsi && bsi.ok) {
+        var bN = bsi.count || SGBomber.count(f);
+        var hasEnemyGround = SG.aliveGroundAt(g, f.region).some(function (x) { return x.side !== f.side; });
+        h += '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-primary" data-bomber-strike="' + esc(f.id) + '">' + (hasEnemyGround ? '轰炸这片区域' : '轰炸这片区域（只有友军，会误伤）') + '（' + bN + ' 架 → 选 ' + bN + ' 个落点）</button></div>';
+      } else if (!f.acted) {
+        if (g.battles.some(function (b) { return b.regionId === f.region; })) h += '<div class="sg-muted" style="margin-top:6px">这片区域正在交战，轰炸机不能介入。</div>';
+        else h += '<div class="sg-muted" style="margin-top:6px">飞到有地面部队的区域后，下回合可以在这里选择“轰炸这片区域”。</div>';
       }
     }
     // 轨道轰炸入口（未参战的地面部队）
@@ -580,7 +622,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat15';
+    var q = 'battle-view.html?v=0.75.0-strat17';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -594,6 +636,11 @@
     try { var w = frame.contentWindow; if (!w) return true; return !w.document; } catch (e) { return true; }
   }
   // file:// 下父页面不能直接读 iframe 的 BattleView；自动退回 postMessage（离线双击也能用）。
+  function enterOverlayTarget(target) {
+    if (!target) return;
+    if (target.type === 'bomber') enterBomberTarget(target);
+    else enterBombardTarget(target);
+  }
   function onFrameMessage(ev) {
     var m = ev && ev.data; if (!m || typeof m !== 'object' || !m.type) return;
     var f = layerFrame();
@@ -602,7 +649,7 @@
       FRAME_READY = true;
       if (ST.overlay && ST.overlay.fallback && ST.overlay.pendingTarget) {
         var t = ST.overlay.pendingTarget; ST.overlay.pendingTarget = null;
-        setTimeout(function () { enterBombardTarget(t); }, 30);
+        setTimeout(function () { enterOverlayTarget(t); }, 30);
       }
       return;
     }
@@ -611,7 +658,12 @@
     else if (m.type === 'battleview:bombard') {
       if (ST.overlay.battleId) enterBombardTarget({ type: 'battle', id: ST.overlay.battleId, state: ST.overlay.state });
     } else if (m.type === 'battleview:pick') {
-      if (ST.overlay && ST.overlay.target) handleBombardPick(ST.overlay.target, m.x, m.y);
+      if (ST.overlay && ST.overlay.target) {
+        if (ST.overlay.target.type === 'bomber') handleBomberPick(ST.overlay.target, m.x, m.y);
+        else handleBombardPick(ST.overlay.target, m.x, m.y);
+      }
+    } else if (m.type === 'battleview:targetcancel') {
+      if (ST.overlay && ST.overlay.target && ST.overlay.target.type === 'bomber') closeOverlay();
     }
   }
   function openOverlay(state, opts) {
@@ -641,7 +693,7 @@
           }
         });
         if (opts.target) {
-          if (FRAME_READY) setTimeout(function () { enterBombardTarget(opts.target); }, 140);
+          if (FRAME_READY) setTimeout(function () { enterOverlayTarget(opts.target); }, 140);
           else ST.overlay.pendingTarget = opts.target;
         }
         return;
@@ -667,14 +719,14 @@
           toast('打开战斗界面失败：' + ((e && e.message) || e));
         }
         if (opts.target) {
-          setTimeout(function () { enterBombardTarget(opts.target); }, 60);
+          setTimeout(function () { enterOverlayTarget(opts.target); }, 60);
         }
       });
     }
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat15';
+    var q = 'battle-view.html?v=0.75.0-strat17';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -789,6 +841,78 @@
       if (stateChanged) { setTimeout(function () { enterBombardTarget(target); }, 30); }
       else if (bv && bv.setTargetHint) { try { bv.setTargetHint(targetBombardInfoText(target)); } catch (e) {} }
     }
+  }
+  /* ---------- 轰炸机：选多个落点（每架一枚），轰炸机不进战术图 ---------- */
+  function refreshOverlayState(state) {
+    var fb = !!(ST.overlay && ST.overlay.fallback);
+    var bv = battleView();
+    if (fb) postToFrame({ type: 'battleview:refresh', state: cloneForPost(state) });
+    else if (bv && bv.refresh) { try { bv.refresh(); } catch (e) {} }
+  }
+  function bomberTargetHint(target) {
+    var left = target.maxPoints - target.points.length;
+    return '选择落点 ' + target.points.length + '/' + target.maxPoints + '（每架轰炸机一枚；只伤地面；还剩 ' + left + ' 枚）';
+  }
+  function enterBomberTarget(target) {
+    var g = ST.game, ov = ST.overlay;
+    if (!g || !target || !ov) return;
+    var hint = bomberTargetHint(target);
+    if (ov.fallback) { postToFrame({ type: 'battleview:enter-target', label: '轰炸', hint: hint }); return; }
+    var bv = battleView();
+    if (!bv || !bv.enterTargetMode) { toast('战斗界面暂不支持选点，请刷新重试。'); return; }
+    try { if (bv.exitTargetMode) bv.exitTargetMode(); } catch (e) {}
+    bv.enterTargetMode({
+      hint: hint,
+      label: '轰炸',
+      onPick: function (x, y) { handleBomberPick(target, x, y); },
+      onCancel: function () { closeOverlay(); }
+    });
+  }
+  function startBomberStrike(fid) {
+    var g = ST.game, f = g && SG.formationById(g, fid);
+    if (!g || !f) return;
+    if (f.side !== g.playerSide) { toast('你只能指挥己方轰炸机。'); return; }
+    var SB = global.SGBomber;
+    if (!SB || !SB.canStrike) { toast('轰炸模块尚未就绪。'); return; }
+    if (!SB.canStrike(g, fid)) {
+      var info = SB.strikeInfo ? SB.strikeInfo(g, fid) : null;
+      toast((info && info.reason) || '现在不能轰炸这片区域。');
+      return;
+    }
+    var state = SB.scatterState(g, fid);
+    if (!state || !state.arenas || !state.arenas.tactical) { toast('无法生成轰炸目标地图。'); return; }
+    var count = SB.count(f), reg = g.regions[f.region];
+    openOverlay(state, {
+      kind: 'tactical', title: '轰炸 · ' + (reg ? reg.name : ''),
+      subtitle: '轰炸机不进入战场 · 选 ' + count + ' 个落点（每架一枚；只伤地面；投完会被防空还击）',
+      target: { type: 'bomber', id: fid, state: state, points: [], maxPoints: count },
+      banner: '', onBombard: null, bombardLabel: null
+    });
+  }
+  function handleBomberPick(target, x, y) {
+    var g = ST.game; if (!g || !target || !global.SGBomber) return;
+    var SB = global.SGBomber, f = SG.formationById(g, target.id);
+    if (!f || !f.alive) return;
+    if (target.points.length >= target.maxPoints) return;
+    var res = null;
+    try { res = SB.applyBomb(target.state, x, y); } catch (e) { console.error('轰炸失败', e); res = { ok: false, error: (e && e.message) || String(e) }; }
+    if (!res || !res.ok) { toast((res && res.error) || '投弹失败'); return; }
+    target.points.push({ x: x, y: y });
+    refreshOverlayState(target.state);
+    var left = target.maxPoints - target.points.length;
+    var bv = battleView(), fb = !!(ST.overlay && ST.overlay.fallback);
+    if (left > 0) {
+      var hint = bomberTargetHint(target);
+      if (fb) postToFrame({ type: 'battleview:set-target-hint', text: hint });
+      else if (bv && bv.setTargetHint) { try { bv.setTargetHint(hint); } catch (e) {} }
+      return;
+    }
+    var out = null;
+    try { out = SB.finish(g, target.id, target.state); } catch (e) { console.error('轰炸结算失败', e); out = { ok: false, error: (e && e.message) || String(e) }; }
+    if (!out || !out.ok) { toast((out && out.error) || '轰炸结算失败'); return; }
+    var summary = out.summary || '轰炸完成';
+    closeOverlay();
+    toast(summary);
   }
   function startBombardBattle(bid) {
     var g = ST.game; if (!g) return;
@@ -954,13 +1078,18 @@
 
   /* ============================== 交互 ============================== */
   function selectFormation(id) { ST.selected = id; ST.trainMode = null; renderAll(); }
-  // 当前选中的己方部队能否把该格作为移动/攻击/乘车目的地（ST.reach 已在 renderAll 里按移动/乘车模式算好）。
-  function canSelectedMoveTo(rid) {
-    var g = ST.game; if (!g) return null;
+  // 当前选中的己方部队能否向该格下达行军指令（可多回合；ST.reach 只用于绿色“本回合可达”提示）。
+  function canOrderSelectedTo(rid) {
+    var g = ST.game; if (!g) return false;
     var f = ST.selected ? SG.formationById(g, ST.selected) : null;
-    if (!f || !f.alive || f.side !== g.playerSide) return null;
-    if (!ST.reach || !ST.reach[rid]) return null;
-    return f;
+    if (!f || !f.alive || f.side !== g.playerSide || f.acted) return false;
+    if (f.inBattle && (!f.air || f.kind === 'bomber')) return false;
+    if (rid === f.region) return false;
+    if (ST.trainMode === f.id) return !!(ST.reach && ST.reach[rid]);
+    if (f.mode === 'embarked') return !!(ST.reach && ST.reach[rid]);
+    if (f.air) return !!g.regions[rid];
+    if (!g.regions[rid] || g.regions[rid].terrain === 'water') return false;
+    return true;
   }
   // “+N”列表：同格部队超过 3 支时，列出全部；点一支选中它。当前选中的部队能移动到该格时不会走这里，而是直接移动。
   function openStack(rid) {
@@ -979,7 +1108,7 @@
         '<span><span class="si-name">' + esc(f.name) + '</span><span class="si-sub">' + esc((KIND_LABEL[f.kind] || f.kind) + ' · ' + (SG.describe(g, f) || '无') + ' · ' + rosterTotal(f) + ' 个单位' + state) + '</span></span>' +
         '<span class="si-side ' + esc(f.side) + '">' + esc(sideShort(f.side)) + ' · 选中</span></button>';
     });
-    h += '</div><div class="sg-muted" style="margin-top:10px">先点一支部队选中它；要移动到该地块，直接点地图上该格的空白处或任意可见棋子（选中后它们会变成“点击移动至此”）。</div>';
+    h += '</div><div class="sg-muted" style="margin-top:10px">先点一支部队选中它；选中己方部队后，点地图上任意格（或该格棋子）即可设行军终点；每回合按速度沿最短路前进，多回合自动继续。</div>';
     h += '<div class="sg-actions"><button type="button" class="sg-btn" data-close="1">关闭</button></div>';
     var modal = $('sg-modal'); modal.hidden = false;
     modal.innerHTML = '<div class="sg-modal-card sg-stack-card">' + h + '</div>';
@@ -990,18 +1119,20 @@
       var f = SG.formationById(g, ST.selected);
       if (!f) { ST.selected = null; renderAll(); return; }
       if (f.side !== g.playerSide) { toast('你只能指挥己方部队。'); return; }
-      if (f.acted || (f.inBattle && !f.air)) { toast(f.inBattle ? '地面部队正在交战，不能撤离战场。' : '这支部队本回合已经行动过。'); return; }
       if (ST.trainMode === f.id) {
         var tr = SG.trainReachable(g, f.id);
         if (!tr[rid]) { toast('这站不在完整铁路线上。'); return; }
-        var trr = SG.trainMove(g, f.id, rid);
-        if (trr && trr.ok) { toast(f.name + ' 已乘火车抵达。'); ST.trainMode = null; renderAll(); }
-        else toast((trr && trr.error) || '无法乘火车。');
+        var poT = SG.planOrder(g, f.id, rid, { mode: 'train' });
+        if (poT && poT.ok) { toast(f.name + ' 已设乘火车终点：' + g.regions[rid].name + '（与对方同时结算）。'); ST.trainMode = null; renderAll(); }
+        else toast((poT && poT.error) || '无法乘火车。');
         return;
       }
-      var res = SG.move(g, f.id, rid);
-      if (res && res.ok) { toast(f.name + ' 已移动。'); renderAll(); }
-      else toast((res && res.error) || '无法移动。');
+      var res = SG.planOrder(g, f.id, rid);
+      if (res && res.ok) {
+        if (res.cancel) toast(f.name + ' 已取消行军指令。');
+        else toast(f.name + ' 已设行军终点：' + g.regions[rid].name + (f.air ? '（本回合飞抵）' : '（按速度沿最短路行军，可多回合）'));
+        ST.trainMode = null; renderAll();
+      } else toast((res && res.error) || '无法下达行军指令。');
       return;
     }
     var units = g.formations.filter(function (x) { return x.alive && x.region === rid; });
@@ -1112,6 +1243,14 @@
       if (bb) { startBombardBattle(bb.getAttribute('data-bombard-battle')); return; }
       var bf = t.closest('[data-bombard-formation]');
       if (bf) { startBombardFormation(bf.getAttribute('data-bombard-formation')); return; }
+      var bstrike = t.closest('[data-bomber-strike]');
+      if (bstrike) { startBomberStrike(bstrike.getAttribute('data-bomber-strike')); return; }
+      var cancelOrd = t.closest('[data-cancel-order]');
+      if (cancelOrd) {
+        var cof = ST.game ? SG.formationById(ST.game, cancelOrd.getAttribute('data-cancel-order')) : null;
+        if (cof) { SG.cancelOrder(ST.game, cof.id); ST.trainMode = null; toast(cof.name + ' 已取消行军指令。'); renderAll(); }
+        return;
+      }
       var trainBtn = t.closest('[data-train]');
       if (trainBtn) { onTrain(); return; }
       var sabBtn = t.closest('[data-sabotage]');
@@ -1141,7 +1280,7 @@
       if (stack) {
         e.stopPropagation();
         var srid = stack.getAttribute('data-stack');
-        if (canSelectedMoveTo(srid)) { onRegionClick(srid); return; }
+        if (canOrderSelectedTo(srid)) { onRegionClick(srid); return; }
         openStack(srid);
         return;
       }
@@ -1150,8 +1289,8 @@
         e.stopPropagation();
         var uidC = unit.getAttribute('data-unit');
         var uC = ST.game ? SG.formationById(ST.game, uidC) : null;
-        // 已选中部队、且这个棋子所在格是它的可达目的地：点棋子等于点地块（移动/攻击/乘车）。
-        if (uC && ST.selected !== uidC && canSelectedMoveTo(uC.region)) { onRegionClick(uC.region); return; }
+        // 已选中己方部队：点其他格的棋子等于点地块，下达行军终点（不再受单回合速度限制）。
+        if (uC && ST.selected !== uidC && canOrderSelectedTo(uC.region)) { onRegionClick(uC.region); return; }
         selectFormation(uidC);
         return;
       }
@@ -1182,6 +1321,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

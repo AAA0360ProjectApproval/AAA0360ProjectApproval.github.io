@@ -284,6 +284,23 @@
     return count;
   }
 
+  // 多回合行军：地面部队可在战斗中途加入已有战斗（从己方一侧入场，HP/护盾用当前编制状态）。
+  function addGroundFormation(battle, formation) {
+    if (!battle || !formation) return 0;
+    if (battle.formations.indexOf(formation.id) < 0) battle.formations.push(formation.id);
+    var state = battle.state;
+    var w = state.arenas.tactical.width, h = state.arenas.tactical.height;
+    var count = 0;
+    formationUnitRecords(formation).forEach(function (rec) {
+      var near = formation.side === 'concord' ? { x: 2, y: 9, maxDist: 20 } : { x: w - 3, y: 9, maxDist: 20 };
+      var opts = { side: formation.side, formationId: formation.id, near: near, air: false };
+      var u = WG.spawnUnit(state, 'tactical', rec.templateId, opts);
+      if (!u) { opts.near = { x: Math.floor(w / 2), y: Math.floor(h / 2), maxDist: Math.max(w, h) }; u = WG.spawnUnit(state, 'tactical', rec.templateId, opts); }
+      if (u) { u.hp = Math.max(1, Math.min(u.maxHp || 1, rec.hp || 1)); u.shield = Math.max(0, Math.min(u.maxShield || 0, rec.shield || 0)); count++; }
+    });
+    return count;
+  }
+
   function removeFormation(battle, formationId) {
     if (!battle) return {};
     var state = battle.state;
@@ -362,6 +379,7 @@
     createBattle: createBattle,
     addFormationUnits: addFormationUnits,
     addAirFormation: addAirFormation,
+    addGroundFormation: addGroundFormation,
     removeFormation: removeFormation,
     survivors: survivors,
     survivorUnits: survivorUnits,
