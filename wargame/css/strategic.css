@@ -384,3 +384,7 @@ body.sg-overlay-open { overflow: hidden; }
 .sg-order { margin-top: 8px; padding: 7px 9px; border: 1px solid rgba(246, 196, 83, .35); border-radius: 9px; background: rgba(40, 30, 10, .45); color: var(--text); font-size: 11px; line-height: 1.6; }
 .sg-order b { color: var(--gold); }
 .sg-order .sg-btn { margin-left: 6px; }
+
+/* ===== 选中面板：取消选择按钮 ===== */
+.sg-selected-head { flex-wrap: wrap; }
+.sg-sel-tools { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }

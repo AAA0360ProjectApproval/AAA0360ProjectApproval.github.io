@@ -313,10 +313,10 @@
       var units = g.formations.filter(function (f) { return f.alive && f.region === r.id; });
       if (!units.length) return;
       units = units.filter(function (f) { return !f.air; }).concat(units.filter(function (f) { return f.air; }));
-      var canOrderHere = canOrderSelectedTo(r.id);
-      var moveHint = canOrderHere ? ' · 点击设行军终点' : '';
+      // 棋子永远只用于“选中这支队伍”；要下令移动，请点地块空白/顶部标签区（棋子不再抢地块点击）。
+      var clickHint = ' · 点击选择';
       // 同格部队太多时只摆前 3 支 + “+N”按钮：不再把整块地图盖满，底下的地块仍然能点到；
-      // 全部部队可在“+N”列表里看/选（若当前已选部队可移动到该格，点 +N 也直接执行移动）。
+      // 全部部队可在“+N”列表里看/选。
       var MAX_CHIPS = 3;
       var shown = units.length > MAX_CHIPS ? units.slice(0, MAX_CHIPS) : units;
       var hiddenCount = units.length - shown.length;
@@ -328,10 +328,10 @@
           var damaged = f.units.filter(function (u) { return (u.hp || 0) < (u.maxHp || 0); }).length;
           if (damaged) hpsum = ' · 受损 ' + damaged + '/' + f.units.length;
         }
-        chips += '<button type="button" class="' + cls2 + '" data-unit="' + esc(f.id) + '" title="' + esc(f.name + ' · ' + SG.describe(g, f) + ' · ' + rosterTotal(f) + ' 个单位' + hpsum + moveHint) + '">' + esc(shortName(f)) + '</button>';
+        chips += '<button type="button" class="' + cls2 + '" data-unit="' + esc(f.id) + '" title="' + esc(f.name + ' · ' + SG.describe(g, f) + ' · ' + rosterTotal(f) + ' 个单位' + hpsum + clickHint) + '">' + esc(shortName(f)) + '</button>';
       });
       if (hiddenCount > 0) {
-        chips += '<button type="button" class="sg-unit sg-more" data-stack="' + esc(r.id) + '" title="' + esc('该格另有 ' + hiddenCount + ' 支部队；点击查看全部 ' + units.length + ' 支' + moveHint) + '">+' + hiddenCount + '</button>';
+        chips += '<button type="button" class="sg-unit sg-more" data-stack="' + esc(r.id) + '" title="' + esc('该格另有 ' + hiddenCount + ' 支部队；点击查看全部 ' + units.length + ' 支') + '">+' + hiddenCount + '</button>';
       }
       unitsHtml += '<div class="sg-unit-group" style="left:' + (geoR.centroid.x / geo.mapW * 100).toFixed(2) + '%;top:' + ((geoR.centroid.y + Math.max(20, geo.R * 0.68)) / geo.mapH * 100).toFixed(2) + '%">' + chips + '</div>';
     });
@@ -379,7 +379,7 @@
       return;
     }
     var own = f.side === g.playerSide;
-    var h = '<div class="sg-selected-head"><div><h3>' + esc(f.name) + '</h3><div class="sg-muted">' + esc(kindLabel(f.kind)) + ' · ' + (f.alive ? '存活' : '已损失') + '</div></div><span class="sg-side-badge ' + f.side + '">' + sideName(f.side) + '</span></div>';
+    var h = '<div class="sg-selected-head"><div><h3>' + esc(f.name) + '</h3><div class="sg-muted">' + esc(kindLabel(f.kind)) + ' · ' + (f.alive ? '存活' : '已损失') + '</div></div><div class="sg-sel-tools"><span class="sg-side-badge ' + f.side + '">' + sideName(f.side) + '</span><button type="button" class="sg-btn sg-btn-sm" data-deselect="1" title="取消选择（Esc）">取消选择</button></div></div>';
     var stateTxt;
     if (f.kind === 'bomber') stateTxt = f.acted ? '本回合已行动' : '待命（可飞往任意区域；到位后可轰炸）';
     else {
@@ -622,7 +622,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat17';
+    var q = 'battle-view.html?v=0.75.0-strat18';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -726,7 +726,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat17';
+    var q = 'battle-view.html?v=0.75.0-strat18';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -1078,6 +1078,7 @@
 
   /* ============================== 交互 ============================== */
   function selectFormation(id) { ST.selected = id; ST.trainMode = null; renderAll(); }
+  function clearSelection() { ST.selected = null; ST.trainMode = null; renderAll(); }
   // 当前选中的己方部队能否向该格下达行军指令（可多回合；ST.reach 只用于绿色“本回合可达”提示）。
   function canOrderSelectedTo(rid) {
     var g = ST.game; if (!g) return false;
@@ -1108,7 +1109,7 @@
         '<span><span class="si-name">' + esc(f.name) + '</span><span class="si-sub">' + esc((KIND_LABEL[f.kind] || f.kind) + ' · ' + (SG.describe(g, f) || '无') + ' · ' + rosterTotal(f) + ' 个单位' + state) + '</span></span>' +
         '<span class="si-side ' + esc(f.side) + '">' + esc(sideShort(f.side)) + ' · 选中</span></button>';
     });
-    h += '</div><div class="sg-muted" style="margin-top:10px">先点一支部队选中它；选中己方部队后，点地图上任意格（或该格棋子）即可设行军终点；每回合按速度沿最短路前进，多回合自动继续。</div>';
+    h += '</div><div class="sg-muted" style="margin-top:10px">先点一支部队选中它；选中己方部队后，点地图任意格（地块空白/顶部标签区）设行军终点；点棋子只用于选择/切换部队，不会把先选部队派过去。每回合按速度沿最短路前进，多回合自动继续。</div>';
     h += '<div class="sg-actions"><button type="button" class="sg-btn" data-close="1">关闭</button></div>';
     var modal = $('sg-modal'); modal.hidden = false;
     modal.innerHTML = '<div class="sg-modal-card sg-stack-card">' + h + '</div>';
@@ -1245,6 +1246,8 @@
       if (bf) { startBombardFormation(bf.getAttribute('data-bombard-formation')); return; }
       var bstrike = t.closest('[data-bomber-strike]');
       if (bstrike) { startBomberStrike(bstrike.getAttribute('data-bomber-strike')); return; }
+      var deselectBtn = t.closest('[data-deselect]');
+      if (deselectBtn) { clearSelection(); return; }
       var cancelOrd = t.closest('[data-cancel-order]');
       if (cancelOrd) {
         var cof = ST.game ? SG.formationById(ST.game, cancelOrd.getAttribute('data-cancel-order')) : null;
@@ -1279,18 +1282,16 @@
       var stack = t.closest('[data-stack]');
       if (stack) {
         e.stopPropagation();
-        var srid = stack.getAttribute('data-stack');
-        if (canOrderSelectedTo(srid)) { onRegionClick(srid); return; }
-        openStack(srid);
+        // “+N”只负责展开驻军列表，不再把已选部队派过去；要移动请点地块空白/顶部标签区。
+        openStack(stack.getAttribute('data-stack'));
         return;
       }
       var unit = t.closest('[data-unit]');
       if (unit) {
         e.stopPropagation();
         var uidC = unit.getAttribute('data-unit');
-        var uC = ST.game ? SG.formationById(ST.game, uidC) : null;
-        // 已选中己方部队：点其他格的棋子等于点地块，下达行军终点（不再受单回合速度限制）。
-        if (uC && ST.selected !== uidC && canOrderSelectedTo(uC.region)) { onRegionClick(uC.region); return; }
+        // 点棋子永远只做“选择/取消选择”：先选中的部队不会被派到别的棋子格。
+        if (ST.selected === uidC) { clearSelection(); return; }
         selectFormation(uidC);
         return;
       }
@@ -1302,7 +1303,8 @@
         if (ST.overlay) { closeOverlay(); return; }
         var m = $('sg-modal');
         if (!ST.game) { startGame('concord'); return; }
-        if (m && !m.hidden) m.hidden = true;
+        if (m && !m.hidden) { m.hidden = true; return; }
+        if (ST.selected) { clearSelection(); return; }
       }
     });
     if (ST.game) { ST.overShown = false; renderAll(); } else { showStart(); }
@@ -1321,6 +1323,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 
