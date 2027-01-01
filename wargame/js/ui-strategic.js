@@ -69,7 +69,7 @@
         centroid: { x: cx, y: cy },
         label: { x: cx, y: minY + 22 },
         icons: { x: cx, y: minY + 34 },
-        station: { x: minX + 7, y: maxY - 12 },
+        station: { x: cx - 13, y: maxY - 8 },
         port: { x: maxX - 7, y: maxY - 10 }
       };
     });
@@ -193,7 +193,9 @@
     svg += '<rect x="0" y="0" width="' + geo.mapW + '" height="' + geo.mapH + '" fill="#07111d"/>';
     var stationSet = {};
     (DATA.railStations || []).forEach(function (id) { stationSet[id] = true; });
-    // 六角格战区
+    // 城市名/图标/铁路站：统一放到道路与铁路之后绘制，避免道路/铁路盖住文字；再加一个半透明底板。
+    var labelLayer = '';
+    // 六角格战区（底图层：只画地形与边界；文字标签在边线之后单独画）
     DATA.regions.forEach(function (r) {
       var geoR = geo.regions[r.id];
       if (!geoR) return;
@@ -208,17 +210,25 @@
       var title = r.name + ' · ' + (TERRAIN_LABEL[r.terrain] || r.terrain) + ' · ' + (owner ? sideShort(owner) + '控制' : '未控制') + (r.vp ? ' · ' + r.vp + ' 战役点' : '') + (r.airfield ? ' · 机场' : '') + (r.port ? ' · 港口' : '') + (stationSet[r.id] ? ' · 铁路站' : '') + (r.sea ? ' · ' + r.sea : '') + (r.lake ? ' · ' + r.lake : '');
       var labelHtml = '';
       if (r.city) {
+        var iconLine = iconStr.join(' ');
+        var nameLen = r.name.length * 10.6;
+        var iconW = iconLine.length * 5.0;
+        var plateW = Math.max(26, Math.min(geo.W - 4, Math.max(nameLen, iconW) + 9));
+        var plateH = iconLine ? 29 : 18;
+        labelHtml += '<rect class="sg-label-plate" x="' + (geoR.centroid.x - plateW / 2).toFixed(1) + '" y="' + (geoR.minY + 10).toFixed(1) + '" width="' + plateW.toFixed(1) + '" height="' + plateH + '" rx="4"/>';
         labelHtml += '<text class="sg-tname" x="' + geoR.label.x.toFixed(1) + '" y="' + geoR.label.y.toFixed(1) + '" text-anchor="middle">' + esc(r.name) + '</text>';
-        if (iconStr.length) labelHtml += '<text class="sg-ticons" x="' + geoR.icons.x.toFixed(1) + '" y="' + geoR.icons.y.toFixed(1) + '" text-anchor="middle">' + esc(iconStr.join(' ')) + '</text>';
+        if (iconStr.length) labelHtml += '<text class="sg-ticons" x="' + geoR.icons.x.toFixed(1) + '" y="' + geoR.icons.y.toFixed(1) + '" text-anchor="middle">' + esc(iconLine) + '</text>';
       } else if (r.lake) {
-        labelHtml += '<text class="sg-tsub" x="' + geoR.centroid.x.toFixed(1) + '" y="' + (geoR.centroid.y + 4).toFixed(1) + '" text-anchor="middle">' + esc(r.lake) + '</text>';
+        var lw = r.lake.length * 9.2 + 9;
+        labelHtml += '<rect class="sg-label-plate" x="' + (geoR.centroid.x - lw / 2).toFixed(1) + '" y="' + (geoR.centroid.y - 6).toFixed(1) + '" width="' + lw.toFixed(1) + '" height="14" rx="4"/>';
+        labelHtml += '<text class="sg-tsub" x="' + geoR.centroid.x.toFixed(1) + '" y="' + (geoR.centroid.y + 4.5).toFixed(1) + '" text-anchor="middle">' + esc(r.lake) + '</text>';
       }
-      var station = stationSet[r.id] ? '<g transform="translate(' + geoR.station.x.toFixed(1) + ',' + geoR.station.y.toFixed(1) + ')" pointer-events="none"><rect class="sg-station" x="-4" y="-4" width="8" height="8" rx="1.5"/><path d="M-4 0h8M-2 -4v8M2 -4v8" stroke="#0b1626" stroke-width="1" fill="none"/></g>' : '';
+      var station = stationSet[r.id] ? '<g transform="translate(' + geoR.station.x.toFixed(1) + ',' + geoR.station.y.toFixed(1) + ')"><rect class="sg-station" x="-4" y="-4" width="8" height="8" rx="1.5"/><path d="M-4 0h8M-2 -4v8M2 -4v8" stroke="#0b1626" stroke-width="1" fill="none"/></g>' : '';
+      if (labelHtml || station) labelLayer += '<g class="sg-labels" pointer-events="none">' + labelHtml + station + '</g>';
       svg += '<g class="' + cls + '" data-region="' + esc(r.id) + '">' +
         '<title>' + esc(title) + '</title>' +
         '<polygon class="sg-poly" points="' + pts + '" fill="' + (r.sea ? 'url(#sg-pat-sea)' : terrainFill[r.terrain]) + '"/>' +
         '<polyline class="sg-border" points="' + pts + ' ' + geoR.pts[0].x.toFixed(1) + ',' + geoR.pts[0].y.toFixed(1) + '"/>' +
-        labelHtml + station +
         '</g>';
     });
     // 道路/桥梁/浅河/水路线
@@ -272,6 +282,8 @@
       if (!n) return;
       svg += '<text class="sg-seatag" x="' + (xs / n).toFixed(1) + '" y="' + (ys / n + 6).toFixed(1) + '" text-anchor="middle" pointer-events="none">' + esc(nm) + '</text>';
     });
+    // 城市名/图标/铁路站压在道路、铁路与区域大字之上
+    svg += labelLayer;
     // 指北针
     svg += '<g class="sg-compass" transform="translate(' + (geo.mapW - 58) + ',62)" aria-hidden="true">' +
       '<circle r="23" fill="rgba(5,12,22,.78)" stroke="rgba(120,170,220,.35)"/>' +
@@ -296,7 +308,7 @@
         }
         chips += '<button type="button" class="' + cls2 + '" data-unit="' + esc(f.id) + '" title="' + esc(f.name + ' · ' + SG.describe(g, f) + ' · ' + rosterTotal(f) + ' 个单位' + hpsum) + '">' + esc(shortName(f)) + '</button>';
       });
-      unitsHtml += '<div class="sg-unit-group" style="left:' + (geoR.centroid.x / geo.mapW * 100).toFixed(2) + '%;top:' + ((geoR.centroid.y + Math.max(18, geo.R * 0.60)) / geo.mapH * 100).toFixed(2) + '%">' + chips + '</div>';
+      unitsHtml += '<div class="sg-unit-group" style="left:' + (geoR.centroid.x / geo.mapW * 100).toFixed(2) + '%;top:' + ((geoR.centroid.y + Math.max(20, geo.R * 0.68)) / geo.mapH * 100).toFixed(2) + '%">' + chips + '</div>';
     });
     unitsHtml += '</div>';
     el.innerHTML = svg + unitsHtml;
@@ -557,7 +569,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat10';
+    var q = 'battle-view.html?v=0.75.0-strat11';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -651,7 +663,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat10';
+    var q = 'battle-view.html?v=0.75.0-strat11';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -1107,4 +1119,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 

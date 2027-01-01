@@ -335,3 +335,20 @@ body.sg-overlay-open { overflow: hidden; }
 /* 棋子区下移，给城市名/图标留位置；字号略放大 */
 .sg-map .sg-unit-group { width: 120px; gap: 2px; }
 .sg-map .sg-unit-group .sg-unit { font-size: 9px; padding: 1px 5px; }
+
+/* ===== 2027-01-01 20:40：城市标签排版修复 ===== */
+/* 城市名/图标/站标已改到道路与铁路之后绘制；这里给它们加半透明底板，并收细道路/铁路的深色路肩 */
+.sg-map .sg-label-plate { fill: rgba(4, 9, 17, .64); stroke: rgba(125, 165, 210, .28); stroke-width: .7; }
+.sg-map .sg-labels { pointer-events: none; }
+.sg-map .sg-edge-casing { stroke-width: 4.8; }
+.sg-map .sg-rail-casing { stroke-width: 3.2; }
+.sg-map .sg-edge.road { stroke-width: 2.2; }
+.sg-map .sg-edge.bridge { stroke-width: 3.0; }
+.sg-map .sg-edge.rail { stroke-width: 1.6; }
+.sg-map .sg-station { fill: #f1f5f9; stroke: #0b1626; stroke-width: .8; }
+
+/* 标签底板更实一点，避免道路/铁路虚线透过来 */
+.sg-map .sg-label-plate { fill: rgba(4, 9, 17, .84); }
+
+/* 棋子组加宽：3 支同格时排成 2 行，不再盖住城市图标行 */
+.sg-map .sg-unit-group { width: 142px; }
