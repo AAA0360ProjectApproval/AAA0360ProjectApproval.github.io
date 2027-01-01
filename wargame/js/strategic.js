@@ -1,4 +1,4 @@
-﻿/* 星海推演 · 战略模式第一版：区域节点战区图
+/* 星海推演 · 战略模式第一版：区域节点战区图
  * 玩家控制战区部队与空军/天使投入；战术层由 SGBattle 自动打，每战略回合推进一个战术回合。
  */
 (function (root) {
@@ -92,10 +92,20 @@
       regions: regionIndex().byId,
       formations: (DATA.formations || []).map(makeFormation),
       battles: [], battleCounter: 0, battleResults: [],
-      owner: {}, vp: { concord: 0, apex: 0 }, winner: null, endReason: '', log: [], maxRounds: DATA.maxRounds, vpToWin: DATA.vpToWin
+      owner: {}, vp: { concord: 0, apex: 0 }, winner: null, endReason: '', log: [], maxRounds: DATA.maxRounds, vpToWin: DATA.vpToWin,
+      orbit: null
     };
     (DATA.regions || []).forEach(function (r) { st.owner[r.id] = r.owner || null; });
     log(st, '战略模式开始：' + DATA.name + '。玩家：' + (playerSide === 'concord' ? '黑棱帝国' : '高萌联合体') + '；对手：AI。');
+    if (root.SGO) {
+      try {
+        st.orbit = root.SGO.createBattle({ seed: (st.seed ^ 0x9e3779b9) >>> 0 || 1 });
+        log(st, '轨道层：北境上空大舰队战已展开，与地面同回合并行。', { type: 'orbit' });
+      } catch (e) {
+        st.orbit = null;
+        log(st, '轨道层未启动：' + (e && e.message || e), { type: 'error' });
+      }
+    }
     return st;
   }
   function resetRound(st) {
@@ -521,7 +531,7 @@
     var result = {
       battleId: b.id, regionId: b.regionId, regionName: regionName, round: st.round, rounds: rounds,
       winner: winner, loser: loser, count: gs.count, strength: gs.strength, all: gs.all,
-      attacker: b.attacker, history: b.history || []
+      attacker: b.attacker, history: b.history || [], state: b.state
     };
     st.battleResults.push(result);
     if (winner) log(st, '【战斗结束】' + regionName + '：' + (winner === 'concord' ? '黑棱帝国' : '高萌联合体') + '获胜，' + (loser === 'concord' ? '黑棱帝国' : '高萌联合体') + '残部撤离（' + rounds + ' 个战术回合）', { type: 'battle' });
@@ -624,12 +634,38 @@
     createBattles(st);
     advanceBattles(st);
     endAirTurn(st);
+    advanceOrbital(st);
     scoreRound(st);
     if (checkWinner(st)) return { ok: true, winner: st.winner };
     st.round += 1;
     resetRound(st);
     st.phase = 'player';
     return { ok: true, winner: null };
+  }
+  function advanceOrbital(st) {
+    if (!st.orbit || !root.SGO) return null;
+    if (st.orbit.winner) {
+      if (st.orbit.winner === 'concord' || st.orbit.winner === 'apex') {
+        st.vp[st.orbit.winner] += 1;
+        log(st, '轨道制权：' + (st.orbit.winner === 'concord' ? '黑棱帝国' : '高萌联合体') + ' 每回合 +1 战役点。', { type: 'orbit', side: st.orbit.winner });
+      }
+      return null;
+    }
+    var r = null;
+    try { r = root.SGO.advanceRound(st.orbit); } catch (e) {
+      st.orbit.winner = 'draw';
+      log(st, '轨道战异常：' + (e && e.message || e), { type: 'error' });
+      return null;
+    }
+    if (st.orbit.winner) {
+      if (st.orbit.winner === 'concord' || st.orbit.winner === 'apex') {
+        st.vp[st.orbit.winner] += 1;
+        log(st, '轨道制权：' + (st.orbit.winner === 'concord' ? '黑棱帝国' : '高萌联合体') + ' 赢得北境上空，每回合 +1 战役点。', { type: 'orbit', side: st.orbit.winner });
+      } else {
+        log(st, '轨道制权：北境上空两败俱伤，无人取得制轨权。', { type: 'orbit' });
+      }
+    }
+    return r;
   }
   function autoPlayer(st) {
     // 测试/观战：玩家侧也用简单 AI 走一步；正常界面不调用。
@@ -659,5 +695,7 @@
   root.SG = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
 
 

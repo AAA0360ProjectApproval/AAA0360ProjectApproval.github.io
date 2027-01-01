@@ -194,3 +194,21 @@
   .sg-side { grid-template-columns: 1fr; }
   .sg-side .sg-card:nth-child(3) { grid-column: auto; }
 }
+
+/* 战术/轨道快照查看器 + 轨道层卡片 */
+.sg-side { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sg-side .sg-card:nth-child(3), .sg-side .sg-card:nth-child(4) { grid-column: auto; }
+.sg-btn-sm { padding: 4px 9px; font-size: 10.5px; }
+.sg-modal-card.sg-viewer-card { width: min(1240px, 96vw); max-height: 94vh; }
+.sg-viewer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.sg-viewer-head h2 { margin: 2px 0 4px; font-size: 20px; }
+.sg-viewer-stats { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.sg-viewer-map { border: 1px solid var(--line); border-radius: 10px; background: #07111d; padding: 6px; overflow: auto; max-height: 58vh; }
+.sg-viewer-svg { display: block; width: 100%; height: auto; min-width: 760px; }
+.sg-viewer-logs { margin-top: 8px; max-height: 160px; overflow: auto; font-size: 10.5px; line-height: 1.6; color: var(--text-2); border-top: 1px dashed var(--line); padding-top: 6px; }
+.sg-viewer-logs div { padding: 1px 0; }
+@media (max-width: 1200px) { .sg-side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .sg-side { grid-template-columns: 1fr; }
+  .sg-viewer-svg { min-width: 640px; }
+}

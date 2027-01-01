@@ -4,6 +4,7 @@
   var SG = global.SG;
   var DATA = global.STRATEGIC_DATA;
   var SGB = global.SGBattle;
+  var SGO = global.SGO;
   var BASE = global.WG_CONTENT;
   var ST = { game: null, selected: null, reach: {}, overShown: false, toastTimer: null };
   var MAP_W = 1400, MAP_H = 820;
@@ -269,14 +270,111 @@
       if (last && last.logs && last.logs.length) {
         h += '<details><summary>查看最近一轮战况（' + last.logs.length + ' 条）</summary><div class="sg-battle-logs">' + last.logs.slice(-18).map(function (le) { return '<div>' + esc(le.text || '') + '</div>'; }).join('') + '</div></details>';
       }
-      h += '</div>';
+      h += '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-sm" data-view-battle="' + esc(b.id) + '">查看战术沙盘</button></div></div>';
     });
     g.battleResults.slice(-4).reverse().forEach(function (r) {
       var w = r.winner === 'concord' ? '黑棱帝国' : (r.winner === 'apex' ? '高萌联合体' : '双方撤离');
-      h += '<div class="sg-battle"><div class="sg-battle-head"><span><b>' + esc(r.regionName) + '</b> · 战斗结束</span><span class="sg-muted">' + r.rounds + ' 回合</span></div><div class="sg-battle-meta">' + w + (r.winner ? ' 获胜' : '') + ' · 地面残余 黑棱 ' + r.count.concord + ' / 高萌 ' + r.count.apex + '</div></div>';
+      h += '<div class="sg-battle"><div class="sg-battle-head"><span><b>' + esc(r.regionName) + '</b> · 战斗结束</span><span class="sg-muted">' + r.rounds + ' 回合</span></div><div class="sg-battle-meta">' + w + (r.winner ? ' 获胜' : '') + ' · 地面残余 黑棱 ' + r.count.concord + ' / 高萌 ' + r.count.apex + '</div>' +
+        (r.state ? '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-sm" data-view-battle="' + esc(r.battleId) + '">查看战术沙盘</button></div>' : '') + '</div>';
     });
     el.innerHTML = h;
   }
+  // 战术层/轨道层快照：同一套六角格画法，把战场的单位与地形画出来。
+  function viewerMapHtml(state, arenaId) {
+    var arena = state && state.arenas && state.arenas[arenaId];
+    var terrain = arena && (arena.terrain || arena.map);
+    if (!arena || !terrain) return '<div class="sg-empty">战场不存在。</div>';
+    var R = 14, W = Math.sqrt(3) * R, pad = 14;
+    var cols = arena.width, rows = arena.height;
+    var vw = pad * 2 + cols * W + W / 2;
+    var vh = pad * 2 + (rows * 1.5 + 0.5) * R;
+    var col = {
+      plains: '#26362e', forest: '#193b2a', mountain: '#4b4437', city: '#2c2e4a', building: '#2c2e4a',
+      water: '#0f3558', ruins: '#3a342c', road: '#3b3528', bridge: '#4d3b25', craters: '#3a3029',
+      void_orbit: '#071426', void: '#071426', orbit: '#071426', star: '#0b1a30', nebula: '#1a1630'
+    };
+    var svg = '<svg class="sg-viewer-svg" viewBox="0 0 ' + vw.toFixed(0) + ' ' + vh.toFixed(0) + '" role="img">';
+    for (var y = 0; y < rows; y++) {
+      var row = terrain[y] || [];
+      for (var x = 0; x < cols; x++) {
+        var ch = Array.isArray(row) ? row[x] : (String(row)[x] || '.');
+        var cx = pad + W / 2 + x * W + (y % 2) * W / 2;
+        var cy = pad + R + y * 1.5 * R;
+        var pts = [];
+        for (var k = 0; k < 6; k++) {
+          var ang = Math.PI / 6 + k * Math.PI / 3;
+          pts.push((cx + R * Math.cos(ang)).toFixed(1) + ',' + (cy + R * Math.sin(ang)).toFixed(1));
+        }
+        svg += '<polygon points="' + pts.join(' ') + '" fill="' + (col[ch] || '#26362e') + '" stroke="rgba(4,9,17,.75)" stroke-width="1"/>';
+      }
+    }
+    (arena.units || []).forEach(function (u) {
+      var cx = pad + W / 2 + u.x * W + (u.y % 2) * W / 2;
+      var cy = pad + R + u.y * 1.5 * R;
+      var c = u.side === 'concord' ? '#4cc9ff' : (u.side === 'apex' ? '#ff5c9d' : '#cbd5e1');
+      var label = (u.short || u.name || '').slice(0, 3);
+      svg += '<g><circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="9" fill="rgba(5,10,18,.9)" stroke="' + c + '" stroke-width="1.6"/>' +
+        '<text x="' + cx.toFixed(1) + '" y="' + (cy + 2).toFixed(1) + '" text-anchor="middle" font-size="6.5" fill="#eef7ff" font-family="sans-serif">' + esc(label) + '</text>' +
+        '<title>' + esc((u.name || u.templateId || '') + ' · ' + u.side + ' · HP ' + u.hp + '/' + u.maxHp) + '</title></g>';
+    });
+    svg += '</svg>';
+    return svg;
+  }
+
+  function showViewer(title, kicker, state, arenaId, logs, note) {
+    var arena = state.arenas[arenaId];
+    if (!arena) { toast('战场快照不存在。'); return; }
+    var cnt = { concord: 0, apex: 0 };
+    (arena.units || []).forEach(function (u) { if (cnt[u.side] != null) cnt[u.side]++; });
+    var modal = $('sg-modal'); modal.hidden = false;
+    modal.innerHTML = '<div class="sg-modal-card sg-viewer-card">' +
+      '<div class="sg-viewer-head"><div><div class="sg-kicker">' + esc(kicker) + '</div><h2>' + esc(title) + '</h2><div class="sg-muted">' + esc(note || '') + '</div></div><button type="button" class="sg-btn" data-close="1">关闭</button></div>' +
+      '<div class="sg-viewer-stats"><span class="sg-side-badge concord">黑棱 ' + cnt.concord + ' 个单位</span><span class="sg-side-badge apex">高萌 ' + cnt.apex + ' 个单位</span><span class="sg-muted">' + (state.round ? '第 ' + state.round + ' 回合' : '') + '</span></div>' +
+      '<div class="sg-viewer-map">' + viewerMapHtml(state, arenaId) + '</div>' +
+      '<div class="sg-viewer-logs">' + (logs && logs.length ? logs.slice(-32).map(function (le) { return '<div>' + esc(le.text || '') + '</div>'; }).join('') : '<div class="sg-empty">暂无战况日志。</div>') + '</div>' +
+      '</div>';
+  }
+
+  function openBattle(battleId) {
+    var g = ST.game; if (!g) return;
+    var b = g.battles.filter(function (x) { return x.id === battleId; })[0];
+    var r = g.battleResults.filter(function (x) { return x.battleId === battleId; })[0];
+    var state = b ? b.state : (r && r.state);
+    if (!state) { toast('这场战斗没有战术快照。'); return; }
+    var logs = [];
+    if (b) {
+      var hist = b.history && b.history[b.history.length - 1];
+      logs = hist ? hist.logs : (b.lastLogs || []);
+    } else if (r && r.history && r.history.length) {
+      logs = r.history[r.history.length - 1].logs || [];
+    }
+    var regionName = g.regions[(b ? b.regionId : r.regionId)] ? g.regions[(b ? b.regionId : r.regionId)].name : '';
+    var note = b ? ('自动战术战斗 · 第 ' + b.rounds + ' / ' + b.maxRounds + ' 战术回合') : ('战斗结束 · ' + r.rounds + ' 个战术回合');
+    showViewer('战术层 · ' + regionName, '战术层战况', state, 'tactical', logs, note);
+  }
+
+  function openOrbit() {
+    var g = ST.game; if (!g || !g.orbit) { toast('轨道层未启用。'); return; }
+    var o = g.orbit, state = o.state;
+    var last = o.history && o.history[o.history.length - 1];
+    var logs = last ? last.logs : (o.lastLogs || (state.log || []).slice(-40));
+    showViewer('轨道层 · 北境上空', '轨道层战况', state, 'orbit', logs, '独立大舰队战场 · 第 ' + o.rounds + ' / ' + o.maxRounds + ' 轨道回合' + (o.winner ? ' · 已取得制轨权' : ''));
+  }
+
+  function renderOrbital() {
+    var el = $('sg-orbital'), g = ST.game;
+    if (!el) return;
+    if (!g) { el.innerHTML = ''; return; }
+    if (!g.orbit) { el.innerHTML = '<h2>轨道层</h2><div class="sg-empty">轨道层未启用（需要 engine/ai 的轨道战场）。</div>'; return; }
+    var o = g.orbit, st = o.state;
+    var cnt = { concord: 0, apex: 0 };
+    (st.arenas.orbit.units || []).forEach(function (u) { if (cnt[u.side] != null) cnt[u.side]++; });
+    var w = o.winner === 'concord' ? '黑棱帝国' : (o.winner === 'apex' ? '高萌联合体' : (o.winner === 'draw' ? '两败俱伤' : ''));
+    el.innerHTML = '<h2>轨道层</h2><div class="sg-battle"><div class="sg-battle-head"><span><b>北境上空</b> · 大舰队战</span><span class="sg-muted">第 ' + o.rounds + ' / ' + o.maxRounds + ' 轨道回合</span></div>' +
+      '<div class="sg-battle-meta">黑棱 ' + cnt.concord + ' 艘 · 高萌 ' + cnt.apex + ' 艘' + (w ? ' · ' + w : '') + (o.winner && o.winner !== 'draw' ? '已取得制轨权（每回合 +1 战役点）' : '') + '</div>' +
+      '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-sm" data-view-orbit="1">查看轨道沙盘</button></div></div>';
+  }
+
   function renderLog() {
     var el = $('sg-log'), g = ST.game;
     if (!g) { el.innerHTML = ''; return; }
@@ -291,7 +389,7 @@
       var f = SG.formationById(g, ST.selected);
       if (f && f.side === g.playerSide) ST.reach = SG.reachable(g, f.id) || {};
     }
-    renderTop(); renderMap(); renderSelected(); renderBattles(); renderLog();
+    renderTop(); renderMap(); renderSelected(); renderBattles(); renderOrbital(); renderLog();
     if (g.winner && !ST.overShown) { ST.overShown = true; showVictory(); }
   }
 
@@ -345,12 +443,11 @@
       '<h2>选择你指挥的阵营</h2>' +
       '<p>战区图上是部队，不是战术层单位。你负责调兵、占点、两栖、空军与天使的投入；两支地面部队在同一区域相遇后，会进入由双方 AI 自动进行的战术战斗，每个战略回合推进一轮，最多 4 轮，残部回到战区图。</p>' +
       '<div class="sg-side-pick">' +
-        '<button type="button" class="sg-pick concord" data-start="concord"><b>黑棱帝国</b><small>机械化营走公路抢地形；步兵营靠数量围剿森林/城市；战斗机与轰炸机支援全图；太空舰队留在后续版本。</small></button>' +
+        '<button type="button" class="sg-pick concord" data-start="concord"><b>黑棱帝国</b><small>机械化营走公路抢地形；步兵营靠数量围剿森林/城市；战斗机与轰炸机支援全图；轨道舰队与高萌争夺制轨权。</small></button>' +
         '<button type="button" class="sg-pick apex" data-start="apex"><b>高萌联合体</b><small>天使之羽作为陆战尖刀；合成人小队卡节点；机器人兵团拖延分割；她们在森林与城市更灵活。</small></button>' +
       '</div>' +
-      '<h3>第一版范围</h3><ul><li>六角格战区沙盘：平原、山地、森林、城市、水域；公路、桥梁、浅河。</li><li>步兵/机械化营、战斗机/轰炸机、机器人兵团、合成人小队、天使之羽。</li><li>两栖运兵船、机场与滞空、跨战略回合持续的自动战术战斗。</li><li>黑棱机械化营的步战车被毁时，带不走的步兵班留在战场。</li><li>太空大舰队战按“独立战场、与地面同回合”方案留到下一阶段；本版先跑通地面战区。</li></ul>' +
-      '<p style="color:var(--gold);font-size:11px">战役目标：控制城市/机场/港口等关键区域，每回合结算战役点；先到 24 分，或 10 回合后领先者胜。</p>' +
-      '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-ghost" data-close="1">先看看</button></div>' +
+      '<h3>第一版范围</h3><ul><li>六角格战区沙盘：平原、山地、森林、城市、水域；公路、桥梁、浅河。</li><li>步兵/机械化营、战斗机/轰炸机、机器人兵团、合成人小队、天使之羽。</li><li>两栖运兵船、机场与滞空、跨战略回合持续的自动战术战斗；每场战斗可点“查看战术沙盘”看 32×20 战术层战况。</li><li>黑棱机械化营的步战车被毁时，带不走的步兵班留在战场。</li><li>轨道层：北境上空独立大舰队战，与地面同回合并行；胜方取得制轨权，每回合 +1 战役点，可点“查看轨道沙盘”。</li></ul>' +
+      '<p style="color:var(--gold);font-size:11px">战役目标：控制城市/机场/港口等关键区域，每回合结算战役点；先到 30 分，或 12 回合后领先者胜。地图是 18×12 北境省大沙盘；轨道层与地面同回合并行。</p>' +
       '</div>';
   }
   function startGame(side) {
@@ -373,8 +470,18 @@
       var t = e.target;
       var again = t.closest('[data-again]');
       if (again) { showStart(); return; }
+      var viewBattle = t.closest('[data-view-battle]');
+      if (viewBattle) { openBattle(viewBattle.getAttribute('data-view-battle')); return; }
+      var viewOrbit = t.closest('[data-view-orbit]');
+      if (viewOrbit) { openOrbit(); return; }
       var close = t.closest('[data-close]');
-      if (close) { var m = $('sg-modal'); if (m && m.querySelector('[data-start]') && ST.game) m.hidden = true; else if (m && m.querySelector('[data-start]')) m.hidden = true; return; }
+      if (close) {
+        var m = $('sg-modal');
+        // 开局弹窗里没有“先看看”了；任何关闭动作都保证有一局可看。
+        if (!ST.game) { startGame('concord'); return; }
+        if (m) m.hidden = true;
+        return;
+      }
       var start = t.closest('[data-start]');
       if (start) { startGame(start.getAttribute('data-start')); return; }
       var emb = t.closest('[data-embark]');
@@ -386,7 +493,13 @@
       var reg = t.closest('[data-region]');
       if (reg) { onRegionClick(reg.getAttribute('data-region')); return; }
     });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { var m = $('sg-modal'); if (m && !m.hidden && ST.game) m.hidden = true; } });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        var m = $('sg-modal');
+        if (!ST.game) { startGame('concord'); return; }
+        if (m && !m.hidden) m.hidden = true;
+      }
+    });
     if (ST.game) { ST.overShown = false; renderAll(); } else { showStart(); }
   }
   ST.init = function () {
@@ -400,6 +513,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 
