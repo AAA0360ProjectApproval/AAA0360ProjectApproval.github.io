@@ -1373,6 +1373,35 @@
     var reason = canUse ? '' : (maxUses <= 0 ? '轨道层没有存活的可轰炸舰' : '本回合轨道轰炸次数已用尽');
     return { ok: true, side: side, used: used, maxUses: maxUses, remaining: remaining, canUse: canUse, reason: reason, ships: ships };
   }
+  // v3.8：古早版本形式的「舰骸标记」——轨道层战舰被毁时，4 格内的天使之羽各得 1 枚（wreckTokens）。
+  // 联合体可用这些标记发动「星陨之手」作为轨道攻击（anyGround；40/24/12 半径 3；生成舰骸；不占轨道轰炸次数）。
+  function isWreckAngelUnit(u) {
+    return !!(u && u.side && (u.hp || 0) > 0 && Array.isArray(u.abilities) && u.abilities.indexOf('apex_wreck_push') >= 0);
+  }
+  function starfallInfo(st, side) {
+    var out = { ok: true, side: side, mode: 'starfall', tokens: 0, maxUses: 0, remaining: 0, canUse: false, reason: '', angels: [] };
+    if (!st || !st.orbit || !st.orbit.state) { out.reason = '轨道层未启用'; return out; }
+    var arena = st.orbit.state.arenas && st.orbit.state.arenas.orbit;
+    if (!arena) { out.reason = '轨道层未启用'; return out; }
+    (arena.units || []).forEach(function (u) {
+      if (!isWreckAngelUnit(u) || u.side !== side) return;
+      var n = Array.isArray(u.wreckTokens) ? u.wreckTokens.length : 0;
+      if (n > 0) { out.angels.push({ uid: u.uid, name: u.name, tokens: n }); out.tokens += n; }
+    });
+    out.maxUses = out.tokens; out.remaining = out.tokens; out.canUse = out.tokens > 0;
+    out.reason = out.canUse ? '' : '没有可用舰骸标记（战舰被毁时需有天使之羽在 4 格内）';
+    return out;
+  }
+  function consumeWreckMark(st, side) {
+    if (!st || !st.orbit || !st.orbit.state) return null;
+    var arena = st.orbit.state.arenas && st.orbit.state.arenas.orbit;
+    if (!arena) return null;
+    var list = (arena.units || []).filter(function (u) { return isWreckAngelUnit(u) && u.side === side && Array.isArray(u.wreckTokens) && u.wreckTokens.length > 0; });
+    if (!list.length) return null;
+    var u = list[0];
+    var token = u.wreckTokens.shift();
+    return { angelName: u.name, angelUid: u.uid, token: token, remaining: u.wreckTokens.length };
+  }
   // 可轰炸目标：进行中战斗（战术战场）与非战斗地面部队（临时散布）。
   function orbitBombardTargets(st, side) {
     var out = { ok: true, side: side, battles: [], formations: [] };
@@ -1427,8 +1456,9 @@
   function bombard(st, side, target, x, y, opts) {
     opts = opts || {};
     if (!st || !WG.strategicOrbitalStrike) return { ok: false, error: '轨道轰炸接口未就绪' };
-    var info = orbitBombardInfo(st, side);
-    if (!info.canUse) return { ok: false, error: info.reason || '轨道轰炸不可用', remaining: info.remaining };
+    var star = opts.mode === 'starfall';
+    var info = star ? starfallInfo(st, side) : orbitBombardInfo(st, side);
+    if (!info.canUse) return { ok: false, error: info.reason || (star ? '没有可用舰骸标记' : '轨道轰炸不可用'), remaining: info.remaining };
     var t = target || {};
     var battleId = t.battleId || (t.type === 'battle' ? t.id : null) || (typeof target === 'string' && target.indexOf('b') === 0 ? target : null);
     var fid = t.formationId || (t.type === 'formation' ? t.id : null) || (typeof target === 'string' && !battleId ? target : null);
@@ -1445,11 +1475,26 @@
       state = opts.state || scatterStateForFormation(st, fid);
       if (!state || !state.arenas || !state.arenas.tactical) return { ok: false, error: '无法生成临时散布战场' };
     } else return { ok: false, error: '必须指定 battleId 或 formationId' };
-    var res = WG.strategicOrbitalStrike(state, { side: side, arenaId: 'tactical', x: Number(x), y: Number(y) });
-    if (!res || !res.ok) return { ok: false, error: (res && res.error) || '轨道轰炸失败' };
-    st.orbitBombardUsed[side] = (st.orbitBombardUsed[side] || 0) + 1;
-    var info2 = orbitBombardInfo(st, side);
-    var out = { ok: true, side: side, x: Number(x), y: Number(y), affected: res.affected || 0, destroyed: res.destroyed || 0, remaining: info2.remaining, state: state, hits: res.hits || [], regionId: regionId, regionName: regionName };
+    var strikeOpts = { side: side, arenaId: 'tactical', x: Number(x), y: Number(y) };
+    if (star) {
+      // 星陨之手：同 content.apex_wreck_push（半径 3 / 直击 40 / 距离2 24 / 距离3 12 / 无差别 / 生成舰骸地形 R2）。
+      strikeOpts.radius = 3;
+      strikeOpts.damageByDistance = [40, 40, 24, 12];
+      strikeOpts.terrain = 'wreck';
+      strikeOpts.terrainRadius = 2;
+      strikeOpts.label = '【星陨之手】';
+    }
+    var res = WG.strategicOrbitalStrike(state, strikeOpts);
+    if (!res || !res.ok) return { ok: false, error: (res && res.error) || (star ? '星陨之手失败' : '轨道轰炸失败') };
+    if (star) {
+      var usedMark = consumeWreckMark(st, side);
+      if (!usedMark) return { ok: false, error: '没有可用舰骸标记' };
+      res.usedMark = usedMark;
+    } else {
+      st.orbitBombardUsed[side] = (st.orbitBombardUsed[side] || 0) + 1;
+    }
+    var info2 = star ? starfallInfo(st, side) : orbitBombardInfo(st, side);
+    var out = { ok: true, mode: star ? 'starfall' : 'orbital', side: side, x: Number(x), y: Number(y), affected: res.affected || 0, destroyed: res.destroyed || 0, remaining: info2.remaining, state: state, hits: res.hits || [], regionId: regionId, regionName: regionName };
     if (b) {
       out.battleId = b.id;
       applyRostersFromBattle(st, b);
@@ -1483,8 +1528,13 @@
       out.battleEnded = false;
       out.alive = f.alive;
     }
-    out.summary = '轨道轰炸 ' + (regionName || '') + ' (' + out.x + ',' + out.y + ')：命中 ' + out.affected + ' 个单位，击毁 ' + out.destroyed + ' 个；剩余 ' + out.remaining + ' 次';
-    log(st, out.summary, { type: 'orbital', side: side, regionId: regionId });
+    if (star) {
+      out.usedMark = res.usedMark;
+      out.summary = '星陨之手 ' + (regionName || '') + ' (' + out.x + ',' + out.y + ')：命中 ' + out.affected + ' 个单位，击毁 ' + out.destroyed + ' 个；剩余 ' + out.remaining + ' 枚舰骸标记';
+    } else {
+      out.summary = '轨道轰炸 ' + (regionName || '') + ' (' + out.x + ',' + out.y + ')：命中 ' + out.affected + ' 个单位，击毁 ' + out.destroyed + ' 个；剩余 ' + out.remaining + ' 次';
+    }
+    log(st, out.summary, { type: star ? 'starfall' : 'orbital', side: side, regionId: regionId });
     return out;
   }
   // AI 轨道轰炸：优先打敌方密集的进行中战斗，其次非战斗地面部队；避免炸自己人。
@@ -1492,8 +1542,10 @@
     var used = [];
     if (!st || !st.orbit) return used;
     for (var guard = 0; guard < 12; guard++) {
+      var starInfo = starfallInfo(st, side);
       var info = orbitBombardInfo(st, side);
-      if (!info.canUse) break;
+      var useStar = !!(starInfo && starInfo.canUse);
+      if (!useStar && !info.canUse) break;
       var picked = null;
       (st.battles || []).forEach(function (b) {
         if (picked) return;
@@ -1512,7 +1564,9 @@
         }
       }
       if (!picked) break;
-      var r = bombard(st, side, picked.target, picked.x, picked.y, picked.kind === 'formation' ? { state: picked.state } : null);
+      var bopts = picked.kind === 'formation' ? { state: picked.state } : {};
+      if (useStar) bopts.mode = 'starfall';
+      var r = bombard(st, side, picked.target, picked.x, picked.y, bopts);
       if (!r || !r.ok) break;
       used.push(r);
     }
@@ -1586,6 +1640,8 @@
       log(st, '轨道战异常：' + (e && e.message || e), { type: 'error' });
       return null;
     }
+    // v3.8：轨道层舰毁产生的舰骸标记，同步写入战略日志（供星陨之手使用）。
+    if (r && Array.isArray(r.wreckMarks)) r.wreckMarks.forEach(function (m) { if (m && m.text) log(st, m.text, { type: 'orbit', side: 'apex' }); });
     if (st.orbit.winner) {
       if (st.orbit.winner === 'concord' || st.orbit.winner === 'apex') {
         st.vp[st.orbit.winner] += 1;
@@ -1612,7 +1668,7 @@
     newGame: newGame, formationById: formationById, regionById: regionById, reachable: reachable, move: move, embark: embark,
     planOrder: planOrder, cancelOrder: cancelOrder, resolveMovement: resolveMovement,
     endTurn: endTurn, aiTurn: aiTurn, autoPlayer: autoPlayer, createBattles: createBattles, advanceBattles: advanceBattles,
-    autoHeal: autoHeal, orbitBombardInfo: orbitBombardInfo, orbitBombardTargets: orbitBombardTargets,
+    autoHeal: autoHeal, orbitBombardInfo: orbitBombardInfo, orbitBombardTargets: orbitBombardTargets, starfallInfo: starfallInfo,
     scatterStateForFormation: scatterStateForFormation, bombard: bombard, aiOrbitalBombard: aiOrbitalBombard, terrainAiScore: terrainAiScore,
     battleAt: battleAt, aliveGroundAt: aliveGroundAt, aliveAirAt: aliveAirAt, enemyGroundAt: enemyGroundAt,
     friendlyAirfield: friendlyAirfield, friendlyAirfields: friendlyAirfields, nearestAirfield: nearestAirfield,

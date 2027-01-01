@@ -87,6 +87,8 @@
     try {
       var bi = SG.orbitBombardInfo ? SG.orbitBombardInfo(g, g.playerSide) : null;
       if (bi) bomb = '<span class="sg-stat" title="轨道轰炸：本回合剩余 / 上限；按太空中存活的轨道轰炸武器计算"><span style="color:#ffe7b3">轨道轰炸</span> <b style="color:#ffe7b3">' + bi.remaining + '</b> / ' + bi.maxUses + '</span>';
+      var sfi = (SG.starfallInfo && g.playerSide === 'apex') ? SG.starfallInfo(g, g.playerSide) : null;
+      if (sfi) bomb += '<span class="sg-stat" title="星陨之手：舰骸标记数（轨道层战舰被毁时，4 格内的天使之羽获得；联合体可用作轨道攻击）"><span style="color:#ffd0e2">星陨之手</span> <b style="color:#ffd0e2">' + sfi.tokens + '</b> 枚</span>';
     } catch (e) { /* 接口未就绪时忽略 */ }
     el.innerHTML =
       '<span class="sg-stat">第 <b>' + g.round + '</b> / ' + g.maxRounds + ' 回合</span>' +
@@ -539,6 +541,10 @@
     if (!SG.orbitBombardInfo || !ST.game) return null;
     try { return SG.orbitBombardInfo(ST.game, side || ST.game.playerSide); } catch (e) { return null; }
   }
+  function starfallInfo(side) {
+    if (!SG.starfallInfo || !ST.game) return null;
+    try { return SG.starfallInfo(ST.game, side || ST.game.playerSide); } catch (e) { return null; }
+  }
   function renderBombard() {
     var el = $('sg-bombard'), g = ST.game;
     if (!el) return;
@@ -586,6 +592,45 @@
       }
       h += '<div class="sg-bombard-warn">无差别范围打击：半径 2 内所有地面单位（敌我皆伤）按距离受 28 / 18 / 10 伤害，中心格留下弹坑。<br>没有在战斗的部队会临时把单位分散到整张战术地图上，<b>同格的其他部队（含友军/敌军）也会一起显示</b>，你再选择落点。</div>';
     }
+    // v3.8：星陨之手（联合体轨道攻击）——古早版本的舰骸标记形式
+    var sf = null;
+    try { sf = (SG.starfallInfo && typeof SG.starfallInfo === 'function') ? SG.starfallInfo(g, side) : null; } catch (e) { sf = null; }
+    if (sf && (side === 'apex' || sf.tokens > 0)) {
+      h += '<div class="sg-starfall-block" style="margin-top:14px;border-top:1px solid rgba(120,170,220,.18);padding-top:10px">';
+      h += '<h3 style="margin:0 0 6px;font-size:13px;color:#ffd0e2">星陨之手 · 联合体轨道攻击</h3>';
+      h += '<div class="sg-bombard-uses"><span class="sg-bombard-pill' + (sf.canUse ? '' : ' off') + '"><span>舰骸标记</span><b>' + sf.tokens + '</b></span></div>';
+      h += '<div class="sg-muted">战舰被毁时，4 格内的天使之羽获得 1 枚舰骸标记；联合体可用它发动星陨之手（40 / 24 / 12，半径 3，无差别，生成舰骸；不占轨道轰炸次数）。</div>';
+      if (side !== 'apex') {
+        h += '<div class="sg-muted" style="margin-top:4px">只有联合体（高萌）能用星陨之手；' + (sf.tokens > 0 ? '敌方现有 ' + sf.tokens + ' 枚标记。' : '当前没有标记。') + '</div>';
+      } else if (sf.canUse) {
+        if (g.battles.length) {
+          h += '<div class="sg-bombard-group"><h3>星陨之手目标 · 进行中的战斗</h3>';
+          g.battles.slice().reverse().forEach(function (b) {
+            h += '<div class="sg-bombard-target"><div class="sg-bt-main"><b>' + esc(g.regions[b.regionId] ? g.regions[b.regionId].name : b.regionId) + '</b><small>第 ' + b.rounds + ' / ' + b.maxRounds + ' 战术回合</small></div><button type="button" class="sg-btn sg-btn-sm" data-starfall-battle="' + esc(b.id) + '">星陨之手</button></div>';
+          });
+          h += '</div>';
+        }
+        var tgS = null;
+        try { tgS = SG.orbitBombardTargets ? SG.orbitBombardTargets(g, side) : null; } catch (e2) {}
+        var fsS = (tgS && tgS.formations) || [];
+        var enemyS = fsS.filter(function (t) { return t.side !== side; });
+        var ownS = fsS.filter(function (t) { return t.side === side; });
+        if (fsS.length) {
+          function rowS(t, own) {
+            var sameN2 = g.formations.filter(function (x) { return x.alive && x.region === t.regionId; }).length;
+            return '<div class="sg-bombard-target side-' + esc(t.side) + (own ? ' own' : '') + '"><div class="sg-bt-main"><b>' + esc(t.name) + '</b><small>' + esc(t.regionName || '') + ' · ' + (t.unitCount || 0) + ' 个单位' + (sameN2 > 1 ? ' · 同格共 ' + sameN2 + ' 支' : '') + (own ? ' · 友军会误伤' : '') + '</small></div><button type="button" class="sg-btn sg-btn-sm" data-starfall-formation="' + esc(t.id) + '">星陨之手</button></div>';
+          }
+          h += '<details' + (enemyS.length ? ' open' : '') + '><summary>星陨之手目标 · 未参战的地面部队（' + fsS.length + ' 支）</summary>';
+          if (enemyS.length) h += '<div class="sg-bombard-group"><h3>敌方目标</h3>' + enemyS.map(function (t) { return rowS(t, false); }).join('') + '</div>';
+          if (ownS.length) h += '<div class="sg-bombard-group"><h3>己方目标（会误伤）</h3>' + ownS.map(function (t) { return rowS(t, true); }).join('') + '</div>';
+          h += '</details>';
+        }
+        h += '<div class="sg-bombard-warn">星陨之手：半径 3 内所有地面单位按距离受 40 / 24 / 12 伤害（中心与 1 格 40），无差别（敌我皆伤），落点生成舰骸地形；不消耗轨道轰炸次数。</div>';
+      } else {
+        h += '<div class="sg-muted" style="color:#ffd7a1;margin-top:4px">' + esc(sf.reason || '暂无舰骸标记') + '</div>';
+      }
+      h += '</div>';
+    }
     el.innerHTML = h;
   }
 
@@ -622,7 +667,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat24';
+    var q = 'battle-view.html?v=0.75.0-strat25';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -726,7 +771,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat24';
+    var q = 'battle-view.html?v=0.75.0-strat25';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -742,21 +787,26 @@
     renderAll();
   }
   function targetBombardInfoText(target) {
-    var info = bombardInfo(ST.game.playerSide);
+    var star = !!(target && target.mode === 'starfall');
+    var info = star ? starfallInfo(ST.game.playerSide) : bombardInfo(ST.game.playerSide);
     var rem = info ? info.remaining : 0;
+    if (star) return '点击战术地图选择落点（星陨之手剩余 ' + rem + ' 枚舰骸标记；40/24/12，半径 3，无差别）';
     return '点击战术地图选择落点（剩余 ' + rem + ' 次；无差别，敌我皆伤）';
   }
   function enterBombardTarget(target) {
-    var g = ST.game, info = bombardInfo(g ? g.playerSide : null);
+    var g = ST.game;
     if (!g || !target) return;
     var ov = ST.overlay;
     if (!ov) return;
-    if (!info || info.remaining <= 0) { toast('本回合没有可用的轨道轰炸。'); return; }
     target = ov.target ? ov.target : target;
+    var star = target.mode === 'starfall';
+    var info = star ? starfallInfo(g.playerSide) : bombardInfo(g.playerSide);
+    if (!info || info.remaining <= 0) { toast(star ? ((info && info.reason) || '没有可用舰骸标记。') : '本回合没有可用的轨道轰炸。'); return; }
     ov.target = target;
     var hint = targetBombardInfoText(target);
+    var label = star ? '星陨之手' : '轨道轰炸';
     if (ov.fallback) {
-      postToFrame({ type: 'battleview:enter-target', label: '轨道轰炸', hint: hint });
+      postToFrame({ type: 'battleview:enter-target', label: label, hint: hint });
       return;
     }
     var bv = battleView();
@@ -764,7 +814,7 @@
     if (bv.exitTargetMode) { try { bv.exitTargetMode(); } catch (e) {} }
     bv.enterTargetMode({
       hint: hint,
-      label: '轨道轰炸',
+      label: label,
       remaining: info.remaining,
       onPick: function (x, y) { handleBombardPick(target, x, y); },
       onCancel: function () { if (bv.exitTargetMode) { try { bv.exitTargetMode(); } catch (e) {} } }
@@ -773,18 +823,22 @@
   function handleBombardPick(target, x, y) {
     var g = ST.game; if (!g || !target) return;
     var side = g.playerSide;
+    var star = target.mode === 'starfall';
+    var opName = star ? '星陨之手' : '轨道轰炸';
     var bv = battleView();
     var fb = !!(ST.overlay && ST.overlay.fallback);
     var res = null;
+    var popts = target.state ? { state: target.state } : {};
+    if (star) popts.mode = 'starfall';
     try {
-      if (target.type === 'battle') res = SG.bombard(g, side, { battleId: target.id }, x, y);
-      else res = SG.bombard(g, side, { formationId: target.id }, x, y, target.state ? { state: target.state } : undefined);
+      if (target.type === 'battle') res = SG.bombard(g, side, { battleId: target.id }, x, y, popts);
+      else res = SG.bombard(g, side, { formationId: target.id }, x, y, popts);
     } catch (e) {
-      console.error('轨道轰炸失败', e);
+      console.error(opName + '失败', e);
       res = { ok: false, error: (e && e.message) || String(e) };
     }
     if (!res || !res.ok) {
-      var err = (res && res.error) || '轨道轰炸没有成功';
+      var err = (res && res.error) || (opName + '没有成功');
       toast(err);
       if (fb) postToFrame({ type: 'battleview:toast', text: err });
       else if (bv && bv.toast) { try { bv.toast(err); } catch (e) {} }
@@ -806,9 +860,9 @@
     } else if (bv && bv.refresh) {
       try { bv.refresh(); } catch (e) {}
     }
-    var info = bombardInfo(side);
+    var info = star ? starfallInfo(side) : bombardInfo(side);
     var rem = info ? info.remaining : (res.remaining != null ? res.remaining : 0);
-    var lbl = rem > 0 ? ('轨道轰炸（剩 ' + rem + ' 次）') : '轨道轰炸（已用尽）';
+    var lbl = star ? (rem > 0 ? ('星陨之手（剩 ' + rem + ' 枚舰骸标记）') : '星陨之手（标记已用尽）') : (rem > 0 ? ('轨道轰炸（剩 ' + rem + ' 次）') : '轨道轰炸（已用尽）');
     if (fb) postToFrame({ type: 'battleview:set-bombard-label', text: lbl });
     else if (bv && bv.setBombardLabel) { try { bv.setBombardLabel(lbl); } catch (e) {} }
     if (res.summary) {
@@ -824,7 +878,7 @@
     }
     renderAll();
     if (ended || formationDead || rem <= 0) {
-      var why = ended ? (res.summary || '战斗结束') : (formationDead ? '目标已被全歼' : '本回合轨道轰炸次数已用尽');
+      var why = ended ? (res.summary || '战斗结束') : (formationDead ? '目标已被全歼' : (star ? '舰骸标记已用尽' : '本回合轨道轰炸次数已用尽'));
       if (fb) {
         postToFrame({ type: 'battleview:exit-target' });
         postToFrame({ type: 'battleview:toast', text: why });
@@ -945,6 +999,41 @@
       kind: 'tactical', title: '轨道轰炸 · ' + f.name, subtitle: '未参战部队 · 同格全部部队一起临时散布到整张战术地图（点落点）',
       formationId: fid,
       target: { type: 'formation', id: fid, state: scState },
+      banner: '',
+      onBombard: null, bombardLabel: null
+    });
+  }
+  // v3.8：星陨之手——联合体用「舰骸标记」发动的轨道攻击（古早版本形式）
+  function startStarfallBattle(bid) {
+    var g = ST.game; if (!g) return;
+    var b = g.battles.filter(function (x) { return x.id === bid; })[0];
+    if (!b || !b.state) { toast('这场战斗已经结束。'); return; }
+    var info = starfallInfo(g.playerSide);
+    if (!info || info.remaining <= 0) { toast((info && info.reason) || '没有可用舰骸标记。'); return; }
+    var regionName = g.regions[b.regionId] ? g.regions[b.regionId].name : '';
+    openOverlay(b.state, {
+      kind: 'tactical', title: '星陨之手 · ' + regionName, subtitle: '进行中的战斗 · 选择落点（40/24/12 · 半径 3 · 无差别）',
+      battleId: b.id,
+      target: { type: 'battle', id: b.id, state: b.state, mode: 'starfall' },
+      banner: '',
+      onBombard: null, bombardLabel: null
+    });
+  }
+  function startStarfallFormation(fid) {
+    var g = ST.game; if (!g) return;
+    var info = starfallInfo(g.playerSide);
+    if (!info || info.remaining <= 0) { toast((info && info.reason) || '没有可用舰骸标记。'); return; }
+    var f = SG.formationById(g, fid);
+    if (!f || !f.alive || f.air || f.inBattle) { toast('只能对未参战的地面部队使用星陨之手。'); return; }
+    if (!SG.scatterStateForFormation) { toast('星陨之手接口尚未就绪。'); return; }
+    var sc = null;
+    try { sc = SG.scatterStateForFormation(g, fid); } catch (e) { sc = null; }
+    var scState = sc && (sc.state || sc);
+    if (!scState || !scState.arenas) { toast('无法生成目标地图。'); return; }
+    openOverlay(scState, {
+      kind: 'tactical', title: '星陨之手 · ' + f.name, subtitle: '未参战部队 · 同格全部部队一起临时散布（40/24/12 · 半径 3 · 无差别）',
+      formationId: fid,
+      target: { type: 'formation', id: fid, state: scState, mode: 'starfall' },
       banner: '',
       onBombard: null, bombardLabel: null
     });
@@ -1354,6 +1443,7 @@
         '<li>铁路线更密：帝国地面部队在车站可一回合乘火车直达任意连通车站；高萌可破坏铁路，帝国铁道工兵可修复。</li>' +
         '<li><b>战术层 / 轨道层</b>：点地图上方的“战术层/轨道层”标签，进入与三线联动相同的成熟战场界面（完整单位卡、单位编成、日志、缩放；可点选单位查看）。</li>' +
         '<li><b>轨道轰炸</b>：按太空中还存活的轨道轰炸武器计算每回合次数；可在战术层地图选落点，轰炸进行中的战斗，或把未参战的地面部队临时散布到整张战术地图后选择目标。无差别，敌我皆伤。</li>' +
+        '<li><b>星陨之手（联合体）</b>：轨道层战舰被毁时，4 格内的天使之羽获得 1 枚舰骸标记；联合体可在“轨道轰炸”面板用标记发动星陨之手（40/24/12，半径 3，无差别，生成舰骸；不占轨道轰炸次数，不需要制轨权）。最近/同层规则按旧版：敌我战舰与炮船被毁都产标记，标记随天使阵亡失效。</li>' +
         '<li><b>战损持久 + 自动治疗</b>：单位 HP/护盾跨战斗保留；本回合没有参战、且部队里有治疗单位的，回合结束自动治疗健康最差的单位，直到治疗单位 AP 用尽或全满。</li>' +
         '<li><b>空军规则</b>：空军飞入敌所在区域会开战；机场被占领时敌方停场飞机会被摧毁，不再出现“敌机停在敌机场却平安无事”。</li>' +
         '<li>轨道层：北境上空独立大舰队战，与地面同回合并行；胜方取得制轨权，每回合 +1 战役点。</li>' +
@@ -1397,6 +1487,10 @@
       if (bb) { startBombardBattle(bb.getAttribute('data-bombard-battle')); return; }
       var bf = t.closest('[data-bombard-formation]');
       if (bf) { startBombardFormation(bf.getAttribute('data-bombard-formation')); return; }
+      var sfb = t.closest('[data-starfall-battle]');
+      if (sfb) { startStarfallBattle(sfb.getAttribute('data-starfall-battle')); return; }
+      var sff = t.closest('[data-starfall-formation]');
+      if (sff) { startStarfallFormation(sff.getAttribute('data-starfall-formation')); return; }
       var bstrike = t.closest('[data-bomber-strike]');
       if (bstrike) { startBomberStrike(bstrike.getAttribute('data-bomber-strike')); return; }
       var deselectBtn = t.closest('[data-deselect]');
@@ -1477,6 +1571,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 
