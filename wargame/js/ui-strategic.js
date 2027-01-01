@@ -530,7 +530,8 @@
       var ownFs = fs.filter(function (t) { return t.side === side; });
       if (fs.length) {
         function row(t, own) {
-          return '<div class="sg-bombard-target side-' + esc(t.side) + (own ? ' own' : '') + '"><div class="sg-bt-main"><b>' + esc(t.name) + '</b><small>' + esc(t.regionName || '') + ' · ' + (t.unitCount || 0) + ' 个单位' + (own ? ' · 友军会误伤' : '') + '</small></div><button type="button" class="sg-btn sg-btn-sm" data-bombard-formation="' + esc(t.id) + '">选落点</button></div>';
+          var sameN = g.formations.filter(function (x) { return x.alive && x.region === t.regionId; }).length;
+          return '<div class="sg-bombard-target side-' + esc(t.side) + (own ? ' own' : '') + '"><div class="sg-bt-main"><b>' + esc(t.name) + '</b><small>' + esc(t.regionName || '') + ' · ' + (t.unitCount || 0) + ' 个单位' + (sameN > 1 ? ' · 同格共 ' + sameN + ' 支' : '') + (own ? ' · 友军会误伤' : '') + '</small></div><button type="button" class="sg-btn sg-btn-sm" data-bombard-formation="' + esc(t.id) + '">选落点</button></div>';
         }
         h += '<details' + (enemyFs.length ? ' open' : '') + '><summary>未参战的地面部队（' + fs.length + ' 支）</summary>';
         if (enemyFs.length) {
@@ -541,7 +542,7 @@
         }
         h += '</details>';
       }
-      h += '<div class="sg-bombard-warn">无差别范围打击：半径 2 内所有地面单位（敌我皆伤）按距离受 28 / 18 / 10 伤害，中心格留下弹坑。<br>没有在战斗的部队会临时把单位分散到整张战术地图上，你再选择落点。</div>';
+      h += '<div class="sg-bombard-warn">无差别范围打击：半径 2 内所有地面单位（敌我皆伤）按距离受 28 / 18 / 10 伤害，中心格留下弹坑。<br>没有在战斗的部队会临时把单位分散到整张战术地图上，<b>同格的其他部队（含友军/敌军）也会一起显示</b>，你再选择落点。</div>';
     }
     el.innerHTML = h;
   }
@@ -579,7 +580,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat12';
+    var q = 'battle-view.html?v=0.75.0-strat13';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -673,7 +674,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat12';
+    var q = 'battle-view.html?v=0.75.0-strat13';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -816,7 +817,7 @@
     var scState = sc && (sc.state || sc);
     if (!scState || !scState.arenas) { toast('无法生成轰炸目标地图。'); return; }
     openOverlay(scState, {
-      kind: 'tactical', title: '轨道轰炸 · ' + f.name, subtitle: '未参战部队 · 单位临时散布到整张战术地图（点落点）',
+      kind: 'tactical', title: '轨道轰炸 · ' + f.name, subtitle: '未参战部队 · 同格全部部队一起临时散布到整张战术地图（点落点）',
       formationId: fid,
       target: { type: 'formation', id: fid, state: scState },
       banner: '',
@@ -1181,6 +1182,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

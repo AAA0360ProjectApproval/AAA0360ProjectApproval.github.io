@@ -159,30 +159,49 @@
     return out;
   }
   // 非战斗地面部队被轨道轰炸时的“临时散布”状态：把该编制单位散布到整张战术地图，供 UI 展示/落点选择。
-  function createScatterState(formation, spec) {
+  // v2.1：也可以接收同一格的整组部队（formations 数组）——目标部队放第一位，其余同格部队一起显示。
+  function createScatterState(formationOrList, spec) {
     spec = spec || {};
+    var formations = Array.isArray(formationOrList) ? formationOrList.filter(Boolean) : [formationOrList];
+    if (!formations.length) return null;
+    var formation = formations[0];
     var content = baseContent();
     var bid = spec.id || ('scatter_' + formation.id + '_' + Date.now());
     var scenario = scenarioFor(bid, spec.terrain || 'plains', spec.regionName || '');
     var state = WG.createGame(content, scenario, { seed: spec.seed || 1, humanSides: [], doctrine: { concord: 'balanced', apex: 'balanced' }, quiet: true });
     state.arenaOrder.forEach(function (aid) { state.arenas[aid].units.slice().forEach(function (u) { WG.removeUnit(state, u.uid); }); });
     var arena = state.arenas.tactical, w = arena.width, h = arena.height;
-    var recs = formationUnitRecords(formation);
+    var recs = [];
+    formations.forEach(function (fm) {
+      formationUnitRecords(fm).forEach(function (rec) { recs.push({ fm: fm, rec: rec }); });
+    });
     var n = recs.length;
     var cols = n <= 1 ? 1 : Math.max(1, Math.min(n, Math.ceil(Math.sqrt(n * w / Math.max(1, h)))));
     var rows = n <= 1 ? 1 : Math.ceil(n / cols);
     var placed = [];
-    recs.forEach(function (rec, i) {
+    var failed = 0;
+    recs.forEach(function (item, i) {
+      var fm = item.fm, rec = item.rec;
       var col = i % cols, row = Math.floor(i / cols);
       var gx = cols <= 1 ? Math.floor(w / 2) : 2 + Math.round(col * (w - 5) / (cols - 1));
       var gy = rows <= 1 ? Math.floor(h / 2) : 2 + Math.round(row * (h - 5) / (rows - 1));
-      var u = WG.spawnUnit(state, 'tactical', rec.templateId, { side: formation.side, formationId: formation.id, near: { x: gx, y: gy, maxDist: 5 }, air: false });
-      if (!u) return;
+      var opts = { side: fm.side, formationId: fm.id, near: { x: gx, y: gy, maxDist: 5 }, air: !!fm.air };
+      var u = WG.spawnUnit(state, 'tactical', rec.templateId, opts);
+      if (!u) { opts.near = { x: gx, y: gy, maxDist: 10 }; u = WG.spawnUnit(state, 'tactical', rec.templateId, opts); }
+      if (!u) { failed++; return; }
       u.hp = Math.max(1, Math.min(u.maxHp || 1, rec.hp || 1));
       u.shield = Math.max(0, Math.min(u.maxShield || 0, rec.shield || 0));
-      placed.push({ uid: u.uid, templateId: u.templateId, x: u.x, y: u.y, hp: u.hp, shield: u.shield });
+      placed.push({ uid: u.uid, templateId: u.templateId, formationId: fm.id, side: fm.side, air: !!fm.air, x: u.x, y: u.y, hp: u.hp, shield: u.shield });
     });
-    state.strategicScatter = { formationId: formation.id, formationName: formation.name, side: formation.side, regionId: formation.region, regionName: spec.regionName || '', terrain: spec.terrain || 'plains', width: w, height: h, unitCount: placed.length, units: placed };
+    state.strategicScatter = {
+      formationId: formation.id, formationName: formation.name, side: formation.side,
+      formationIds: formations.map(function (fm) { return fm.id; }),
+      formations: formations.map(function (fm) {
+        return { id: fm.id, name: fm.name, side: fm.side, air: !!fm.air, regionId: fm.region, unitCount: formationUnitRecords(fm).length };
+      }),
+      regionId: formation.region, regionName: spec.regionName || '', terrain: spec.terrain || 'plains',
+      width: w, height: h, unitCount: placed.length, failed: failed, units: placed
+    };
     return state;
   }
 

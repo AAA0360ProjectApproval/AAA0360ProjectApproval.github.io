@@ -948,7 +948,10 @@
     var reg = st.regions[f.region]; if (!reg || reg.terrain === 'water') return null;
     var terrain = (DATA.tacticalTerrainByRegion || {})[reg.terrain] || 'plains';
     if (!SGB || !SGB.createScatterState) return null;
-    return SGB.createScatterState(f, { id: 'scatter_' + f.id + '_r' + st.round, terrain: terrain, regionName: reg.name, seed: (st.seed + st.round * 7919) >>> 0 || 1 });
+    // v2.1：同格所有存活部队（包括友军/敌军/空军）一起进入临时战术地图，目标部队放第一位。
+    var same = (st.formations || []).filter(function (x) { return x && x.alive && x.region === f.region; });
+    var list = [f].concat(same.filter(function (x) { return x.id !== f.id; }));
+    return SGB.createScatterState(list, { id: 'scatter_' + f.id + '_r' + st.round, terrain: terrain, regionName: reg.name, seed: (st.seed + st.round * 7919) >>> 0 || 1 });
   }
   function bestBombCenter(state, side, enemySide) {
     var arena = state && state.arenas && state.arenas.tactical;
@@ -1012,11 +1015,22 @@
     } else if (f) {
       out.formationId = f.id;
       var su = SGB && SGB.survivorUnits ? SGB.survivorUnits({ state: state }) : {};
-      var arr = su[f.id] || [];
-      f.units = arr;
-      if (SGB && SGB.syncRosterFromUnits) SGB.syncRosterFromUnits(f); else f.roster = {};
-      if (!arr.length) { f.alive = false; f.units = []; f.roster = {}; f.inBattle = null; }
-      else f.alive = true;
+      // v2.1：临时战术图里包含同格所有部队；轰炸后要把它们的幸存者全部回写，不能只回写目标部队。
+      var ids = [];
+      if (state.strategicScatter && Array.isArray(state.strategicScatter.formationIds)) ids = state.strategicScatter.formationIds.slice();
+      if (ids.indexOf(f.id) < 0) ids.unshift(f.id);
+      var updated = [];
+      ids.forEach(function (id) {
+        var fm = formationById(st, id);
+        if (!fm || !fm.alive) return;
+        var arr = su[id] || [];
+        fm.units = arr;
+        if (SGB && SGB.syncRosterFromUnits) SGB.syncRosterFromUnits(fm); else fm.roster = {};
+        if (!arr.length) { fm.alive = false; fm.units = []; fm.roster = {}; fm.inBattle = null; }
+        else fm.alive = true;
+        updated.push({ id: fm.id, name: fm.name, side: fm.side, alive: fm.alive, unitCount: arr.length });
+      });
+      out.updated = updated;
       out.battleEnded = false;
       out.alive = f.alive;
     }
