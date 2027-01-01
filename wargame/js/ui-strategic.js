@@ -28,43 +28,31 @@
     ST.toastTimer = setTimeout(function () { el.hidden = true; }, 3200);
   }
   function $(id) { return document.getElementById(id); }
-  // 连续地块地图：4×4 个不规则地块共享边界；不再用卡片节点。
+  // 六角格战区沙盘：16 个战区各占一个六角格；地形、道路、河流、机场都画在格子上。
   function buildGeo() {
     if (GEO) return GEO;
-    var marginX = 24, marginY = 24, cw = 238, ch = 168;
-    var V = [], H = [], VM = [];
-    for (var r = 0; r <= 4; r++) {
-      V[r] = [];
-      for (var c = 0; c <= 4; c++) {
-        V[r][c] = { x: marginX + c * cw + Math.sin(r * 1.7 + c * 2.3 + 0.5) * 9, y: marginY + r * ch + Math.cos(r * 2.1 + c * 1.4 + 0.8) * 7 };
-      }
-    }
-    for (r = 0; r <= 4; r++) {
-      H[r] = [];
-      for (c = 0; c < 4; c++) {
-        var a = V[r][c], b = V[r][c + 1];
-        H[r][c] = { x: (a.x + b.x) / 2 + Math.sin(r * 3.1 + c * 2.7 + 1.2) * 8, y: (a.y + b.y) / 2 + Math.cos(r * 2.3 + c * 3.9 + 0.4) * 7 };
-      }
-    }
-    for (r = 0; r < 4; r++) {
-      VM[r] = [];
-      for (c = 0; c <= 4; c++) {
-        var a2 = V[r][c], b2 = V[r + 1][c];
-        VM[r][c] = { x: (a2.x + b2.x) / 2 + Math.sin(r * 4.1 + c * 1.9 + 0.2) * 8, y: (a2.y + b2.y) / 2 + Math.cos(r * 1.7 + c * 3.1 + 1.1) * 7 };
-      }
-    }
+    var R = 106;
+    var W = Math.sqrt(3) * R;
+    var offX = (MAP_W - 4.5 * W) / 2;
+    var offY = (MAP_H - 6.5 * R) / 2;
     var regs = {};
     DATA.regions.forEach(function (reg) {
-      var rr = reg.y, cc = reg.x;
-      var pts = [V[rr][cc], H[rr][cc], V[rr][cc + 1], VM[rr][cc + 1], V[rr + 1][cc + 1], H[rr + 1][cc], V[rr + 1][cc], VM[rr][cc]];
-      var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9, sx = 0, sy = 0;
-      pts.forEach(function (p) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); sx += p.x; sy += p.y; });
+      var col = reg.x, row = reg.y;
+      var cx = offX + W / 2 + col * W + (row % 2) * W / 2;
+      var cy = offY + R + row * 1.5 * R;
+      var pts = [];
+      for (var k = 0; k < 6; k++) {
+        var ang = Math.PI / 6 + k * Math.PI / 3;
+        pts.push({ x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang) });
+      }
+      var minX = cx - W / 2, maxX = cx + W / 2, minY = cy - R, maxY = cy + R;
       regs[reg.id] = {
         id: reg.id, pts: pts, minX: minX, minY: minY, maxX: maxX, maxY: maxY,
-        centroid: { x: sx / pts.length, y: sy / pts.length },
-        label: { x: minX + 14, y: minY + 30 },
-        icons: { x: maxX - 12, y: minY + 27 },
-        sub: { x: minX + 14, y: maxY - 15 }
+        centroid: { x: cx, y: cy },
+        label: { x: cx - W / 2 + 22, y: minY + 46 },
+        icons: { x: cx + W / 2 - 18, y: minY + 46 },
+        sub: { x: cx - W / 2 + 22, y: maxY - 18 },
+        runway: { x: cx + W / 2 - 37, y: minY + 72 }
       };
     });
     GEO = { regions: regs };
@@ -125,7 +113,7 @@
     var svg = '<svg viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" role="img" aria-label="北境战役区域地图">';
     svg += '<defs>' + pat.join('') + '<filter id="sg-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
     svg += '<rect x="0" y="0" width="' + MAP_W + '" height="' + MAP_H + '" fill="#07111d"/>';
-    // 连续地块
+    // 六角格战区
     DATA.regions.forEach(function (r) {
       var geoR = geo.regions[r.id];
       if (!geoR) return;
@@ -138,13 +126,16 @@
       if (r.airfield) icons.push('✈');
       if (r.port) icons.push('⚓');
       var iconStr = icons.join(' ');
+      var runway = r.airfield ? '<g class="sg-runway" transform="translate(' + geoR.runway.x + ',' + geoR.runway.y + ')" pointer-events="none">' +
+        '<rect x="-19" y="-7" width="38" height="14" rx="3" fill="#081826" stroke="#7dd3fc" stroke-width="1.2"/>' +
+        '<path d="M-12 0h24M-6 0v4M6 0v4" fill="none" stroke="#a5f3fc" stroke-width="1.2"/></g>' : '';
       svg += '<g class="' + cls + '" data-region="' + esc(r.id) + '">' +
-        '<title>' + esc(r.name + ' · ' + (TERRAIN_LABEL[r.terrain] || r.terrain) + ' · ' + (owner ? sideShort(owner) + '控制' : '未控制') + (r.vp ? ' · ' + r.vp + ' 战役点' : '')) + '</title>' +
+        '<title>' + esc(r.name + ' · ' + (TERRAIN_LABEL[r.terrain] || r.terrain) + ' · ' + (owner ? sideShort(owner) + '控制' : '未控制') + (r.vp ? ' · ' + r.vp + ' 战役点' : '') + (r.airfield ? ' · 机场' : '') + (r.port ? ' · 港口' : '')) + '</title>' +
         '<polygon class="sg-poly" points="' + pts + '" fill="' + terrainFill[r.terrain] + '"/>' +
         '<polyline class="sg-border" points="' + pts + ' ' + geoR.pts[0].x.toFixed(1) + ',' + geoR.pts[0].y.toFixed(1) + '"/>' +
         '<text class="sg-tname" x="' + geoR.label.x + '" y="' + geoR.label.y + '">' + esc(r.name) + '</text>' +
         (iconStr ? '<text class="sg-ticons" x="' + geoR.icons.x + '" y="' + geoR.icons.y + '" text-anchor="end">' + esc(iconStr) + '</text>' : '') +
-        '<text class="sg-tsub" x="' + geoR.sub.x + '" y="' + geoR.sub.y + '">' + esc((TERRAIN_LABEL[r.terrain] || r.terrain) + ' · ' + (owner ? sideShort(owner) : '未控制')) + '</text>' +
+        runway +
         '</g>';
     });
     // 道路/桥梁/浅河/水路线：先画暗色路肩，再画路线；桥在路中央加桥面。
@@ -345,7 +336,7 @@
         '<button type="button" class="sg-pick concord" data-start="concord"><b>黑棱帝国</b><small>机械化营走公路抢地形；步兵营靠数量围剿森林/城市；战斗机与轰炸机支援全图；太空舰队留在后续版本。</small></button>' +
         '<button type="button" class="sg-pick apex" data-start="apex"><b>高萌联合体</b><small>天使之羽作为陆战尖刀；合成人小队卡节点；机器人兵团拖延分割；她们在森林与城市更灵活。</small></button>' +
       '</div>' +
-      '<h3>第一版范围</h3><ul><li>连续地块地图：平原、山地、森林、城市、水域；公路、桥梁、浅河。</li><li>步兵/机械化营、战斗机/轰炸机、机器人兵团、合成人小队、天使之羽。</li><li>两栖运兵船、机场与滞空、跨战略回合持续的自动战术战斗。</li><li>黑棱机械化营的步战车被毁时，带不走的步兵班留在战场。</li><li>太空大舰队战按“独立战场、与地面同回合”方案留到下一阶段；本版先跑通地面战区。</li></ul>' +
+      '<h3>第一版范围</h3><ul><li>六角格战区沙盘：平原、山地、森林、城市、水域；公路、桥梁、浅河。</li><li>步兵/机械化营、战斗机/轰炸机、机器人兵团、合成人小队、天使之羽。</li><li>两栖运兵船、机场与滞空、跨战略回合持续的自动战术战斗。</li><li>黑棱机械化营的步战车被毁时，带不走的步兵班留在战场。</li><li>太空大舰队战按“独立战场、与地面同回合”方案留到下一阶段；本版先跑通地面战区。</li></ul>' +
       '<p style="color:var(--gold);font-size:11px">战役目标：控制城市/机场/港口等关键区域，每回合结算战役点；先到 24 分，或 10 回合后领先者胜。</p>' +
       '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-ghost" data-close="1">先看看</button></div>' +
       '</div>';
@@ -397,6 +388,11 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
+
+
+
 
 
 

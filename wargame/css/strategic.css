@@ -169,3 +169,11 @@
 
 /* 必须压在 style.css 的 body::before/::after 背景层之上，否则右侧面板会被背景层盖住 */
 .sg-app { position: relative; z-index: 1; }
+
+/* 六角格战区沙盘：机场跑道、图例、六角格标签 */
+.sg-runway { pointer-events: none; }
+.lg.airport { background: #081826; border-color: #7dd3fc; position: relative; }
+.sg-tname { font-size: 15px; }
+.sg-tsub { font-size: 9.5px; }
+.sg-territory .sg-poly { stroke-width: 3; }
+.sg-territory.owner-concord .sg-border, .sg-territory.owner-apex .sg-border { stroke-width: 2.8; }
