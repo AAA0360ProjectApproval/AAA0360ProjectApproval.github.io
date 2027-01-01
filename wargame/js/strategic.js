@@ -379,7 +379,7 @@
     var byReg = {};
     st.formations.forEach(function (g) {
       if (!g.alive || g.side === f.side || g.air) return;
-      if (st.battles.some(function (b) { return b.regionId === g.region; })) return;
+      // v3.2：轰炸机也可以攻击正在进行中的战斗，所以不再排除战斗区域。
       var reg = st.regions[g.region]; if (!reg || reg.terrain === 'water') return;
       var e = byReg[g.region] || (byReg[g.region] = { reg: reg, n: 0, units: 0 });
       e.n++; e.units += (Array.isArray(g.units) ? g.units.length : 0);

@@ -426,7 +426,7 @@
       h += '<div class="sg-muted" style="margin-top:8px">本回合已行动；结束本回合后，双方按各自速度同时行军，然后自动结算战斗、治疗与轨道轰炸。</div>';
     } else if (f.air) {
       if (f.kind === 'bomber') {
-        h += '<div class="sg-muted" style="margin-top:8px">轰炸机可飞往任意区域（一回合飞抵）；飞到有地面部队的区域后，下回合可在侧栏选择“轰炸这片区域”。每架轰炸机可投一枚弹，落点数=架数；威力远小于轨道轰炸，只伤地面（含误伤友军）。投弹后会被该格专业防空武器和敌方战斗机/天使拦截；轰炸机不进入战斗，也不出现在战术地图里。与敌方天使之羽在路径上相遇时不战斗：天使不受影响，轰炸机少一架继续前进。</div>';
+        h += '<div class="sg-muted" style="margin-top:8px">轰炸机可飞往任意区域（一回合飞抵）；飞到有地面部队的区域后，下回合可在侧栏选择“轰炸这片区域”。<b>正在交战的区域也能轰炸</b>（用真实战斗地图选落点；轰炸机自身不进战斗、不在战术图里显示）。每架轰炸机可投一枚弹，落点数=架数；威力远小于轨道轰炸，只伤地面（含误伤友军）。投弹后会被该格/该战斗中的专业防空武器和敌方战斗机/天使拦截。与敌方天使之羽在路径上相遇时不战斗：天使不受影响，轰炸机少一架继续前进。</div>';
       } else {
         h += '<div class="sg-muted" style="margin-top:8px">' + (f.kind === 'angel' ? '天使之羽一回合可飞抵任意区域；与敌军相遇会开战，也会加入已开打的战斗。与轰炸机在路径/同格相遇时不战斗，直接击落一架轰炸机并继续。' : '战斗机一回合可飞抵任意区域；与敌军相遇会开战，也会加入已开打的战斗；滞空会消耗，请注意返航。') + '</div>';
         if (f.kind !== 'angel') h += '<div class="sg-muted">当前滞空 ' + f.loiter + ' / ' + f.maxLoiter + ' 回合；停在己方机场可以重置。</div>';
@@ -468,7 +468,7 @@
         var hasEnemyGround = SG.aliveGroundAt(g, f.region).some(function (x) { return x.side !== f.side; });
         h += '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-primary" data-bomber-strike="' + esc(f.id) + '">' + (hasEnemyGround ? '轰炸这片区域' : '轰炸这片区域（只有友军，会误伤）') + '（' + bN + ' 架 → 选 ' + bN + ' 个落点）</button></div>';
       } else if (!f.acted) {
-        if (g.battles.some(function (b) { return b.regionId === f.region; })) h += '<div class="sg-muted" style="margin-top:6px">这片区域正在交战，轰炸机不能介入。</div>';
+        if (g.battles.some(function (b) { return b.regionId === f.region; })) h += '<div class="sg-muted" style="margin-top:6px">这片区域正在交战，但战斗中没有可轰炸的敌方地面单位（轰炸机只炸地面）。</div>';
         else h += '<div class="sg-muted" style="margin-top:6px">飞到有地面部队的区域后，下回合可以在这里选择“轰炸这片区域”。</div>';
       }
     }
@@ -622,7 +622,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat18';
+    var q = 'battle-view.html?v=0.75.0-strat19';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -726,7 +726,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat18';
+    var q = 'battle-view.html?v=0.75.0-strat19';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -882,9 +882,10 @@
     var state = SB.scatterState(g, fid);
     if (!state || !state.arenas || !state.arenas.tactical) { toast('无法生成轰炸目标地图。'); return; }
     var count = SB.count(f), reg = g.regions[f.region];
+    var isBattle = !!(state.strategicBomber && state.strategicBomber.mode === 'battle');
     openOverlay(state, {
-      kind: 'tactical', title: '轰炸 · ' + (reg ? reg.name : ''),
-      subtitle: '轰炸机不进入战场 · 选 ' + count + ' 个落点（每架一枚；只伤地面；投完会被防空还击）',
+      kind: 'tactical', title: '轰炸 · ' + (reg ? reg.name : '') + (isBattle ? '（战斗中）' : ''),
+      subtitle: '轰炸机不进入战场 · ' + (isBattle ? '正在交战 · ' : '') + '选 ' + count + ' 个落点（每架一枚；只伤地面；投完会被防空/敌机还击）',
       target: { type: 'bomber', id: fid, state: state, points: [], maxPoints: count },
       banner: '', onBombard: null, bombardLabel: null
     });
@@ -1323,6 +1324,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

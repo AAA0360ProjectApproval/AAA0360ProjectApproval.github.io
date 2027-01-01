@@ -83,7 +83,14 @@
     if (count(f) <= 0) return { ok: false, reason: '轰炸机已没有存活单位' };
     var reg = st.regions && st.regions[f.region];
     if (!reg) return { ok: false, reason: '目标区域不存在' };
-    if (_battleAt(st, f.region)) return { ok: false, reason: '目标区域正在战斗，不能执行轰炸' };
+    var b = _battleAt(st, f.region);
+    if (b) {
+      // 战斗中的目标：直接使用该战斗的战术状态作为落点图（轰炸机不进入战斗/不在战术图里）。
+      var bArena = b.state && b.state.arenas && b.state.arenas.tactical;
+      var bEnemyGround = (bArena && bArena.units || []).filter(function (u) { return u && u.hp > 0 && u.domain === 'ground' && u.side !== f.side; });
+      if (!bEnemyGround.length) return { ok: false, reason: '目标区域战斗中已无可轰炸的敌方地面单位' };
+      return { ok: true, bomber: f, region: reg, grounds: [], count: count(f), battle: b };
+    }
     var grounds = _groundsAt(st, f.region);
     if (!grounds.length) return { ok: false, reason: '目标区域没有地面部队' };
     return { ok: true, bomber: f, region: reg, grounds: grounds, count: count(f) };
@@ -104,7 +111,7 @@
     var f = formationById(st, fid);
     var info = _airOversight(st, f);
     if (!info.ok) return { ok: false, reason: info.reason };
-    return { ok: true, reason: '', count: info.count, maxPoints: info.count, regionId: f.region, regionName: info.region.name, side: f.side, bomberId: f.id, bomberName: f.name };
+    return { ok: true, reason: '', count: info.count, maxPoints: info.count, regionId: f.region, regionName: info.region.name, side: f.side, bomberId: f.id, bomberName: f.name, mode: info.battle ? 'battle' : 'scatter', battleId: info.battle ? info.battle.id : null };
   }
   function canStrike(st, fid) { return strikeInfo(st, fid).ok; }
 
@@ -116,6 +123,17 @@
     var sgb = SGB();
     if (!sgb || typeof sgb.createScatterState !== 'function') return null;
     var reg = info.region;
+    if (info.battle) {
+      // 战斗中的部队：用真实战斗 state（含空/地单位与已有战损）；轰炸机不在其中。
+      var bstate = info.battle.state;
+      if (!bstate || !bstate.arenas || !bstate.arenas.tactical) return null;
+      bstate.strategicBomber = {
+        bomberId: f.id, bomberName: f.name, side: f.side,
+        regionId: f.region, regionName: reg.name,
+        maxPoints: info.count, bombs: [], mode: 'battle', battleId: info.battle.id
+      };
+      return bstate;
+    }
     var terrain = ((DATA().tacticalTerrainByRegion || {})[reg.terrain]) || 'plains';
     var state = sgb.createScatterState(info.grounds, {
       id: 'bomber_scatter_' + f.id + '_r' + st.round,
@@ -219,6 +237,8 @@
     var bomberSide = sb.side || f.side;
     var sgb = SGB();
     var arena = state.arenas.tactical;
+    // 战斗中的目标：state 是真实战斗 state，结束后要把幸存者回写并按战斗规则结算。
+    var battle = (sb.mode === 'battle' && sb.battleId) ? (((st && st.battles) || []).filter(function (b) { return b && b.id === sb.battleId; })[0] || null) : null;
     _ensureBomberUnits(f);
     var initialUnits = f.units.length;
     var initialHp = _sum(f.units, 'hp');
@@ -270,47 +290,64 @@
         aa.push(rec);
       });
     });
-    // 2) 同格敌方战斗机/天使之羽拦截：每个存活单位一次，用单发 damage 最高的对空武器
-    var enemyAir = ((st && st.formations) || []).filter(function (af) {
-      return af && af.alive && af.air && af.id !== f.id && af.region === f.region && af.side !== bomberSide &&
-        (af.kind === 'fighter' || af.kind === 'angel');
-    });
-    enemyAir.forEach(function (af) {
-      if (!f.units.length) return;
-      var airRecs = [];
-      if (sgb && typeof sgb.ensureFormationUnits === 'function') sgb.ensureFormationUnits(af);
-      if (Array.isArray(af.units)) airRecs = af.units.filter(function (r) { return r && r.templateId && (r.hp == null || Number(r.hp) > 0); });
-      else {
-        Object.keys(af.roster || {}).forEach(function (tid) {
-          var n = Math.max(0, Math.floor(Number(af.roster[tid]) || 0));
-          for (var i = 0; i < n; i++) airRecs.push({ templateId: tid, hp: 1, shield: 0 });
-        });
-      }
-      airRecs.forEach(function (recU) {
-        if (!f.units.length) return;
-        var tpl = state.content && state.content.units && state.content.units[recU.templateId];
-        if (!tpl) return;
-        var w = bestInterceptWeapon(tpl);
-        if (!w) return;
-        var chance = w.autoHit === true ? 100 : _hitChance(w.accuracy);
-        var roll = _rollD100(rng);
-        var rec = {
-          kind: 'interceptor', formationId: af.id, formationName: af.name, formationKind: af.kind,
-          templateId: recU.templateId, unitName: tpl.name, side: af.side,
-          weapon: w.name, weaponDamage: Math.max(0, Math.round(Number(w.damage) || 0)),
-          chance: chance, shots: 1, hits: 0, shieldDamage: 0, hpDamage: 0, damage: 0, kills: 0, rolls: [roll], targets: []
-        };
-        if (roll <= chance) {
-          var d = _applyBomberHit(state, f, rng, w.damage);
-          if (d) {
-            rec.hits++; rec.shieldDamage += d.shieldDamage; rec.hpDamage += d.hpDamage;
-            rec.damage += d.shieldDamage + d.hpDamage;
-            if (d.killed) rec.kills++;
-            rec.targets.push(d);
-          }
-        }
-        aa.push(rec);
+    // 2) 敌方战斗机/天使之羽拦截：每个存活单位一次，用单发 damage 最高的对空武器
+    //    战斗目标：用真实战斗 state 里的空中单位（Angel 的战术 domain 可能是 ground，但所属 formation 是空中编队）
+    //    非战斗目标：用该格战略层的敌方空中编队（f.units）
+    var interceptorUnits = [];
+    if (battle) {
+      (arena.units || []).forEach(function (u) {
+        if (!u || u.hp <= 0 || u.side === bomberSide) return;
+        var af = formationById(st, u.strategicFormationId);
+        if (!af || !af.air || (af.kind !== 'fighter' && af.kind !== 'angel')) return;
+        var tplU = state.content && state.content.units && state.content.units[u.templateId];
+        if (!tplU) return;
+        interceptorUnits.push({ af: af, tpl: tplU, templateId: u.templateId, unitName: tplU.name });
       });
+    } else {
+      var enemyAir = ((st && st.formations) || []).filter(function (af) {
+        return af && af.alive && af.air && af.id !== f.id && af.region === f.region && af.side !== bomberSide &&
+          (af.kind === 'fighter' || af.kind === 'angel');
+      });
+      enemyAir.forEach(function (af) {
+        var airRecs = [];
+        if (sgb && typeof sgb.ensureFormationUnits === 'function') sgb.ensureFormationUnits(af);
+        if (Array.isArray(af.units)) airRecs = af.units.filter(function (r) { return r && r.templateId && (r.hp == null || Number(r.hp) > 0); });
+        else {
+          Object.keys(af.roster || {}).forEach(function (tid) {
+            var n = Math.max(0, Math.floor(Number(af.roster[tid]) || 0));
+            for (var i = 0; i < n; i++) airRecs.push({ templateId: tid, hp: 1, shield: 0 });
+          });
+        }
+        airRecs.forEach(function (recU) {
+          var tplU = state.content && state.content.units && state.content.units[recU.templateId];
+          if (!tplU) return;
+          interceptorUnits.push({ af: af, tpl: tplU, templateId: recU.templateId, unitName: tplU.name });
+        });
+      });
+    }
+    interceptorUnits.forEach(function (it) {
+      if (!f.units.length) return;
+      var af = it.af, tpl = it.tpl;
+      var w = bestInterceptWeapon(tpl);
+      if (!w) return;
+      var chance = w.autoHit === true ? 100 : _hitChance(w.accuracy);
+      var roll = _rollD100(rng);
+      var rec = {
+        kind: 'interceptor', formationId: af.id, formationName: af.name, formationKind: af.kind,
+        templateId: it.templateId, unitName: it.unitName, side: af.side,
+        weapon: w.name, weaponDamage: Math.max(0, Math.round(Number(w.damage) || 0)),
+        chance: chance, shots: 1, hits: 0, shieldDamage: 0, hpDamage: 0, damage: 0, kills: 0, rolls: [roll], targets: []
+      };
+      if (roll <= chance) {
+        var d = _applyBomberHit(state, f, rng, w.damage);
+        if (d) {
+          rec.hits++; rec.shieldDamage += d.shieldDamage; rec.hpDamage += d.hpDamage;
+          rec.damage += d.shieldDamage + d.hpDamage;
+          if (d.killed) rec.kills++;
+          rec.targets.push(d);
+        }
+      }
+      aa.push(rec);
     });
 
     // 把还击/拦截结果写回轰炸机
@@ -328,19 +365,37 @@
     f.dest = null;
     f.orderMode = null;
 
-    // 把目标格所有地面 formation 的幸存者写回（遍历 state.strategicScatter.formationIds）
-    var su = (sgb && typeof sgb.survivorUnits === 'function') ? sgb.survivorUnits({ state: state }) : {};
-    var ids = (state.strategicScatter && Array.isArray(state.strategicScatter.formationIds)) ? state.strategicScatter.formationIds.slice() : [];
-    ids.forEach(function (id) {
-      var fm = formationById(st, id);
-      if (!fm) return;
-      var arr = (su[id] || []).slice();
-      fm.units = arr;
-      if (sgb && typeof sgb.syncRosterFromUnits === 'function') sgb.syncRosterFromUnits(fm);
-      else { fm.roster = {}; arr.forEach(function (r) { fm.roster[r.templateId] = (fm.roster[r.templateId] || 0) + 1; }); }
-      if (!arr.length) { fm.alive = false; fm.units = []; fm.roster = {}; }
-      else fm.alive = true;
-    });
+    var battleEnded = false, battleWinner = null;
+    if (battle) {
+      // 战斗目标：战斗 state 已被炸弹/拦截原地修改；把幸存者回写到所有参战编制（地面+空军），
+      // 并按和轨道轰炸/战斗推进相同的条件决定是否结束战斗。
+      var sg = SG();
+      var counts = {};
+      (arena.units || []).forEach(function (u) { if (u && u.hp > 0) counts[u.side] = (counts[u.side] || 0) + 1; });
+      var shouldEnd = !counts.concord || !counts.apex || ((battle.rounds || 0) >= (battle.maxRounds || 4));
+      if (shouldEnd && sg && typeof sg._finishBattle === 'function') {
+        sg._finishBattle(st, battle);
+        battleEnded = true;
+        var lastRes = (st.battleResults || [])[(st.battleResults || []).length - 1];
+        battleWinner = lastRes ? lastRes.winner : null;
+      } else if (sg && typeof sg._applyRostersFromBattle === 'function') {
+        sg._applyRostersFromBattle(st, battle);
+      }
+    } else {
+      // 非战斗目标：把目标格所有地面 formation 的幸存者写回（遍历 state.strategicScatter.formationIds）
+      var su = (sgb && typeof sgb.survivorUnits === 'function') ? sgb.survivorUnits({ state: state }) : {};
+      var ids = (state.strategicScatter && Array.isArray(state.strategicScatter.formationIds)) ? state.strategicScatter.formationIds.slice() : [];
+      ids.forEach(function (id) {
+        var fm = formationById(st, id);
+        if (!fm) return;
+        var arr = (su[id] || []).slice();
+        fm.units = arr;
+        if (sgb && typeof sgb.syncRosterFromUnits === 'function') sgb.syncRosterFromUnits(fm);
+        else { fm.roster = {}; arr.forEach(function (r) { fm.roster[r.templateId] = (fm.roster[r.templateId] || 0) + 1; }); }
+        if (!arr.length) { fm.alive = false; fm.units = []; fm.roster = {}; }
+        else fm.alive = true;
+      });
+    }
 
     // aa 结果数组附带聚合字段（数组本身可迭代；.attacks 为同一数组的非枚举别名）
     var aaShots = aa.reduce(function (s, r) { return s + r.shots; }, 0);
@@ -374,6 +429,7 @@
       { type: 'aa', side: bomberSide, regionId: f.region });
     var summary = '轰炸 ' + regionName + '：投弹 ' + bombs.length + ' 点，命中 ' + hits.length + ' 个地面单位（击毁 ' + destroyed + ' 个）；' +
       '防空/' + '拦截命中 ' + aaHits + ' 发，击落轰炸机 ' + (initialUnits - bomberUnits) + ' 架；轰炸机剩余 ' + bomberUnits + ' 架（HP ' + bomberHp + '，盾 ' + bomberShield + '）';
+    if (battleEnded) summary += '；战斗结束' + (battleWinner ? '（' + (battleWinner === 'concord' ? '黑棱' : '高萌') + '胜）' : '');
 
     return {
       ok: true,
@@ -395,6 +451,9 @@
       bomberInitialShield: initialShield,
       bomberRecords: f.units.map(function (r) { return { templateId: r.templateId, hp: r.hp, shield: r.shield || 0 }; }),
       aaShots: aaShots, aaHits: aaHits, aaDamage: aaDamage,
+      battleId: battle ? battle.id : null,
+      battleEnded: battleEnded,
+      winner: battleWinner,
       summary: summary
     };
   }
