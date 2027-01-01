@@ -375,7 +375,7 @@
     if (!g) { el.innerHTML = ''; return; }
     var f = ST.selected ? SG.formationById(g, ST.selected) : null;
     if (!f) {
-      el.innerHTML = '<h2>部队</h2><div class="sg-empty">点击地图上的部队棋子查看；选中你的部队后，点击地图上的绿色高亮区域移动。<br><br>本模式你控制的是战区里的“部队”；相遇后的战术战斗由双方自动进行，每个战略回合推进一轮。<br>点上方<b>战术层</b>进入完整战术战场（可点选单位看单位卡与战报）；点<b>轨道层</b>进入北境上空的成熟舰队战场。</div>';
+      el.innerHTML = '<h2>部队</h2><div class="sg-empty">点击地图上的部队棋子查看；选中你的部队后，点击地图上的绿色高亮区域移动。<br><br>本模式你控制的是战区里的“部队”；相遇后的战术战斗由双方自动进行，每个战略回合推进 2 个战术回合。<br>点上方<b>战术层</b>进入完整战术战场（可点选单位看单位卡与战报）；点<b>轨道层</b>进入北境上空的成熟舰队战场。</div>';
       return;
     }
     var own = f.side === g.playerSide;
@@ -421,7 +421,7 @@
     } else if (f.inBattle) {
       h += f.air
         ? '<div class="sg-muted" style="margin-top:8px">这架空军正在战术战场中。可点击地图上任意区域下达飞离指令（双方同时结算）；也可以留在战场里继续打。</div>'
-        : '<div class="sg-muted" style="margin-top:8px">地面部队正在交战；战斗结束前不能从战区图撤离。战斗每个战略回合自动推进一轮，最多 4 轮。</div>';
+        : '<div class="sg-muted" style="margin-top:8px">地面部队正在交战；战斗结束前不能从战区图撤离。战斗每个战略回合自动推进 2 个战术回合，最多 4 个战术回合（最多持续 2 个战略回合）。</div>';
     } else if (f.acted) {
       h += '<div class="sg-muted" style="margin-top:8px">本回合已行动；结束本回合后，双方按各自速度同时行军，然后自动结算战斗、治疗与轨道轰炸。</div>';
     } else if (f.air) {
@@ -434,7 +434,7 @@
     } else if (f.mode === 'embarked') {
       h += '<div class="sg-muted" style="margin-top:8px">两栖运兵船上：点击相邻水域/岸边设移动终点，双方同时结算。</div>';
     } else {
-      h += '<div class="sg-muted" style="margin-top:8px">点击地图任意区域设行军终点：双方都下令后，部队按各自速度沿最短路同时行军，可多回合自动继续。绿色是<b>本回合</b>可达范围；途中同格相遇、终点同格、或撞上已开打的战斗，就在那一格停下开打。</div>';
+      h += '<div class="sg-muted" style="margin-top:8px">点击地图任意区域设行军终点：双方都下令后，部队按各自速度沿最短路同时行军，可多回合自动继续。绿色是<b>本回合</b>可达范围；途中同格相遇、终点同格、或撞上已开打的战斗，就在那一格停下开打。<b>陆军开进有战斗的格子会作为支援加入那一场战斗</b>（停在该格参战）；每回合战术层推进 2 个回合。</div>';
       var ws = SG.waterAdj(g, f.region);
       var wbuttons = ws.map(function (wid) { return '<button type="button" class="sg-btn" data-embark="' + esc(wid) + '">登船 → ' + esc(g.regions[wid].name) + '</button>'; }).join('');
       if (wbuttons) h += '<div class="sg-actions">' + wbuttons + '</div>';
@@ -622,7 +622,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat22';
+    var q = 'battle-view.html?v=0.75.0-strat23';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -726,7 +726,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat22';
+    var q = 'battle-view.html?v=0.75.0-strat23';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -1125,14 +1125,19 @@
         var tr = SG.trainReachable(g, f.id);
         if (!tr[rid]) { toast('这站不在完整铁路线上。'); return; }
         var poT = SG.planOrder(g, f.id, rid, { mode: 'train' });
-        if (poT && poT.ok) { toast(f.name + ' 已设乘火车终点：' + g.regions[rid].name + '（与对方同时结算）。'); ST.trainMode = null; renderAll(); }
+        if (poT && poT.ok) {
+          var tbT = g.battles.some(function (b) { return b.regionId === rid; });
+          toast(f.name + ' 已设乘火车终点：' + g.regions[rid].name + (tbT ? '（该地正在战斗：到达后作为陆军支援加入）。' : '（与对方同时结算）。'));
+          ST.trainMode = null; renderAll();
+        }
         else toast((poT && poT.error) || '无法乘火车。');
         return;
       }
       var res = SG.planOrder(g, f.id, rid);
       if (res && res.ok) {
+        var bravo = g.battles.some(function (b) { return b.regionId === rid; });
         if (res.cancel) toast(f.name + ' 已取消行军指令。');
-        else toast(f.name + ' 已设行军终点：' + g.regions[rid].name + (f.air ? '（本回合飞抵）' : '（按速度沿最短路行军，可多回合）'));
+        else toast(f.name + ' 已设行军终点：' + g.regions[rid].name + (f.air ? '（本回合飞抵）' : (bravo ? '（该地正在战斗：到达后作为陆军支援加入）' : '（按速度沿最短路行军，可多回合）')));
         ST.trainMode = null; renderAll();
       } else toast((res && res.error) || '无法下达行军指令。');
       return;
@@ -1339,7 +1344,7 @@
     modal.innerHTML = '<div class="sg-modal-card">' +
       '<div class="sg-kicker">战略模式 · 北境省</div>' +
       '<h2>选择你指挥的阵营</h2>' +
-      '<p>战区图上是部队，不是战术层单位。你负责调兵、占点、两栖、空军与天使的投入；两支部队在同一区域相遇后，进入由双方 AI 自动进行的战术战斗，每回合推进一轮，最多 4 轮，残部回到战区图。战术层、轨道层都使用完整的三线联动战斗界面，可点上方标签切换。</p>' +
+      '<p>战区图上是部队，不是战术层单位。你负责调兵、占点、两栖、空军与天使的投入；两支部队在同一区域相遇后，进入由双方 AI 自动进行的战术战斗，每个战略回合推进 2 个战术回合，最多 4 个战术回合，残部回到战区图；陆军也可以开进正在战斗的格子作为支援加入。战术层、轨道层都使用完整的三线联动战斗界面，可点上方标签切换。</p>' +
       '<div class="sg-side-pick">' +
         '<button type="button" class="sg-pick concord" data-start="concord"><b>黑棱帝国</b><small>机械化营走公路/铁路机动抢地形；步兵营靠数量围剿森林/城市；战斗机与轰炸机支援全图；轨道舰队与高萌争夺制轨权，并可用轨道轰炸覆盖战场。</small></button>' +
         '<button type="button" class="sg-pick apex" data-start="apex"><b>高萌联合体</b><small>天使之羽作为陆战尖刀（飞到敌机场会直接开打）；合成人小队卡节点，工程师会自动抢修最危险的单位；机器人兵团拖延分割；她们在森林、丘陵与城市更灵活。</small></button>' +
@@ -1472,6 +1477,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

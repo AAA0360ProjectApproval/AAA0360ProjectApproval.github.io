@@ -1149,6 +1149,8 @@
   }
   function advanceBattles(st) {
     st.battles.slice().forEach(function (b) {
+      // v3.6：每个战术回合开始时，补入仍在场但尚未入战的地面/空军（陆军支援可在战斗中途加入）。
+      ensureGroundInBattle(st, b);
       ensureAirInBattle(st, b); // 单个战场：补入仍在场的空军
       var round = SGB.advanceRound(b);
       b.history = b.history || [];
@@ -1161,6 +1163,14 @@
       var ends = gs.all.concord === 0 || gs.all.apex === 0 || b.rounds >= b.maxRounds;
       if (ends) finishBattle(st, b);
       b.lastLogs = round.logs || [];
+    });
+  }
+  function ensureGroundInBattle(st, b) {
+    st.formations.forEach(function (f) {
+      if (!f.alive || f.air || f.kind === 'bomber' || f.region !== b.regionId || f.inBattle || f.mode === 'embarked') return;
+      if (SGB.addGroundFormation) SGB.addGroundFormation(b, f);
+      f.inBattle = b.id; f.foughtThisRound = true;
+      log(st, f.name + ' 加入 ' + st.regions[b.regionId].name + ' 的战斗（陆军支援）', { type: 'battle', side: f.side, regionId: b.regionId });
     });
   }
   function ensureAirInBattle(st, b) {
@@ -1535,6 +1545,8 @@
     // v3.5：本回合所有要打起来的格子（移动后、战斗推进前）；UI 用来轮流播放高亮+双剑动画。
     st.battleAnim = (st.battles || []).map(function (b) { return b.regionId; });
     aiOrbitalBombard(st, st.aiSide);
+    // v3.6：战术层一次行动推进两个战术回合（战斗上限仍 4 回合 → 最多持续 2 个战略回合），加快节奏。
+    advanceBattles(st);
     advanceBattles(st);
     autoHeal(st);
     endAirTurn(st);
