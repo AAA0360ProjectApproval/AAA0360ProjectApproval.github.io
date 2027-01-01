@@ -1,4 +1,4 @@
-/* 星海推演 · 战略模式界面（独立页面；不依赖主界面 UI）
+﻿/* 星海推演 · 战略模式界面（独立页面；不依赖主界面 UI）
  * v2（2027-01-01）：30×18 大沙盘（丘陵/沼泽/雪原/鲸海）、三线联动图层标签、
  * 战术层/轨道层用 battle-view iframe 载入成熟战斗界面、轨道轰炸全局技能选点、编制单位血量。 */
 (function (global) {
@@ -557,7 +557,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat9';
+    var q = 'battle-view.html?v=0.75.0-strat10';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -651,7 +651,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat9';
+    var q = 'battle-view.html?v=0.75.0-strat10';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -1107,3 +1107,4 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
