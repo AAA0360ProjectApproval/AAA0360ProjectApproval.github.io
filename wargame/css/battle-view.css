@@ -1,0 +1,94 @@
+/* 星海推演 · 战斗查看器（battle-view）覆盖层样式。
+ * 复用主游戏 style.css 的整套三线联动界面，只做 iframe 只读查看所需的少量补充：
+ *   - 顶栏：只读标记 + 返回战略层 + 可选轨道轰炸；隐藏与只读查看无关的 VP/CP 与其它操作;
+ *   - 目标提示条 / 结果提示条 / 目标模式光标与悬停高亮;
+ *   - 关闭后的占位。 */
+
+html, body.bv-view { height: 100%; margin: 0; }
+body.bv-view { overflow: hidden; }
+body.bv-view #app { height: 100vh; min-height: 0; }
+
+/* ---------- 顶栏 ---------- */
+#topbar.bv-topbar .brand { pointer-events: none; cursor: default; }
+#topbar.bv-topbar .vp-block,
+#topbar.bv-topbar .cp-chips { display: none !important; }
+#topbar.bv-topbar .top-actions { gap: 6px; flex-shrink: 0; }
+#topbar.bv-topbar .top-actions .btn { white-space: nowrap; }
+#topbar.bv-topbar .bv-ro {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 8px;
+  border: 1px solid rgba(94, 231, 255, .38); border-radius: 999px;
+  color: #9fe7f7; font-size: 11px; letter-spacing: .06em; background: rgba(94, 231, 255, .08);
+  white-space: nowrap;
+}
+#topbar.bv-topbar .bv-btn-back { opacity: .95; }
+#topbar.bv-topbar .scn-name { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 结果提示条 / 目标提示条（在顶栏与主区之间，占布局高度，自动收缩地图） ---------- */
+#bv-banner {
+  flex: 0 0 auto; padding: 7px 16px; font-size: 12px; line-height: 1.45;
+  color: #eaf6ff; background: linear-gradient(90deg, rgba(22, 52, 82, .96), rgba(12, 34, 58, .96));
+  border-top: 1px solid rgba(94, 231, 255, .22); border-bottom: 1px solid rgba(94, 231, 255, .22);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
+  white-space: normal; word-break: break-word;
+}
+#bv-banner[hidden] { display: none !important; }
+#bv-banner.bv-banner-warn { color: #ffe6ad; background: linear-gradient(90deg, rgba(86, 62, 20, .96), rgba(52, 38, 14, .96)); border-color: rgba(246, 196, 83, .35); }
+#bv-banner.bv-banner-error { color: #ffd3da; background: linear-gradient(90deg, rgba(92, 28, 40, .96), rgba(58, 18, 28, .96)); border-color: rgba(255, 120, 140, .38); }
+#bv-banner.bv-banner-ok { color: #d6ffe9; background: linear-gradient(90deg, rgba(18, 70, 48, .96), rgba(12, 48, 34, .96)); border-color: rgba(110, 240, 170, .35); }
+
+#bv-target-bar {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 7px 16px;
+  background: linear-gradient(90deg, rgba(64, 46, 12, .97), rgba(36, 26, 8, .97));
+  border-top: 1px solid rgba(246, 196, 83, .45); border-bottom: 1px solid rgba(246, 196, 83, .45);
+  color: #fff3d8; font-size: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, .32);
+  position: relative; z-index: 5;
+}
+#bv-target-bar[hidden] { display: none !important; }
+#bv-target-bar .bv-target-label {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 9px;
+  border-radius: 999px; background: rgba(246, 196, 83, .18); border: 1px solid rgba(246, 196, 83, .5);
+  color: #ffe7b3; font-weight: 700; white-space: nowrap;
+}
+#bv-target-bar .bv-target-hint { flex: 1 1 auto; min-width: 0; color: #ffe9bd; line-height: 1.45; word-break: break-word; }
+#bv-target-bar #bv-target-cancel { flex: 0 0 auto; margin-left: auto; }
+
+/* ---------- 目标模式：地图光标 + 格悬停高亮 ---------- */
+body.bv-targeting #map-wrap { cursor: crosshair; }
+body.bv-targeting #map-wrap .unit,
+body.bv-targeting #map-wrap .u-foot { cursor: crosshair; }
+body.bv-targeting #map-wrap .hex:hover .hex-poly {
+  stroke: #ffd166 !important; stroke-width: 3.2 !important;
+  filter: drop-shadow(0 0 6px rgba(255, 209, 102, .75));
+}
+body.bv-targeting #map-wrap .unit:hover { filter: drop-shadow(0 0 6px rgba(255, 209, 102, .85)); }
+body.bv-targeting #hint-bar { color: #ffe7b3; }
+
+/* ---------- 只读查看：单位卡操作区禁用状态保持可读 ---------- */
+body.bv-view #side-scroll .btn[disabled] { opacity: .6; }
+body.bv-view #hint-bar .hint-text { opacity: .95; }
+
+/* ---------- 关闭后占位 ---------- */
+body.bv-view #app.bv-hidden { display: none !important; }
+#bv-closed {
+  position: fixed; inset: 0; z-index: 9999; display: none;
+  align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 30%, #0e2236 0%, #050b14 70%);
+  color: #d9ecff;
+}
+#bv-closed[hidden] { display: none !important; }
+#bv-closed:not([hidden]) { display: flex; }
+.bv-closed-inner { text-align: center; padding: 24px 32px; }
+.bv-closed-mark { color: #5ee7ff; letter-spacing: .22em; font-size: 11px; margin-bottom: 10px; }
+.bv-closed-inner h2 { margin: 0 0 8px; font-size: 20px; }
+.bv-closed-inner p { margin: 0; color: #8fa9c2; font-size: 12px; }
+
+/* ---------- 窄 iframe ---------- */
+@media (max-width: 980px) {
+  #topbar.bv-topbar .btn-label { display: none; }
+  #topbar.bv-topbar .scn-name { max-width: 26vw; }
+  #topbar.bv-topbar .top-actions .btn { padding: 0 7px; }
+}
+@media (max-width: 720px) {
+  #topbar.bv-topbar .scn-chip, #topbar.bv-topbar .status-group { display: none !important; }
+  #bv-banner, #bv-target-bar { padding-left: 10px; padding-right: 10px; }
+}

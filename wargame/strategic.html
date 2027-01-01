@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -8,7 +8,7 @@
   <title>星海推演 · 战略模式 · 北境省</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 2.5 43 13.3v21.4L24 45.5 5 34.7V13.3z' fill='%23081222' stroke='%235ee7ff' stroke-width='2'/%3E%3Cpath d='m24 13.5 3.1 6.5 7.1 1-5.2 5 1.3 7.1L24 29.6l-6.3 3.5 1.3-7.1-5.2-5 7.1-1z' fill='%235ee7ff'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css?v=0.75.0">
-  <link rel="stylesheet" href="css/strategic.css?v=0.75.0-map8">
+  <link rel="stylesheet" href="css/strategic.css?v=0.75.0-strat9">
 </head>
 <body class="sg-body">
   <div id="sg-app" class="sg-app">
@@ -28,23 +28,28 @@
       <section class="sg-map-panel">
         <div class="sg-map-head">
           <div>
-            <div class="sg-kicker">战区层</div>
+            <div class="sg-kicker">胜利点战场 · 三线联动</div>
             <h1>北境省 · 战区沙盘</h1>
-            <p>你在战区图上调兵遣将；部队在同一区域相遇，就会进入自动战术战斗。</p>
+            <p>你在战区图上调兵遣将；部队在同一区域相遇，就会开战。战术层与轨道层都是完整战场，点上方标签切换。</p>
           </div>
           <div class="sg-turn-actions">
             <button class="sg-btn sg-btn-primary" id="sg-end-turn" type="button">结束本回合</button>
           </div>
         </div>
-        <div class="sg-map-scroll">
+        <div class="sg-layer-bar" id="sg-layer-bar" aria-label="战场层切换"></div>
+        <div class="sg-map-scroll" id="sg-map-scroll">
           <div id="sg-map" class="sg-map"></div>
         </div>
         <div class="sg-map-legend">
           <span><i class="lg terrain-plains"></i>平原</span>
           <span><i class="lg terrain-forest"></i>森林</span>
           <span><i class="lg terrain-mountain"></i>山地</span>
+          <span><i class="lg terrain-hills"></i>丘陵</span>
+          <span><i class="lg terrain-marsh"></i>沼泽</span>
+          <span><i class="lg terrain-tundra"></i>雪原</span>
           <span><i class="lg terrain-city"></i>城市</span>
-          <span><i class="lg terrain-water"></i>水域</span><span><i class="lg airport"></i>机场</span>
+          <span><i class="lg terrain-water"></i>水域/海</span><span><i class="lg airport"></i>机场</span>
+          <span><i class="lg station"></i>铁路站</span>
           <span><i class="lg edge-road"></i>道路</span><span><i class="lg edge-rail"></i>铁路</span>
           <span><i class="lg edge-bridge"></i>桥梁</span>
           <span><i class="lg edge-shallow"></i>浅河</span>
@@ -55,6 +60,7 @@
         <div id="sg-side-scroll" class="sg-side-scroll">
           <section class="sg-card" id="sg-selected"></section>
           <section class="sg-card sg-roster-card" id="sg-roster"></section>
+          <section class="sg-card" id="sg-bombard"></section>
           <section class="sg-card" id="sg-battles"></section>
           <section class="sg-card" id="sg-orbital"></section>
         </div>
@@ -70,14 +76,14 @@
   <div id="sg-toast" class="sg-toast" hidden></div>
 
   <script src="js/content.js?v=0.75.0"></script>
-  <script src="js/engine.js?v=0.75.0-strat2"></script>
+  <script src="js/engine.js?v=0.75.0-strat3"></script>
   <script src="js/ai.js?v=0.75.0-ai2"></script>
-  <script src="js/strategic-map.js?v=0.75.0-map8"></script>
-  <script src="js/strategic-data.js?v=0.75.0-map8"></script>
-  <script src="js/strategic-battle.js?v=0.75.0-map8"></script>
-  <script src="js/strategic-orbital.js?v=0.75.0-map8"></script>
-  <script src="js/strategic.js?v=0.75.0-map8"></script>
-  <script src="js/ui-strategic.js?v=0.75.0-map8"></script>
+  <script src="js/strategic-map.js?v=0.75.0-map9"></script>
+  <script src="js/strategic-data.js?v=0.75.0-map9"></script>
+  <script src="js/strategic-battle.js?v=0.75.0-strat9"></script>
+  <script src="js/strategic-orbital.js?v=0.75.0-strat9"></script>
+  <script src="js/strategic.js?v=0.75.0-strat9"></script>
+  <script src="js/ui-strategic.js?v=0.75.0-strat9"></script>
 </body>
 </html>
 

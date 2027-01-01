@@ -6668,6 +6668,44 @@
     return null;
   }
 
+  // v2 战略模式：全局轨道轰炸（不消耗战术 AP/CP；次数由战略层 SG.bombard 管理）。
+  // 只作用于地面单位（含空中单位不受伤）；伤害 28/18/10（半径 2 按最近格距）；中心半径 1 变弹坑。
+  function strategicOrbitalStrike(state, opts) {
+    opts = opts || {};
+    if (!state || !state.arenas) return { ok: false, error: '缺少战术状态' };
+    var arenaId = opts.arenaId || 'tactical';
+    var arena = state.arenas[arenaId];
+    if (!arena) return { ok: false, error: '战场不存在' };
+    if (arena.type === 'orbit' || arena.type === 'space') return { ok: false, error: '轨道轰炸只能打地面战场' };
+    var x = Number(opts.x), y = Number(opts.y);
+    if (!isFinite(x) || !isFinite(y) || !inBounds(arena, x, y)) return { ok: false, error: '落点越界' };
+    var side = opts.side;
+    if (state.sides && state.sides.indexOf(side) < 0) return { ok: false, error: '阵营非法' };
+    var radius = opts.radius != null ? Math.max(0, Number(opts.radius) || 0) : 2;
+    var dbd = Array.isArray(opts.damageByDistance) && opts.damageByDistance.length ? opts.damageByDistance : [28, 18, 10];
+    var result = { ok: true, arenaId: arenaId, x: x, y: y, side: side, affected: 0, destroyed: 0, hits: [], terrainChanged: [], reactions: [], radius: radius };
+    _orbitalReactions(state, arena, x, y, radius, result);
+    var victims = arena.units.filter(function (u) {
+      if (!u || u.hp <= 0 || u.domain !== 'ground') return false;
+      return _hexToUnitMinDistance(x, y, u) <= radius;
+    });
+    var parts = [];
+    victims.forEach(function (u) {
+      var dist = _hexToUnitMinDistance(x, y, u);
+      var dmgU = Number(dbd[Math.min(dist, dbd.length - 1)]) || 0;
+      if (!(dmgU > 0)) return;
+      var d = _damageUnit(state, u, dmgU, side);
+      result.hits.push({ uid: u.uid, name: u.name, templateId: u.templateId, formationId: u.strategicFormationId || null, dist: dist, damage: d.damage, shieldDamage: d.shieldDamage, hpDamage: d.hpDamage, killed: !!d.killed });
+      if (d.killed) result.destroyed++;
+      parts.push(u.name + '（' + dmgU + '伤' + (d.killed ? '，击毁' : '') + '）');
+    });
+    result.affected = result.hits.length;
+    var changed = _addTerrain(state, arena, x, y, opts.terrainRadius != null ? opts.terrainRadius : 1, opts.terrain || 'crater');
+    result.terrainChanged = changed;
+    _log(state, (opts.label || '【轨道轰炸】') + ' 落点 ' + (PHASE_NAMES[arena.type] || arena.type) + ' (' + x + ',' + y + ')：' + (parts.length ? parts.join('；') : '未命中单位') + (changed.length ? '；生成 ' + changed.length + ' 格弹坑' : ''), { type: 'orbital', side: side });
+    return result;
+  }
+
   return {
     SIDE_NAMES: SIDE_NAMES,
     PHASE_NAMES: PHASE_NAMES,
@@ -6675,6 +6713,7 @@
     DIRS: DIRS,
     createGame: createGame,
     spawnUnit: spawnUnit,
+    strategicOrbitalStrike: strategicOrbitalStrike,
     removeUnit: removeUnit,
     getRules: getRules,
     getScenario: getScenario,

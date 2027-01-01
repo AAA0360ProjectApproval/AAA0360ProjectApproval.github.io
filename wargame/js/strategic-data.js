@@ -1,5 +1,6 @@
-/* 星海推演 · 战略模式第一版数据
- * 18×12 六角格北境省战区沙盘（92 格、真实城市/公路/河流/机场）；部队编制；战术地图；战略模式专用单位。
+/* 星海推演 · 战略模式数据（地图 v2）
+ * 30×18 六角格北境省—东北亚战区沙盘（全 540 格、28 城市、丘陵/沼泽/雪原、东南鲸海、24 个铁路车站/69 段铁路）；
+ * 26 支帝国/联合体部队编制；战术地图；战略模式专用单位。
  * 这是独立模式数据，不进入原五想定，也不改原单位 desc / 原内容 key。
  */
 (function (global) {
@@ -67,12 +68,12 @@
     ]))
   };
 
-  // 战区地图：18×12 六角格（由 strategic-map.js 生成；真实东北/黑龙江地形蓝本）。
+  // 战区地图：30×18 六角格（由 strategic-map.js 生成；东北—东北亚地形蓝本）。
   var SM = global.STRATEGIC_MAP;
   var REGIONS = SM.regions;
   var edges = SM.edges;
 
-  // 部队编制：战略图上的棋子；战术层用 roster 展开。
+  // 部队编制：战略图上的棋子；战术层用 roster 展开。26 支（帝国 15 / 联合体 11），起点均为陆地格，空军均在己方机场。
   var FORMATIONS = [
     { id: 'imp_mech_1', side: 'concord', kind: 'mech', name: '帝国第1机械化营', region: SM.cityCells.jiamusi, roster: { concord_ifv: 3, concord_rifle: 3, concord_cmd: 1, concord_heavy: 1 } },
     { id: 'imp_inf_1', side: 'concord', kind: 'infantry', name: '帝国第1步兵营', region: SM.cityCells.suihua, roster: { concord_rifle: 6, concord_heavy: 2 } },
@@ -83,18 +84,30 @@
     { id: 'imp_rail_engineer', side: 'concord', kind: 'infantry', name: '帝国铁道工兵营', region: SM.cityCells.jiamusi, roster: { concord_rifle: 2, concord_heavy: 1, concord_cmd: 1 }, railEngineer: true },
     { id: 'imp_fighter', side: 'concord', kind: 'fighter', name: '帝国第1战斗机编队', region: SM.cityCells.jiamusi, roster: { concord_spacefighter: 3 }, air: true },
     { id: 'imp_bomber', side: 'concord', kind: 'bomber', name: '帝国第1轰炸机编队', region: SM.cityCells.mudanjiang, roster: { concord_bomber: 2 }, air: true },
+    { id: 'imp_mech_4', side: 'concord', kind: 'mech', name: '帝国第4机械化营', region: SM.cityCells.shenyang, roster: { concord_ifv: 3, concord_rifle: 3, concord_cmd: 1, concord_heavy: 1 } },
+    { id: 'imp_inf_4', side: 'concord', kind: 'infantry', name: '帝国第4步兵营', region: SM.cityCells.tongliao, roster: { concord_rifle: 6, concord_heavy: 2 } },
+    { id: 'imp_mech_5', side: 'concord', kind: 'mech', name: '帝国第5机械化营', region: SM.cityCells.chifeng, roster: { concord_ifv: 3, concord_rifle: 3, concord_cmd: 1, concord_heavy: 1 } },
+    { id: 'imp_fighter_2', side: 'concord', kind: 'fighter', name: '帝国第2战斗机编队', region: SM.cityCells.yichun, roster: { concord_spacefighter: 3 }, air: true },
+    { id: 'imp_bomber_2', side: 'concord', kind: 'bomber', name: '帝国第2轰炸机编队', region: SM.cityCells.shenyang, roster: { concord_bomber: 2 }, air: true },
+    { id: 'imp_rail_engineer_2', side: 'concord', kind: 'infantry', name: '帝国第二铁道工兵营', region: SM.cityCells.shenyang, roster: { concord_rifle: 2, concord_heavy: 1, concord_cmd: 1 }, railEngineer: true },
     { id: 'apx_synth_1', side: 'apex', kind: 'synth', name: '联合体第1合成人小队', region: SM.cityCells.harbin, roster: { apex_bulwark: 2, apex_mage: 2, apex_commander: 1 } },
     { id: 'apx_synth_2', side: 'apex', kind: 'synth', name: '联合体第2合成人小队', region: SM.cityCells.daqing, roster: { apex_bulwark: 2, apex_mage: 2, apex_commander: 1 } },
     { id: 'apx_robot_1', side: 'apex', kind: 'robot', name: '联合体第1机器人兵团', region: SM.cityCells.qiqihar, roster: { apex_robot: 8, apex_scout_robot: 2, apex_support_robot: 2 } },
     { id: 'apx_robot_2', side: 'apex', kind: 'robot', name: '联合体第2机器人兵团', region: SM.cityCells.heihe, roster: { apex_robot: 8, apex_scout_robot: 2, apex_support_robot: 2 } },
-    { id: 'apx_angel', side: 'apex', kind: 'angel', name: '天使之羽', region: SM.cityCells.harbin, roster: { apex_vanguard_strategic: 1 }, air: true, special: 'angel' }
+    { id: 'apx_angel', side: 'apex', kind: 'angel', name: '天使之羽', region: SM.cityCells.harbin, roster: { apex_vanguard_strategic: 1 }, air: true, special: 'angel' },
+    { id: 'apx_synth_3', side: 'apex', kind: 'synth', name: '联合体第3合成人小队', region: SM.cityCells.changchun, roster: { apex_bulwark: 2, apex_mage: 2, apex_commander: 1 } },
+    { id: 'apx_synth_4', side: 'apex', kind: 'synth', name: '联合体第4合成人小队', region: SM.cityCells.daqing, roster: { apex_bulwark: 2, apex_mage: 2, apex_commander: 1 } },
+    { id: 'apx_robot_3', side: 'apex', kind: 'robot', name: '联合体第3机器人兵团', region: SM.cityCells.siping, roster: { apex_robot: 8, apex_scout_robot: 2, apex_support_robot: 2 } },
+    { id: 'apx_robot_4', side: 'apex', kind: 'robot', name: '联合体第4机器人兵团', region: SM.cityCells.songyuan, roster: { apex_robot: 8, apex_scout_robot: 2, apex_support_robot: 2 } },
+    { id: 'apx_interceptor_1', side: 'apex', kind: 'fighter', name: '联合体第1拦截机编队', region: SM.cityCells.qiqihar, roster: { apex_interceptor: 3 }, air: true },
+    { id: 'apx_interceptor_2', side: 'apex', kind: 'fighter', name: '联合体第2拦截机编队', region: SM.cityCells.changchun, roster: { apex_interceptor: 3 }, air: true }
   ];
 
   var DATA = {
     id: 'strategic',
     name: '战略模式 · 北境战役',
     maxRounds: 12,
-    vpToWin: 30,
+    vpToWin: 100,
     startRound: 1,
     regions: REGIONS,
     edges: edges,
@@ -103,7 +116,9 @@
     formations: FORMATIONS,
     tacticalMaps: TACTICAL_MAPS,
     tacticalTerrainByRegion: {
-      plains: 'plains', forest: 'forest', mountain: 'mountain', city: 'city', water: 'water'
+      plains: 'plains', forest: 'forest', mountain: 'mountain', city: 'city', water: 'water',
+      // v2 新地形：丘陵→山地战术图、沼泽→水网图、雪原→密林图（战术层沿用现有 5 张图）
+      hills: 'mountain', marsh: 'water', tundra: 'forest'
     },
     // 战略模式专用单位：不写回原内容；只在战略模式战斗里覆盖/新增。
     newUnits: {

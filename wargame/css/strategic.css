@@ -257,3 +257,81 @@ body.sg-body { overflow: hidden; }
 .sg-roster-line { margin-top: 6px; font-size: 10px; line-height: 1.55; color: var(--muted); }
 .sg-roster-line b { color: var(--text-2); margin-right: 5px; font-weight: 600; }
 .sg-roster-card .sg-empty { padding: 2px 2px 4px; }
+
+/* ===== 2027-01-01 v2：30×18 大沙盘 + 三线联动图层标签 + 轨道轰炸 ===== */
+.sg-layer-bar { display: flex; gap: 6px; align-items: stretch; margin: 4px 0 2px; flex: 0 0 auto; overflow-x: auto; }
+.sg-layer-tab { appearance: none; display: flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px 10px 0 0; border-bottom-color: transparent; background: rgba(8, 17, 31, .6); color: var(--text-2); font: inherit; font-size: 11px; line-height: 1.25; cursor: pointer; white-space: nowrap; transition: .15s; }
+.sg-layer-tab:hover { color: var(--text); border-color: var(--line-3); }
+.sg-layer-tab .sg-lt-ic { font-size: 14px; opacity: .9; }
+.sg-layer-tab .sg-lt-sub { display: block; font-size: 9px; color: var(--muted); margin-top: 2px; letter-spacing: .04em; }
+.sg-layer-tab.is-active { color: #eaf7ff; border-color: var(--concord-line); background: linear-gradient(180deg, rgba(32, 82, 130, .55), rgba(8, 17, 31, .75)); box-shadow: inset 0 2px 0 rgba(94, 231, 255, .55); }
+.sg-layer-tab.is-active .sg-lt-sub { color: #9fd8f7; }
+.sg-layer-tab:disabled { opacity: .42; cursor: not-allowed; }
+.sg-map-legend .lg.terrain-hills { background: #3a3c2c; }
+.sg-map-legend .lg.terrain-marsh { background: #1c3a33; }
+.sg-map-legend .lg.terrain-tundra { background: #2a3540; }
+.lg.station { background: #122033; border-color: #e2e8f0; position: relative; }
+.lg.station::after { content: ''; position: absolute; inset: 2px; border-radius: 1px; background: repeating-linear-gradient(90deg, #e2e8f0 0 2px, transparent 2px 4px); }
+.sg-station { fill: #e2e8f0; opacity: .85; pointer-events: none; }
+.sg-seatag { font-size: 26px; font-weight: 800; letter-spacing: .35em; fill: rgba(125, 211, 252, .18); paint-order: stroke; stroke: rgba(4, 9, 17, .3); stroke-width: 4px; pointer-events: none; }
+.sg-sea-note { font-size: 10px; fill: rgba(160, 220, 255, .75); paint-order: stroke; stroke: rgba(4, 9, 17, .85); stroke-width: 2.4px; pointer-events: none; letter-spacing: .15em; }
+
+/* 轨道轰炸卡片 */
+.sg-bombard-uses { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 7px; }
+.sg-bombard-pill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid rgba(246, 196, 83, .36); border-radius: 999px; padding: 3px 9px; font-size: 10.5px; color: #ffe7b3; background: rgba(60, 40, 10, .35); }
+.sg-bombard-pill b { color: #fff3cf; font-size: 12px; }
+.sg-bombard-pill.off { border-color: var(--line); color: var(--muted); background: rgba(8, 14, 24, .4); }
+.sg-bombard-pill.enemy { border-color: rgba(255, 92, 157, .32); color: #ffd0e2; background: rgba(60, 16, 38, .28); }
+.sg-bombard-group { margin-top: 7px; }
+.sg-bombard-group > h3 { margin: 0 0 4px; font-size: 10.5px; color: var(--text-2); font-weight: 600; letter-spacing: .04em; }
+.sg-bombard-target { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 4px; background: rgba(10, 20, 36, .62); font-size: 10.5px; }
+.sg-bombard-target .sg-bt-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-bombard-target .sg-bt-main small { display: block; color: var(--muted); font-size: 9.5px; margin-top: 1px; }
+.sg-bombard-target.side-concord .sg-bt-main b { color: #b9eeff; }
+.sg-bombard-target.side-apex .sg-bt-main b { color: #ffd0e2; }
+.sg-bombard-target.own { border-color: rgba(246, 196, 83, .3); }
+.sg-bombard-warn { color: #ffd7a1; font-size: 10px; line-height: 1.6; margin-top: 5px; }
+
+/* 编制单位血量 */
+.sg-hp-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.sg-hp-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); background: rgba(7, 14, 26, .65); font-size: 9.5px; color: var(--text-2); font-family: var(--mono); }
+.sg-hp-chip i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #34d399; }
+.sg-hp-chip.hurt { border-color: rgba(246, 196, 83, .42); color: #ffe7b3; }
+.sg-hp-chip.hurt i { background: #f6c453; }
+.sg-hp-chip.crit { border-color: rgba(251, 113, 133, .55); color: #ffd0d6; }
+.sg-hp-chip.crit i { background: #fb7185; }
+.sg-hp-chip.shield { color: #a5d8ff; }
+.sg-hp-summary { font-size: 10px; color: var(--muted); margin-top: 5px; line-height: 1.6; }
+.sg-hp-summary b { color: var(--gold); font-weight: 600; }
+.sg-heal-note { color: #86efac; font-size: 10px; line-height: 1.6; margin-top: 4px; }
+
+/* 成熟战斗界面 iframe 覆盖层 */
+.sg-layer-overlay { position: fixed; inset: 0; z-index: 95; background: #04080f; }
+.sg-layer-overlay[hidden] { display: none; }
+.sg-layer-overlay iframe { display: block; width: 100%; height: 100%; border: 0; background: #04080f; }
+.sg-layer-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); font-size: 13px; background: #04080f; z-index: 2; }
+.sg-layer-loading[hidden] { display: none; }
+body.sg-overlay-open { overflow: hidden; }
+
+/* ===== 30×18 密集沙盘：标签/棋子字重（地图实际像素由 JS 设定） ===== */
+.sg-map .sg-tname { font-size: 10.5px; stroke-width: 2.2px; letter-spacing: .02em; }
+.sg-map .sg-ticons { font-size: 8.5px; stroke-width: 1.8px; letter-spacing: 0; }
+.sg-map .sg-tsub { font-size: 8.5px; stroke-width: 1.8px; }
+.sg-map .sg-zone { font-size: 17px; letter-spacing: .14em; }
+.sg-map .sg-seatag { font-size: 22px; }
+.sg-map .sg-unit-group { width: 104px; gap: 2px; }
+.sg-map .sg-unit-group .sg-unit { font-size: 8.5px; padding: 1px 4px; }
+.sg-map .sg-territory .sg-border { stroke-width: 1.2; }
+.sg-map .sg-territory.owner-concord .sg-border, .sg-map .sg-territory.owner-apex .sg-border { stroke-width: 2; }
+.sg-map .sg-edge { stroke-width: 2.4; }
+.sg-map .sg-edge.road { stroke-width: 2.3; }
+.sg-map .sg-edge.bridge { stroke-width: 3.2; }
+.sg-map .sg-edge.water { stroke-width: 2; }
+.sg-map .sg-edge.rail { stroke-width: 1.7; }
+.sg-map .sg-rail-casing { stroke-width: 4.4; }
+.sg-map .sg-bridge { height: 5px; }
+.sg-map .sg-station { fill: #e2e8f0; }
+
+/* 棋子区下移，给城市名/图标留位置；字号略放大 */
+.sg-map .sg-unit-group { width: 120px; gap: 2px; }
+.sg-map .sg-unit-group .sg-unit { font-size: 9px; padding: 1px 5px; }

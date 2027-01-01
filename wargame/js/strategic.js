@@ -7,7 +7,7 @@
   var SGB = root.SGBattle;
   var WG = root.WG;
   var BASE = root.WG_CONTENT;
-  var MP = { infantry: 2, mech: 3, robot: 2, synth: 3 };
+  var MP = { infantry: 3, mech: 5, robot: 3, synth: 4 }; // v2 30×18 大地图移动力
   var AIR_LOITER = { fighter: 3, bomber: 2, angel: 0 };
   var graphCache = null;
 
@@ -26,10 +26,17 @@
   }
   function terrainCost(kind, terrain) {
     var t = terrain || 'plains';
-    if (kind === 'mech') return { plains: 1, city: 2, forest: 3, mountain: 4, water: 0 }[t] || 1;
-    if (kind === 'synth') return { plains: 1, city: 1, forest: 1, mountain: 2, water: 0 }[t] || 1;
+    if (kind === 'mech') return { plains: 1, city: 2, forest: 3, mountain: 4, hills: 3, marsh: 4, tundra: 2, water: 0 }[t] || 1;
+    if (kind === 'synth') return { plains: 1, city: 1, forest: 1, mountain: 2, hills: 2, marsh: 2, tundra: 1, water: 0 }[t] || 1;
     // infantry / robot 类似
-    return { plains: 1, city: 1, forest: 2, mountain: 3, water: 0 }[t] || 1;
+    return { plains: 1, city: 1, forest: 2, mountain: 3, hills: 2, marsh: 2, tundra: 2, water: 0 }[t] || 1;
+  }
+  // v2 新地形的 AI 偏好分：步兵/机器人略喜丘陵；机械化避沼泽；合成人偏好雪原。
+  function terrainAiScore(kind, terrain) {
+    if (terrain === 'hills') return kind === 'mech' ? -1.2 : (kind === 'infantry' || kind === 'robot' ? 0.6 : 0.2);
+    if (terrain === 'marsh') return kind === 'mech' ? -2.0 : (kind === 'infantry' || kind === 'robot' ? 0.1 : -0.6);
+    if (terrain === 'tundra') return kind === 'synth' ? 0.6 : (kind === 'mech' ? 0.2 : 0.0);
+    return 0;
   }
   function edgeCost(kind, type, terrain) {
     if (type === 'road') return 0.5;
@@ -75,7 +82,7 @@
   function makeFormation(f) {
     var air = !!f.air;
     var loiter = AIR_LOITER[f.kind] != null ? AIR_LOITER[f.kind] : 0;
-    return {
+    var mf = {
       id: f.id, side: f.side, kind: f.kind, name: f.name, air: air, special: f.special || null, railEngineer: !!f.railEngineer,
       region: f.region, fromRegion: f.region, lastLand: f.region,
       roster: clone(f.roster || {}),
@@ -83,6 +90,8 @@
       grounded: air && f.kind !== 'angel', loiter: loiter, maxLoiter: loiter,
       inBattle: null, alive: true, leftBehind: 0
     };
+    if (SGB && SGB.ensureFormationUnits) SGB.ensureFormationUnits(mf);
+    return mf;
   }
   function newGame(opts) {
     opts = opts || {};
@@ -93,7 +102,7 @@
       formations: (DATA.formations || []).map(makeFormation),
       battles: [], battleCounter: 0, battleResults: [],
       owner: {}, vp: { concord: 0, apex: 0 }, winner: null, endReason: '', log: [], maxRounds: DATA.maxRounds, vpToWin: DATA.vpToWin,
-      orbit: null, railStatus: {}
+      orbit: null, railStatus: {}, orbitBombardUsed: { concord: 0, apex: 0 }
     };
     (DATA.regions || []).forEach(function (r) { st.owner[r.id] = r.owner || null; });
     (DATA.railEdges || []).forEach(function (e) { st.railStatus[railKey(e.a, e.b)] = 'intact'; });
@@ -110,6 +119,7 @@
     return st;
   }
   function resetRound(st) {
+    st.orbitBombardUsed = { concord: 0, apex: 0 };
     st.formations.forEach(function (f) {
       if (!f.alive) return;
       f.acted = false; f.movedThisRound = false; f.foughtThisRound = false;
@@ -304,12 +314,20 @@
     if (!f.inBattle) return;
     var b = st.battles.filter(function (x) { return x.id === f.inBattle; })[0];
     if (b) {
+      var su = null;
+      if (SGB.survivorUnits) su = (SGB.survivorUnits(b) || {})[f.id];
       var surv = SGB.removeFormation(b, f.id);
-      f.roster = surv || {};
-      if (!f.roster || !Object.keys(f.roster).length) { f.alive = false; log(st, f.name + ' 在战斗中损失', { type: 'battle', side: f.side }); }
+      if (su && su.length) {
+        f.units = su;
+        if (SGB.syncRosterFromUnits) SGB.syncRosterFromUnits(f); else f.roster = surv || {};
+      } else {
+        f.roster = surv || {};
+        f.units = [];
+      }
+      if (!f.roster || !Object.keys(f.roster).length) { f.alive = false; f.units = []; log(st, f.name + ' 在战斗中损失', { type: 'battle', side: f.side }); }
     }
     f.inBattle = null;
-    f.foughtThisRound = false;
+    f.foughtThisRound = true;
   }
   function resetAirForRound(st) {
     st.formations.forEach(function (f) {
@@ -427,6 +445,26 @@
     }
     return { ok: false, error: '这段铁路没有损坏' };
   }
+  function formationPower(f) {
+    if (!f) return 0;
+    var p = 0;
+    if (Array.isArray(f.units) && f.units.length) {
+      f.units.forEach(function (u) { if (u && (u.hp == null || u.hp > 0)) p += (u.hp || 0) + (u.shield || 0) * 0.5; });
+      return p;
+    }
+    var c = (SGB && SGB.baseContent) ? SGB.baseContent() : BASE;
+    Object.keys(f.roster || {}).forEach(function (tid) {
+      var tpl = c.units && c.units[tid]; if (!tpl) return;
+      p += (f.roster[tid] || 0) * ((tpl.hp || 6) + (tpl.shield || 0) * 0.5);
+    });
+    return p;
+  }
+  function groundPowerAt(st, rid, side) {
+    var p = 0;
+    aliveGroundAt(st, rid).forEach(function (g) { if (g.side === side) p += formationPower(g); });
+    return p;
+  }
+  // 战略 AI：要守要点、要占要点、别带着弱势部队撞强敌、帝国会用铁路；不再一股脑全冲敌方。
   function aiGroundMove(st, f) {
     if (f.mode === 'embarked') return;
     // 高萌 AI：占据铁路枢纽时会破坏一段相邻铁路；帝国铁道工兵优先修复。
@@ -443,33 +481,79 @@
     var r = reachable(st, f.id);
     var dests = Object.keys(r);
     if (!dests.length) return;
-    var best = null, bestScore = -1e9;
-    dests.forEach(function (to) {
-      var reg = st.regions[to];
-      if (!reg) return;
-      var enemyG = aliveGroundAt(st, to).filter(function (g) { return g.side !== f.side; }).length;
+    // 帝国 AI 还会考虑乘火车（连通的任一车站）
+    var cands = {};
+    dests.forEach(function (to) { cands[to] = { cost: r[to].cost || 0, train: false }; });
+    if (f.side === 'concord' && !f.inBattle) {
+      var tr = trainReachable(st, f.id);
+      Object.keys(tr).forEach(function (to) {
+        if (!st.regions[to]) return;
+        if (cands[to]) cands[to].train = true;
+        else cands[to] = { cost: 0, train: true };
+      });
+    }
+    var cur = f.region;
+    if (!cands[cur]) cands[cur] = { cost: 0, train: false, stay: true }; // 原地不动也是选项（守要点）
+    var curReg = st.regions[cur];
+    var othersHere = aliveGroundAt(st, cur).some(function (g) { return g !== f && g.side === f.side; });
+    var enemyHere = aliveGroundAt(st, cur).some(function (g) { return g.side !== f.side; });
+    var me = formationPower(f);
+    var best = null, bestScore = -1e9, bestMode = 'move';
+    Object.keys(cands).forEach(function (to) {
+      var reg = st.regions[to]; if (!reg) return;
+      var enemyG = aliveGroundAt(st, to).filter(function (g) { return g.side !== f.side; });
+      var enemyPower = 0;
+      enemyG.forEach(function (g) { enemyPower += formationPower(g); });
+      var owner = st.owner[to];
+      var friendHere = aliveGroundAt(st, to).some(function (g) { return g.side === f.side; });
       var score = 0;
-      if (reg.vp) score += (st.owner[to] === f.side ? 0.5 : 3) * reg.vp;
-      if (enemyG) score += 6;
-      if (st.owner[to] !== f.side && reg.airfield) score += 2;
-      if (f.kind === 'infantry' && (reg.terrain === 'forest' || reg.terrain === 'city')) score += 2;
-      if (f.kind === 'mech' && (reg.terrain === 'plains' || reg.terrain === 'city')) score += 1;
-      if (f.kind === 'synth' && (reg.terrain === 'forest' || reg.terrain === 'city')) score += 1;
-      score -= (r[to].cost || 0) * 0.3;
-      if (score > bestScore) { bestScore = score; best = to; }
+      if (reg.vp) {
+        if (owner === f.side) {
+          score += 1.2 * reg.vp; // 守住自己的要点
+          if (to === cur && !othersHere && !enemyHere) score += 5 + 0.8 * reg.vp; // 最后一名守军留在原地
+          if (!friendHere) score += 1.0 * reg.vp; // 空着的自己要点：回去驻防
+        } else {
+          score += 2.6 * reg.vp; // 占敌/占中立要点
+          if (to === cur && owner == null && !enemyG.length && !othersHere) score += 4; // 已在无人中立要点：留下即占
+        }
+      } else if (to === cur) {
+        score += 0.6;
+      }
+      if (enemyG.length) {
+        // 有敌守备：按双方战力决定是否值得打（成建制对撞，不做自杀冲锋）
+        if (me >= enemyPower * 0.9) score += 4.5;
+        else if (me >= enemyPower * 0.55) score += 0.5;
+        else score -= 7;
+      }
+      if (owner !== f.side && reg.airfield) score += 1.5;
+      if (f.kind === 'infantry' && (reg.terrain === 'forest' || reg.terrain === 'city' || reg.terrain === 'hills')) score += 1.2;
+      if (f.kind === 'mech' && (reg.terrain === 'plains' || reg.terrain === 'city')) score += 0.8;
+      if (f.kind === 'synth' && (reg.terrain === 'forest' || reg.terrain === 'city' || reg.terrain === 'hills')) score += 1.0;
+      if (f.kind === 'robot' && (reg.terrain === 'city' || reg.terrain === 'forest')) score += 0.8;
+      score += terrainAiScore(f.kind, reg.terrain) * 0.6;
+      score -= (cands[to].cost || 0) * 0.25;
+      if (to === cur) score += 0.2;
+      if (score > bestScore) { bestScore = score; best = to; bestMode = cands[to].train ? 'train' : 'move'; }
     });
-    if (best && best !== f.region) move(st, f.id, best);
+    if (best && best !== f.region) {
+      if (bestMode === 'train') {
+        var trr = trainMove(st, f.id, best);
+        if (!trr || !trr.ok) move(st, f.id, best);
+      } else move(st, f.id, best);
+    }
   }
   function createBattles(st) {
     var regions = Object.keys(st.regions);
     regions.forEach(function (rid) {
       if (battleAt(st, rid)) return;
       var ground = aliveGroundAt(st, rid);
-      if (!ground.length) return;
+      var air = aliveAirAt(st, rid);
+      if (!ground.length && !air.length) return;
       var sides = {};
-      ground.forEach(function (f) { sides[f.side] = (sides[f.side] || 0) + 1; });
-      if (!sides.concord || !sides.apex) return;
-      var moved = { concord: ground.some(function (f) { return f.side === 'concord' && f.movedThisRound; }), apex: ground.some(function (f) { return f.side === 'apex' && f.movedThisRound; }) };
+      ground.concat(air).forEach(function (f) { sides[f.side] = (sides[f.side] || 0) + 1; });
+      if (!sides.concord || !sides.apex) return; // 双方空军/空地同区域自动开战
+      var allAt = ground.concat(air);
+      var moved = { concord: allAt.some(function (f) { return f.side === 'concord' && f.movedThisRound; }), apex: allAt.some(function (f) { return f.side === 'apex' && f.movedThisRound; }) };
       var oldOwner = st.owner[rid];
       var attacker = moved.concord && !moved.apex ? 'concord' : (moved.apex && !moved.concord ? 'apex' : (oldOwner === 'apex' ? 'concord' : 'apex'));
       var reg = st.regions[rid];
@@ -482,10 +566,12 @@
       }
       b.attacker = attacker; b.oldOwner = oldOwner; b.regionId = rid; b.startRound = st.round; b.history = [];
       st.battleCounter++;
-      ground.forEach(function (f) { f.inBattle = b.id; });
+      ground.forEach(function (f) { f.inBattle = b.id; f.foughtThisRound = true; });
       st.battles.push(b);
       log(st, '第' + st.round + '回合 · ' + reg.name + '：' + (sides.concord ? '黑棱' : '') + '与' + (sides.apex ? '高萌' : '') + '交战，自动战斗开始（最多 ' + b.maxRounds + ' 个战术回合）', { type: 'battle', regionId: rid });
     });
+    // v2：空军/空地在开战当回合就进入战术战场（不再等下一阶段）
+    ensureAirInBattles(st);
   }
   function ensureAirInBattles(st) {
     st.battles.slice().forEach(function (b) {
@@ -494,38 +580,46 @@
         var n = SGB.addAirFormation(b, f);
         f.inBattle = b.id;
         f.grounded = false;
-        f.foughtThisRound = false;
+        f.foughtThisRound = true;
         if (b.airFormations.indexOf(f.id) < 0) b.airFormations.push(f.id);
-        if (n > 0) log(st, f.name + ' 进入 ' + st.regions[b.regionId].name + ' 的战术战场', { type: 'battle', side: f.side, regionId: b.regionId });
+        if (n > 0) { f.foughtThisRound = true; log(st, f.name + ' 进入 ' + st.regions[b.regionId].name + ' 的战术战场', { type: 'battle', side: f.side, regionId: b.regionId }); }
         else log(st, f.name + ' 没有找到合法战术落点，未能进入战斗', { type: 'battle', side: f.side });
       });
     });
   }
   function applyRostersFromBattle(st, b) {
     var surv = SGB.survivors(b);
+    var suAll = SGB.survivorUnits ? SGB.survivorUnits(b) : null;
     var ids = {};
     (b.formations || []).forEach(function (id) { ids[id] = true; });
     (b.airFormations || []).forEach(function (id) { ids[id] = true; });
     Object.keys(ids).forEach(function (id) {
       var f = formationById(st, id);
       if (!f || !f.alive) return;
-      f.roster = surv[id] || {};
+      if (suAll && suAll[id]) {
+        f.units = suAll[id];
+        if (SGB.syncRosterFromUnits) SGB.syncRosterFromUnits(f); else f.roster = surv[id] || {};
+      } else {
+        f.roster = surv[id] || {};
+        f.units = [];
+      }
       if (!Object.keys(f.roster).length) {
         f.alive = false;
+        f.units = [];
         f.inBattle = null;
       }
     });
   }
   function groundStats(b) {
-    var cnt = { concord: 0, apex: 0 }, str = { concord: 0, apex: 0 }, all = { concord: 0, apex: 0 };
+    var cnt = { concord: 0, apex: 0 }, str = { concord: 0, apex: 0 }, all = { concord: 0, apex: 0 }, allStr = { concord: 0, apex: 0 };
     b.state.arenaOrder.forEach(function (aid) {
       b.state.arenas[aid].units.forEach(function (u) {
-        if (all[u.side] != null) all[u.side]++;
+        if (all[u.side] != null) { all[u.side]++; allStr[u.side] += (u.hp || 0) + (u.shield || 0) * 0.5; }
         if (u.strategicAir) return;
         if (cnt[u.side] != null) { cnt[u.side]++; str[u.side] += (u.hp || 0) + (u.shield || 0) * 0.5; }
       });
     });
-    return { count: cnt, strength: str, all: all };
+    return { count: cnt, strength: str, all: all, allStrength: allStr };
   }
   function applyTransportRule(st, f) {
     if (!f || !f.alive || f.kind !== 'mech') return;
@@ -546,6 +640,7 @@
       if (take > 0) { f.roster[tid] = have - take; remove -= take; }
       if (f.roster[tid] <= 0) delete f.roster[tid];
     }
+    if (SGB.reconcileUnitsWithRoster) SGB.reconcileUnitsWithRoster(f);
     log(st, f.name + ' 的步战车不足，' + (infCount - ifv) + ' 个步兵班无法带走，留在战场', { type: 'battle', side: f.side });
   }
   function retreatRegion(st, f, fromBattle) {
@@ -587,12 +682,12 @@
     var gs = groundStats(b);
     var winner = null, loser = null;
     var rounds = b.rounds || 0;
-    if (gs.count.concord === 0 && gs.count.apex === 0) { winner = null; }
-    else if (gs.count.concord === 0) { winner = 'apex'; loser = 'concord'; }
-    else if (gs.count.apex === 0) { winner = 'concord'; loser = 'apex'; }
+    if (gs.all.concord === 0 && gs.all.apex === 0) { winner = null; }
+    else if (gs.all.concord === 0) { winner = 'apex'; loser = 'concord'; }
+    else if (gs.all.apex === 0) { winner = 'concord'; loser = 'apex'; }
     else if (rounds >= b.maxRounds) {
-      if (gs.strength.concord > gs.strength.apex) { winner = 'concord'; loser = 'apex'; }
-      else if (gs.strength.apex > gs.strength.concord) { winner = 'apex'; loser = 'concord'; }
+      if (gs.allStrength.concord > gs.allStrength.apex) { winner = 'concord'; loser = 'apex'; }
+      else if (gs.allStrength.apex > gs.allStrength.concord) { winner = 'apex'; loser = 'concord'; }
       else { winner = b.attacker === 'concord' ? 'apex' : 'concord'; loser = b.attacker === 'concord' ? 'concord' : 'apex'; }
     }
     // 战残处理：机械化营步战车不足，带不走步兵
@@ -614,14 +709,13 @@
       var f = formationById(st, id);
       if (!f || !f.alive) return;
       f.inBattle = null;
-      f.foughtThisRound = false;
       if (f.kind !== 'angel' && friendlyAirfield(st, f.region, f.side)) { f.grounded = true; f.loiter = f.maxLoiter; }
     });
     // 战斗结果写入日志
     var regionName = st.regions[b.regionId].name;
     var result = {
       battleId: b.id, regionId: b.regionId, regionName: regionName, round: st.round, rounds: rounds,
-      winner: winner, loser: loser, count: gs.count, strength: gs.strength, all: gs.all,
+      winner: winner, loser: loser, count: gs.count, strength: gs.strength, all: gs.all, allStrength: gs.allStrength,
       attacker: b.attacker, history: b.history || [], state: b.state
     };
     st.battleResults.push(result);
@@ -637,11 +731,12 @@
       var round = SGB.advanceRound(b);
       b.history = b.history || [];
       b.history.push({ round: b.rounds, logs: (round.logs || []).slice(-80), stalled: !!round.stalled });
-      // 空军本轮是否参战
+      // 本轮参战（地面/空军都标记；用于回合末自动治疗排除）
+      (b.formations || []).forEach(function (id) { var f = formationById(st, id); if (f && f.alive) f.foughtThisRound = true; });
       (b.airFormations || []).forEach(function (id) { var f = formationById(st, id); if (f && f.alive) f.foughtThisRound = true; });
       applyRostersFromBattle(st, b);
       var gs = groundStats(b);
-      var ends = gs.count.concord === 0 || gs.count.apex === 0 || b.rounds >= b.maxRounds;
+      var ends = gs.all.concord === 0 || gs.all.apex === 0 || b.rounds >= b.maxRounds;
       if (ends) finishBattle(st, b);
       b.lastLogs = round.logs || [];
     });
@@ -650,7 +745,7 @@
     st.formations.forEach(function (f) {
       if (!f.alive || !f.air || f.region !== b.regionId || f.inBattle) return;
       var n = SGB.addAirFormation(b, f);
-      f.inBattle = b.id; f.grounded = false; f.foughtThisRound = false;
+      f.inBattle = b.id; f.grounded = false; f.foughtThisRound = true;
       if (b.airFormations.indexOf(f.id) < 0) b.airFormations.push(f.id);
       if (n > 0) log(st, f.name + ' 进入 ' + st.regions[b.regionId].name + ' 的战术战场', { type: 'battle', side: f.side, regionId: b.regionId });
     });
@@ -679,6 +774,19 @@
       }
     });
   }
+  // v2：机场被敌方占领 → 敌方停场（grounded）飞机被毁。
+  function destroyParkedAircraft(st) {
+    st.formations.forEach(function (f) {
+      if (!f.alive || !f.air || !f.grounded) return;
+      var reg = st.regions[f.region];
+      if (!reg || !reg.airfield) return;
+      var owner = st.owner[f.region];
+      if (owner && owner !== f.side) {
+        f.alive = false; f.inBattle = null; f.grounded = false; f.units = []; f.roster = {};
+        log(st, f.name + ' 停场的飞机被敌方占领机场摧毁', { type: 'battle', side: f.side, regionId: f.region });
+      }
+    });
+  }
   function updateOwnership(st) {
     Object.keys(st.regions).forEach(function (rid) {
       var g = aliveGroundAt(st, rid);
@@ -688,7 +796,266 @@
       if (hasC && !hasA) st.owner[rid] = 'concord';
       else if (hasA && !hasC) st.owner[rid] = 'apex';
     });
+    destroyParkedAircraft(st);
   }
+  // v2 回合末自动治疗：只治“本回合未参战”（foughtThisRound=false）的部队；
+  // 地面用 repair（只治可维修 robot/vehicle/repairable、非舰/非普通步兵）；air 只做 self-target heal（如天使星穹回响）。
+  function canRepairRecord(content, rec) {
+    var t = content.units && content.units[rec.templateId];
+    if (!t) return false;
+    if (t.ship) return false;
+    if (t.infantry && !t.robot) return false;
+    return !!(t.repairable === true || t.robot === true || t.vehicle === true);
+  }
+  function autoHeal(st) {
+    var out = { ok: true, healed: [], totalHp: 0, totalShield: 0, formations: [] };
+    if (!st || !st.formations) return out;
+    var content = (SGB && SGB.baseContent) ? SGB.baseContent() : BASE;
+    st.formations.forEach(function (f) {
+      if (!f.alive || f.inBattle || f.foughtThisRound || f.mode === 'embarked') return;
+      if (SGB && SGB.ensureFormationUnits) SGB.ensureFormationUnits(f);
+      var units = f.units || [];
+      if (!units.length) return;
+      function tplOf(rec) { return content.units && content.units[rec.templateId]; }
+      function defOf(rec) { return tplOf(rec) || {}; }
+      function healAbOf(tpl, kind) {
+        var abs = tpl.abilities || [];
+        for (var i = 0; i < abs.length; i++) {
+          var ab = content.abilities && content.abilities[abs[i]];
+          if (!ab || ab.effect !== kind) continue;
+          if (kind === 'heal' && ab.target !== 'self') continue;
+          if (ab.heal == null && ab.shield == null) continue;
+          return ab;
+        }
+        return null;
+      }
+      var before = { hp: 0, shield: 0 };
+      units.forEach(function (rec) { before.hp += rec.hp || 0; before.shield += rec.shield || 0; });
+      // 自身治疗（所有单位；air 只允许这一种，不用 repair 目标）
+      units.forEach(function (rec) {
+        if ((rec.hp || 0) <= 0) return;
+        var tpl = tplOf(rec); if (!tpl) return;
+        var ab = healAbOf(tpl, 'heal'); if (!ab) return;
+        var cost = Math.max(1, Number(ab.apCost) || 1);
+        var apLeft = Math.max(0, Number(tpl.ap != null ? tpl.ap : 1) || 1);
+        var d = defOf(rec), maxHp = Math.max(1, d.hp || rec.hp || 1), maxSh = Math.max(0, d.shield || 0);
+        while (apLeft >= cost && ((rec.hp || 0) < maxHp || (rec.shield || 0) < maxSh)) {
+          var hp0 = rec.hp || 0, sh0 = rec.shield || 0;
+          rec.hp = Math.min(maxHp, hp0 + Math.max(0, Math.floor(Number(ab.heal) || 0)));
+          rec.shield = Math.min(maxSh, sh0 + Math.max(0, Math.floor(Number(ab.shield) || 0)));
+          var h = rec.hp - hp0, sr = rec.shield - sh0;
+          if (!(h > 0 || sr > 0)) break;
+          apLeft -= cost;
+          out.healed.push({ formationId: f.id, formationName: f.name, healer: tpl.name || rec.templateId, target: tpl.name || rec.templateId, templateId: rec.templateId, hp: h, shield: sr, targetHp: rec.hp, targetShield: rec.shield });
+          out.totalHp += h; out.totalShield += sr;
+        }
+      });
+      // 地面 repair（air 不参与）；只治可维修单位中最差者，且治疗者不能治自己
+      if (!f.air) {
+        units.forEach(function (healerRec) {
+          if ((healerRec.hp || 0) <= 0) return;
+          var htpl = tplOf(healerRec); if (!htpl) return;
+          var repairAb = healAbOf(htpl, 'repair'); if (!repairAb) return;
+          var cost = Math.max(1, Number(repairAb.apCost) || 1);
+          var apLeft = Math.max(0, Number(htpl.ap != null ? htpl.ap : 1) || 1);
+          while (apLeft >= cost) {
+            var worst = null, worstScore = Infinity;
+            units.forEach(function (rec) {
+              if (rec === healerRec || (rec.hp || 0) <= 0 || !canRepairRecord(content, rec)) return;
+              var d = defOf(rec), maxHp = Math.max(1, d.hp || rec.hp || 1), maxSh = Math.max(0, d.shield || 0);
+              if ((rec.hp || 0) >= maxHp && (rec.shield || 0) >= maxSh) return;
+              var score = (rec.hp || 0) / maxHp + ((rec.shield || 0) / Math.max(1, maxSh)) * 0.25;
+              if (score < worstScore - 1e-9 || (Math.abs(score - worstScore) < 1e-9 && (rec.hp || 0) < (worst ? worst.hp || 0 : Infinity))) { worst = rec; worstScore = score; }
+            });
+            if (!worst) break;
+            var wd = defOf(worst), wMaxHp = Math.max(1, wd.hp || worst.hp || 1), wMaxSh = Math.max(0, wd.shield || 0);
+            var hp0 = worst.hp || 0, sh0 = worst.shield || 0;
+            worst.hp = Math.min(wMaxHp, hp0 + Math.max(0, Math.floor(Number(repairAb.heal) || 0)));
+            worst.shield = Math.min(wMaxSh, sh0 + Math.max(0, Math.floor(Number(repairAb.shield) || 0)));
+            var h = worst.hp - hp0, sr = worst.shield - sh0;
+            if (!(h > 0 || sr > 0)) break;
+            apLeft -= cost;
+            out.healed.push({ formationId: f.id, formationName: f.name, healer: htpl.name || healerRec.templateId, target: wd.name || worst.templateId, templateId: worst.templateId, hp: h, shield: sr, targetHp: worst.hp, targetShield: worst.shield });
+            out.totalHp += h; out.totalShield += sr;
+          }
+        });
+      }
+      var after = { hp: 0, shield: 0 };
+      units.forEach(function (rec) { after.hp += rec.hp || 0; after.shield += rec.shield || 0; });
+      if (after.hp > before.hp || after.shield > before.shield) out.formations.push({ id: f.id, name: f.name, hp: after.hp - before.hp, shield: after.shield - before.shield });
+    });
+    if (out.healed.length) log(st, '战后自动治疗：' + out.healed.length + ' 次，HP+' + out.totalHp + ' 护盾+' + out.totalShield, { type: 'heal' });
+    return out;
+  }
+
+  // ---------------- v2 战略全局轨道轰炸（按轨道中存活轰炸舰/武器计每回合次数） ----------------
+  function isOrbitalBombardAbility(ab) {
+    if (!ab) return false;
+    if (ab.effect !== 'strike') return false;
+    if (!ab.requiresOrbitalControl) return false;
+    if (ab.targetArena !== 'anyGround') return false;
+    if (Array.isArray(ab.targetDomains) && ab.targetDomains.length && ab.targetDomains.indexOf('ground') < 0) return false;
+    return true;
+  }
+  function orbitalBombShips(st, side) {
+    var out = [];
+    if (!st || !st.orbit || !st.orbit.state || !root.SGO) return out;
+    var os = st.orbit.state, arena = os.arenas && os.arenas.orbit;
+    if (!arena) return out;
+    (arena.units || []).forEach(function (u) {
+      if (!u || u.hp <= 0 || u.side !== side) return;
+      var abs = (os.content && os.content.abilities) || {};
+      (u.abilities || []).forEach(function (aid) {
+        var ab = abs[aid];
+        if (!isOrbitalBombardAbility(ab)) return;
+        out.push({ uid: u.uid, name: u.name, templateId: u.templateId, abilityId: aid, abilityName: ab.name || '轨道轰炸', uses: Math.max(1, Number(ab.usesPerRound) || 1) });
+      });
+    });
+    return out;
+  }
+  function orbitBombardInfo(st, side) {
+    if (st && !st.orbitBombardUsed) st.orbitBombardUsed = { concord: 0, apex: 0 };
+    var ships = orbitalBombShips(st, side);
+    var maxUses = 0;
+    ships.forEach(function (sh) { maxUses += sh.uses; });
+    var used = Math.max(0, Number((st && st.orbitBombardUsed && st.orbitBombardUsed[side]) || 0));
+    var remaining = Math.max(0, maxUses - used);
+    var canUse = remaining > 0;
+    var reason = canUse ? '' : (maxUses <= 0 ? '轨道层没有存活的可轰炸舰' : '本回合轨道轰炸次数已用尽');
+    return { ok: true, side: side, used: used, maxUses: maxUses, remaining: remaining, canUse: canUse, reason: reason, ships: ships };
+  }
+  // 可轰炸目标：进行中战斗（战术战场）与非战斗地面部队（临时散布）。
+  function orbitBombardTargets(st, side) {
+    var out = { ok: true, side: side, battles: [], formations: [] };
+    (st.battles || []).forEach(function (b) {
+      var reg = st.regions[b.regionId] || {};
+      out.battles.push({ type: 'battle', id: b.id, battleId: b.id, regionId: b.regionId, regionName: b.regionName || reg.name || '', terrain: b.terrain, formationIds: (b.formations || []).slice(), airFormationIds: (b.airFormations || []).slice() });
+    });
+    (st.formations || []).forEach(function (f) {
+      if (!f.alive || f.air || f.inBattle || f.mode === 'embarked') return;
+      var reg = st.regions[f.region]; if (!reg || reg.terrain === 'water') return;
+      var uc = 0;
+      if (f.units && f.units.length) f.units.forEach(function (r) { if (r && (r.hp == null || r.hp > 0)) uc++; });
+      else { Object.keys(f.roster || {}).forEach(function (k) { uc += Math.max(0, Number(f.roster[k]) || 0); }); }
+      if (!(uc > 0)) return;
+      out.formations.push({ type: 'formation', id: f.id, formationId: f.id, name: f.name, side: f.side, regionId: f.region, regionName: reg.name, terrain: reg.terrain, unitCount: uc });
+    });
+    return out;
+  }
+  function scatterStateForFormation(st, fid) {
+    var f = formationById(st, fid);
+    if (!f || !f.alive || f.air || f.inBattle || f.mode === 'embarked') return null;
+    var reg = st.regions[f.region]; if (!reg || reg.terrain === 'water') return null;
+    var terrain = (DATA.tacticalTerrainByRegion || {})[reg.terrain] || 'plains';
+    if (!SGB || !SGB.createScatterState) return null;
+    return SGB.createScatterState(f, { id: 'scatter_' + f.id + '_r' + st.round, terrain: terrain, regionName: reg.name, seed: (st.seed + st.round * 7919) >>> 0 || 1 });
+  }
+  function bestBombCenter(state, side, enemySide) {
+    var arena = state && state.arenas && state.arenas.tactical;
+    if (!arena) return null;
+    var enemies = [], friendlies = [];
+    (arena.units || []).forEach(function (u) {
+      if (!u || u.hp <= 0 || u.domain !== 'ground') return;
+      if (u.side === enemySide) enemies.push(u); else if (u.side === side) friendlies.push(u);
+    });
+    if (!enemies.length) return null;
+    var best = null, bestScore = -Infinity;
+    enemies.forEach(function (e) {
+      var cx = e.x, cy = e.y, en = 0, fr = 0;
+      arena.units.forEach(function (u) {
+        if (!u || u.hp <= 0 || u.domain !== 'ground') return;
+        var d = WG.hexDistance(cx, cy, u.x, u.y);
+        if (d != null && d <= 2) { if (u.side === enemySide) en++; else if (u.side === side) fr++; }
+      });
+      var sc = en * 2 - fr * 3;
+      if (sc > bestScore) { bestScore = sc; best = { x: cx, y: cy, enemyCount: en, friendlyCount: fr, score: sc }; }
+    });
+    return best && best.score > 0 ? best : null;
+  }
+  function bombard(st, side, target, x, y, opts) {
+    opts = opts || {};
+    if (!st || !WG.strategicOrbitalStrike) return { ok: false, error: '轨道轰炸接口未就绪' };
+    var info = orbitBombardInfo(st, side);
+    if (!info.canUse) return { ok: false, error: info.reason || '轨道轰炸不可用', remaining: info.remaining };
+    var t = target || {};
+    var battleId = t.battleId || (t.type === 'battle' ? t.id : null) || (typeof target === 'string' && target.indexOf('b') === 0 ? target : null);
+    var fid = t.formationId || (t.type === 'formation' ? t.id : null) || (typeof target === 'string' && !battleId ? target : null);
+    var b = null, f = null, state = null, regionId = null, regionName = '';
+    if (battleId) {
+      b = (st.battles || []).filter(function (bb) { return bb.id === battleId; })[0];
+      if (!b) return { ok: false, error: '找不到进行中的战斗' };
+      state = b.state; regionId = b.regionId; regionName = b.regionName || (st.regions[regionId] && st.regions[regionId].name) || '';
+    } else if (fid) {
+      f = formationById(st, fid);
+      if (!f || !f.alive || f.air || f.inBattle || f.mode === 'embarked') return { ok: false, error: '目标部队不可轰炸' };
+      var reg = st.regions[f.region]; if (!reg || reg.terrain === 'water') return { ok: false, error: '目标部队在水域/不可轰炸地形' };
+      regionId = f.region; regionName = reg.name;
+      state = opts.state || scatterStateForFormation(st, fid);
+      if (!state || !state.arenas || !state.arenas.tactical) return { ok: false, error: '无法生成临时散布战场' };
+    } else return { ok: false, error: '必须指定 battleId 或 formationId' };
+    var res = WG.strategicOrbitalStrike(state, { side: side, arenaId: 'tactical', x: Number(x), y: Number(y) });
+    if (!res || !res.ok) return { ok: false, error: (res && res.error) || '轨道轰炸失败' };
+    st.orbitBombardUsed[side] = (st.orbitBombardUsed[side] || 0) + 1;
+    var info2 = orbitBombardInfo(st, side);
+    var out = { ok: true, side: side, x: Number(x), y: Number(y), affected: res.affected || 0, destroyed: res.destroyed || 0, remaining: info2.remaining, state: state, hits: res.hits || [], regionId: regionId, regionName: regionName };
+    if (b) {
+      out.battleId = b.id;
+      applyRostersFromBattle(st, b);
+      var gs = groundStats(b);
+      var ended = gs.all.concord === 0 || gs.all.apex === 0 || b.rounds >= b.maxRounds;
+      if (ended) {
+        finishBattle(st, b);
+        out.battleEnded = true;
+        var lastRes = st.battleResults[st.battleResults.length - 1];
+        out.winner = lastRes ? lastRes.winner : null;
+      } else out.battleEnded = false;
+    } else if (f) {
+      out.formationId = f.id;
+      var su = SGB && SGB.survivorUnits ? SGB.survivorUnits({ state: state }) : {};
+      var arr = su[f.id] || [];
+      f.units = arr;
+      if (SGB && SGB.syncRosterFromUnits) SGB.syncRosterFromUnits(f); else f.roster = {};
+      if (!arr.length) { f.alive = false; f.units = []; f.roster = {}; f.inBattle = null; }
+      else f.alive = true;
+      out.battleEnded = false;
+      out.alive = f.alive;
+    }
+    out.summary = '轨道轰炸 ' + (regionName || '') + ' (' + out.x + ',' + out.y + ')：命中 ' + out.affected + ' 个单位，击毁 ' + out.destroyed + ' 个；剩余 ' + out.remaining + ' 次';
+    log(st, out.summary, { type: 'orbital', side: side, regionId: regionId });
+    return out;
+  }
+  // AI 轨道轰炸：优先打敌方密集的进行中战斗，其次非战斗地面部队；避免炸自己人。
+  function aiOrbitalBombard(st, side) {
+    var used = [];
+    if (!st || !st.orbit) return used;
+    for (var guard = 0; guard < 12; guard++) {
+      var info = orbitBombardInfo(st, side);
+      if (!info.canUse) break;
+      var picked = null;
+      (st.battles || []).forEach(function (b) {
+        if (picked) return;
+        var c = bestBombCenter(b.state, side, side === 'concord' ? 'apex' : 'concord');
+        if (c) picked = { target: { battleId: b.id }, x: c.x, y: c.y, kind: 'battle', score: c.score };
+      });
+      if (!picked) {
+        var fs = (st.formations || []).filter(function (f) { return f.alive && !f.air && !f.inBattle && f.side !== side && f.mode !== 'embarked' && st.regions[f.region] && st.regions[f.region].terrain !== 'water'; });
+        fs.sort(function (a, b) { return (b.units ? b.units.length : Object.keys(b.roster || {}).length) - (a.units ? a.units.length : Object.keys(a.roster || {}).length); });
+        for (var fi = 0; fi < fs.length && !picked; fi++) {
+          var f = fs[fi];
+          var scState = scatterStateForFormation(st, f.id);
+          if (!scState) continue;
+          var c2 = bestBombCenter(scState, side, f.side);
+          if (c2) picked = { target: { formationId: f.id }, x: c2.x, y: c2.y, kind: 'formation', score: c2.score, state: scState };
+        }
+      }
+      if (!picked) break;
+      var r = bombard(st, side, picked.target, picked.x, picked.y, picked.kind === 'formation' ? { state: picked.state } : null);
+      if (!r || !r.ok) break;
+      used.push(r);
+    }
+    return used;
+  }
+
   function scoreRound(st) {
     updateOwnership(st);
     var gain = { concord: 0, apex: 0 };
@@ -723,7 +1090,9 @@
     st.phase = 'ai';
     aiTurn(st);
     createBattles(st);
+    aiOrbitalBombard(st, st.aiSide);
     advanceBattles(st);
+    autoHeal(st);
     endAirTurn(st);
     advanceOrbital(st);
     scoreRound(st);
@@ -765,6 +1134,7 @@
       if (!f.alive || f.side !== side || f.acted || f.inBattle) return;
       if (f.air) aiAirMove(st, f); else aiGroundMove(st, f);
     });
+    aiOrbitalBombard(st, side);
   }
   function describe(st, f) {
     var units = (SGB && SGB.baseContent ? SGB.baseContent().units : BASE.units);
@@ -775,6 +1145,8 @@
   var api = {
     newGame: newGame, formationById: formationById, regionById: regionById, reachable: reachable, move: move, embark: embark,
     endTurn: endTurn, aiTurn: aiTurn, autoPlayer: autoPlayer, createBattles: createBattles, advanceBattles: advanceBattles,
+    autoHeal: autoHeal, orbitBombardInfo: orbitBombardInfo, orbitBombardTargets: orbitBombardTargets,
+    scatterStateForFormation: scatterStateForFormation, bombard: bombard, aiOrbitalBombard: aiOrbitalBombard, terrainAiScore: terrainAiScore,
     battleAt: battleAt, aliveGroundAt: aliveGroundAt, aliveAirAt: aliveAirAt, enemyGroundAt: enemyGroundAt,
     friendlyAirfield: friendlyAirfield, friendlyAirfields: friendlyAirfields, nearestAirfield: nearestAirfield,
     regionIndex: regionIndex, waterAdj: waterAdj, landAdjToWater: landAdjToWater, terrainCost: terrainCost, edgeCost: edgeCost,
@@ -782,11 +1154,14 @@
     describe: describe, log: log,
     // 测试/调试用（界面不调用）：检验战残与滞空结算
     _applyTransportRule: applyTransportRule, _endAirTurn: endAirTurn, _applyRostersFromBattle: applyRostersFromBattle,
+    _updateOwnership: updateOwnership, _destroyParkedAircraft: destroyParkedAircraft, _finishBattle: finishBattle,
     _edgeCost: edgeCost, _terrainCost: terrainCost
   };
   root.SG = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
 
 
 

@@ -82,6 +82,110 @@
     return arr;
   }
 
+  // v2：编制单位的当前 HP/护盾记录（f.units）。本场战斗生成/回收都用这套记录，roster 只做数量同步。
+  function ensureFormationUnits(formation) {
+    if (!formation) return [];
+    if (Array.isArray(formation.units)) {
+      formation.units = formation.units.filter(function (r) { return r && r.templateId; });
+      return formation.units;
+    }
+    var content = baseContent();
+    var out = [];
+    var r = formation.roster || {};
+    Object.keys(r).forEach(function (tid) {
+      var n = Math.max(0, Math.floor(Number(r[tid]) || 0));
+      var tpl = content.units && content.units[tid];
+      if (!tpl) return;
+      for (var i = 0; i < n; i++) out.push({ templateId: tid, hp: tpl.hp || 1, shield: tpl.shield || 0 });
+    });
+    formation.units = out;
+    return out;
+  }
+  function syncRosterFromUnits(formation) {
+    if (!formation) return {};
+    var roster = {};
+    (formation.units || []).forEach(function (r) {
+      if (!r || !r.templateId || (r.hp != null && r.hp <= 0)) return;
+      roster[r.templateId] = (roster[r.templateId] || 0) + 1;
+    });
+    formation.roster = roster;
+    return roster;
+  }
+  function formationUnitRecords(formation) {
+    if (!formation) return [];
+    if (Array.isArray(formation.units)) {
+      var content = baseContent();
+      return formation.units.filter(function (r) {
+        if (!r || !r.templateId) return false;
+        var tpl = content.units && content.units[r.templateId];
+        if (!tpl) return false;
+        if (r.hp != null && Number(r.hp) <= 0) return false;
+        return true;
+      }).map(function (r) {
+        var tpl = content.units[r.templateId];
+        return { templateId: r.templateId, hp: r.hp != null ? Math.max(1, Math.min(tpl.hp || 1, Number(r.hp))) : (tpl.hp || 1), shield: r.shield != null ? Math.max(0, Math.min(tpl.shield || 0, Number(r.shield))) : (tpl.shield || 0) };
+      });
+    }
+    var out = [], roster = formation.roster || {}, content2 = baseContent();
+    Object.keys(roster).forEach(function (tid) {
+      var n = Math.max(0, Math.floor(Number(roster[tid]) || 0)), tpl = content2.units && content2.units[tid];
+      if (!tpl) return;
+      for (var i = 0; i < n; i++) out.push({ templateId: tid, hp: tpl.hp || 1, shield: tpl.shield || 0 });
+    });
+    return out;
+  }
+  function reconcileUnitsWithRoster(formation) {
+    if (!formation) return [];
+    var roster = formation.roster || {};
+    var seen = {};
+    var kept = (formation.units || []).filter(function (r) {
+      if (!r || !r.templateId) return false;
+      var lim = Math.max(0, Math.floor(Number(roster[r.templateId]) || 0));
+      seen[r.templateId] = (seen[r.templateId] || 0) + 1;
+      return seen[r.templateId] <= lim && (r.hp == null || r.hp > 0);
+    });
+    formation.units = kept;
+    return kept;
+  }
+  function survivorUnits(battle) {
+    var out = {};
+    battle.state.arenaOrder.forEach(function (aid) {
+      battle.state.arenas[aid].units.forEach(function (u) {
+        if (!u.strategicFormationId || u.hp <= 0) return;
+        var g = out[u.strategicFormationId] || (out[u.strategicFormationId] = []);
+        g.push({ templateId: u.templateId, hp: u.hp, shield: u.shield || 0 });
+      });
+    });
+    return out;
+  }
+  // 非战斗地面部队被轨道轰炸时的“临时散布”状态：把该编制单位散布到整张战术地图，供 UI 展示/落点选择。
+  function createScatterState(formation, spec) {
+    spec = spec || {};
+    var content = baseContent();
+    var bid = spec.id || ('scatter_' + formation.id + '_' + Date.now());
+    var scenario = scenarioFor(bid, spec.terrain || 'plains', spec.regionName || '');
+    var state = WG.createGame(content, scenario, { seed: spec.seed || 1, humanSides: [], doctrine: { concord: 'balanced', apex: 'balanced' }, quiet: true });
+    state.arenaOrder.forEach(function (aid) { state.arenas[aid].units.slice().forEach(function (u) { WG.removeUnit(state, u.uid); }); });
+    var arena = state.arenas.tactical, w = arena.width, h = arena.height;
+    var recs = formationUnitRecords(formation);
+    var n = recs.length;
+    var cols = n <= 1 ? 1 : Math.max(1, Math.min(n, Math.ceil(Math.sqrt(n * w / Math.max(1, h)))));
+    var rows = n <= 1 ? 1 : Math.ceil(n / cols);
+    var placed = [];
+    recs.forEach(function (rec, i) {
+      var col = i % cols, row = Math.floor(i / cols);
+      var gx = cols <= 1 ? Math.floor(w / 2) : 2 + Math.round(col * (w - 5) / (cols - 1));
+      var gy = rows <= 1 ? Math.floor(h / 2) : 2 + Math.round(row * (h - 5) / (rows - 1));
+      var u = WG.spawnUnit(state, 'tactical', rec.templateId, { side: formation.side, formationId: formation.id, near: { x: gx, y: gy, maxDist: 5 }, air: false });
+      if (!u) return;
+      u.hp = Math.max(1, Math.min(u.maxHp || 1, rec.hp || 1));
+      u.shield = Math.max(0, Math.min(u.maxShield || 0, rec.shield || 0));
+      placed.push({ uid: u.uid, templateId: u.templateId, x: u.x, y: u.y, hp: u.hp, shield: u.shield });
+    });
+    state.strategicScatter = { formationId: formation.id, formationName: formation.name, side: formation.side, regionId: formation.region, regionName: spec.regionName || '', terrain: spec.terrain || 'plains', width: w, height: h, unitCount: placed.length, units: placed };
+    return state;
+  }
+
   function createBattle(spec) {
     spec = spec || {};
     var content = baseContent();
@@ -105,7 +209,7 @@
       state: state,
       rounds: 0,
       maxRounds: 4,
-      formations: (spec.formations || []).slice(),
+      formations: (spec.formations || []).map(function (f) { return f && f.id ? f.id : f; }),
       airFormations: [],
       units: {} // formationId -> {tpl: count}
     };
@@ -123,7 +227,8 @@
     var content = state.content;
     var w = state.arenas.tactical.width;
     var count = 0;
-    formationUnits(formation).forEach(function (tid) {
+    formationUnitRecords(formation).forEach(function (rec) {
+      var tid = rec.templateId;
       var near = formation.side === 'concord'
         ? { x: 2, y: 9, maxDist: 20 }
         : { x: w - 3, y: 9, maxDist: 20 };
@@ -133,7 +238,7 @@
         near: near,
         air: !!(content.units[tid] && content.units[tid].domains && content.units[tid].domains.indexOf('air') >= 0 && content.units[tid].domains.indexOf('ground') < 0)
       });
-      if (u) count++;
+      if (u) { u.hp = Math.max(1, Math.min(u.maxHp || 1, rec.hp || 1)); u.shield = Math.max(0, Math.min(u.maxShield || 0, rec.shield || 0)); count++; }
     });
     return count;
   }
@@ -144,7 +249,8 @@
     var state = battle.state;
     var w = state.arenas.tactical.width;
     var count = 0;
-    formationUnits(formation).forEach(function (tid) {
+    formationUnitRecords(formation).forEach(function (rec) {
+      var tid = rec.templateId;
       var near = formation.side === 'concord'
         ? { x: 2, y: 9, maxDist: 20 }
         : { x: w - 3, y: 9, maxDist: 20 };
@@ -154,7 +260,7 @@
         near: near,
         air: true
       });
-      if (u) count++;
+      if (u) { u.hp = Math.max(1, Math.min(u.maxHp || 1, rec.hp || 1)); u.shield = Math.max(0, Math.min(u.maxShield || 0, rec.shield || 0)); count++; }
     });
     return count;
   }
@@ -239,6 +345,12 @@
     addAirFormation: addAirFormation,
     removeFormation: removeFormation,
     survivors: survivors,
+    survivorUnits: survivorUnits,
+    ensureFormationUnits: ensureFormationUnits,
+    syncRosterFromUnits: syncRosterFromUnits,
+    formationUnitRecords: formationUnitRecords,
+    reconcileUnitsWithRoster: reconcileUnitsWithRoster,
+    createScatterState: createScatterState,
     sideCounts: sideCounts,
     sideStrength: sideStrength,
     advanceRound: advanceRound
