@@ -212,3 +212,24 @@
   .sg-side { grid-template-columns: 1fr; }
   .sg-viewer-svg { min-width: 640px; }
 }
+
+/* ===== 铁路 + 固定视口（地图/侧栏各自滚动，不用浏览器缩放） ===== */
+.sg-rail-casing { fill: none; stroke: rgba(4, 8, 15, .92); stroke-width: 6.5; stroke-linecap: round; pointer-events: none; }
+.sg-edge.rail { stroke: rgba(226, 232, 240, .9); stroke-width: 2.2; stroke-dasharray: 9 4; }
+.sg-edge.rail.damaged { stroke: #fb7185; stroke-dasharray: 4 6; }
+.lg.edge-rail { background: none; border: none; height: 3px; width: 18px; background: repeating-linear-gradient(90deg, rgba(226,232,240,.95) 0 5px, transparent 5px 8px); }
+html, body.sg-body { height: 100%; }
+body.sg-body { overflow: hidden; }
+.sg-app { height: 100vh; min-height: 0; overflow: hidden; }
+.sg-main { flex: 1; min-height: 0; max-width: none; width: 100%; margin: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr) 392px; gap: 12px; padding: 10px 14px; align-items: stretch; }
+.sg-map-panel { height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.sg-map-head { flex: 0 0 auto; }
+.sg-map-scroll { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
+.sg-map { width: 1600px; max-width: none; margin: 0 auto; aspect-ratio: 1400 / 820; }
+.sg-map-legend { flex: 0 0 auto; }
+.sg-side { height: 100%; min-height: 0; overflow: auto; display: grid; grid-template-columns: 1fr; gap: 10px; align-content: start; padding-right: 2px; }
+.sg-side .sg-card:nth-child(3), .sg-side .sg-card:nth-child(4) { grid-column: auto; }
+@media (max-width: 1100px) {
+  .sg-main { grid-template-columns: minmax(0, 1fr) 330px; padding: 8px; gap: 8px; }
+  .sg-map { width: 1400px; }
+}

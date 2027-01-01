@@ -6,7 +6,7 @@
   var SGB = global.SGBattle;
   var SGO = global.SGO;
   var BASE = global.WG_CONTENT;
-  var ST = { game: null, selected: null, reach: {}, overShown: false, toastTimer: null };
+  var ST = { game: null, selected: null, reach: {}, overShown: false, toastTimer: null, trainMode: null };
   var MAP_W = 1400, MAP_H = 820;
   var GEO = null;
   var KIND_LABEL = { infantry: '步兵营', mech: '机械化营', fighter: '战斗机编队', bomber: '轰炸机编队', synth: '合成人小队', robot: '机器人兵团', angel: '天使之羽' };
@@ -166,7 +166,17 @@
         svg += '<line class="sg-edge water" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
       }
     });
-    // 地形区大字（大兴安岭/小兴安岭/松嫩平原/三江平原/张广才岭/黑龙江）
+    // 铁路：银白虚线；被高萌破坏的段显示为红色断线。
+    (DATA.railEdges || []).forEach(function (e) {
+      var A = geo.regions[e.a], B = geo.regions[e.b];
+      if (!A || !B) return;
+      var a = A.centroid, b = B.centroid;
+      var k = e.a < e.b ? e.a + '|' + e.b : e.b + '|' + e.a;
+      var damaged = (g.railStatus && g.railStatus[k]) === 'damaged';
+      svg += '<line class="sg-rail-casing" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+      svg += '<line class="sg-edge rail' + (damaged ? ' damaged' : '') + '" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+    });
+    // 地形区/河流大字（大兴安岭/小兴安岭/松嫩平原/三江平原/张广才岭/黑龙江/松花江/嫩江等）
     var zones = (global.STRATEGIC_MAP && global.STRATEGIC_MAP.map && global.STRATEGIC_MAP.map.zones) || [];
     zones.forEach(function (z) {
       var zr = DATA.regions.filter(function (x) { return x.x === z.x && x.y === z.y; })[0];
@@ -237,6 +247,29 @@
       var ws = SG.waterAdj(g, f.region);
       var wbuttons = ws.map(function (wid) { return '<button type="button" class="sg-btn" data-embark="' + esc(wid) + '">登船 → ' + esc(g.regions[wid].name) + '</button>'; }).join('');
       if (wbuttons) h += '<div class="sg-actions">' + wbuttons + '</div>';
+      // 帝国铁路机动：从车站出发，沿完整铁路线一回合直达任意连通车站。
+      var train = f.side === 'concord' ? SG.trainReachable(g, f.id) : {};
+      if (Object.keys(train).length) {
+        h += '<div class="sg-actions"><button type="button" class="sg-btn" data-train="1">' + (ST.trainMode === f.id ? '取消乘火车' : '搭乘火车（选终点）') + '</button></div>';
+      }
+      // 联合体破坏铁路：选择当前格相邻的一段完整铁路。
+      if (f.side === 'apex') {
+        var sab = SG.railAdjacent(g, f.region, 'intact');
+        if (sab.length) {
+          h += '<div class="sg-muted" style="margin-top:6px">破坏铁路（消耗本回合行动）：</div><div class="sg-actions">' + sab.map(function (e) {
+            return '<button type="button" class="sg-btn sg-btn-sm" data-sabotage="' + esc(e.key) + '">破坏 ' + esc(g.regions[e.a].name + '—' + g.regions[e.b].name) + '</button>';
+          }).join('') + '</div>';
+        }
+      }
+      // 帝国铁道工兵修复铁路。
+      if (f.railEngineer) {
+        var rep = SG.railAdjacent(g, f.region, 'damaged');
+        if (rep.length) {
+          h += '<div class="sg-muted" style="margin-top:6px">修复铁路（消耗本回合行动）：</div><div class="sg-actions">' + rep.map(function (e) {
+            return '<button type="button" class="sg-btn sg-btn-sm" data-repair="' + esc(e.key) + '">修复 ' + esc(g.regions[e.a].name + '—' + g.regions[e.b].name) + '</button>';
+          }).join('') + '</div>';
+        }
+      }
     }
     if (own && f.air && f.inBattle) {
       // 允许飞离；通过地图点击目标
@@ -387,14 +420,14 @@
     ST.reach = {};
     if (ST.selected) {
       var f = SG.formationById(g, ST.selected);
-      if (f && f.side === g.playerSide) ST.reach = SG.reachable(g, f.id) || {};
+      if (f && f.side === g.playerSide) ST.reach = (ST.trainMode === f.id ? SG.trainReachable(g, f.id) : SG.reachable(g, f.id)) || {};
     }
     renderTop(); renderMap(); renderSelected(); renderBattles(); renderOrbital(); renderLog();
     if (g.winner && !ST.overShown) { ST.overShown = true; showVictory(); }
   }
 
   function selectFormation(id) {
-    ST.selected = id; renderAll();
+    ST.selected = id; ST.trainMode = null; renderAll();
   }
   function onRegionClick(rid) {
     var g = ST.game; if (!g || g.winner) return;
@@ -403,6 +436,14 @@
       if (!f) { ST.selected = null; renderAll(); return; }
       if (f.side !== g.playerSide) { toast('你只能指挥己方部队。'); return; }
       if (f.acted || (f.inBattle && !f.air)) { toast(f.inBattle ? '地面部队正在交战，不能撤离战场。' : '这支部队本回合已经行动过。'); return; }
+      if (ST.trainMode === f.id) {
+        var tr = SG.trainReachable(g, f.id);
+        if (!tr[rid]) { toast('这站不在完整铁路线上。'); return; }
+        var trr = SG.trainMove(g, f.id, rid);
+        if (trr && trr.ok) { toast(f.name + ' 已乘火车抵达。'); ST.trainMode = null; renderAll(); }
+        else toast((trr && trr.error) || '无法乘火车。');
+        return;
+      }
       var res = SG.move(g, f.id, rid);
       if (res && res.ok) {
         toast(f.name + ' 已移动。');
@@ -426,10 +467,28 @@
     if (r && r.ok) { toast(f.name + ' 已登船。'); renderAll(); }
     else toast((r && r.error) || '不能登船。');
   }
+  function onTrain() {
+    var g = ST.game, f = g && SG.formationById(g, ST.selected);
+    if (!f) return;
+    ST.trainMode = ST.trainMode === f.id ? null : f.id;
+    renderAll();
+  }
+  function onSabotage(key) {
+    var g = ST.game; if (!g || g.winner) return;
+    var f = SG.formationById(g, ST.selected); if (!f) return;
+    var r = SG.sabotageRail(g, f.id, key);
+    if (r && r.ok) { toast('铁路已破坏。'); renderAll(); } else toast((r && r.error) || '无法破坏铁路。');
+  }
+  function onRepair(key) {
+    var g = ST.game; if (!g || g.winner) return;
+    var f = SG.formationById(g, ST.selected); if (!f) return;
+    var r = SG.repairRail(g, f.id, key);
+    if (r && r.ok) { toast('铁路已修复。'); renderAll(); } else toast((r && r.error) || '无法修复铁路。');
+  }
   function endTurn() {
     var g = ST.game; if (!g || g.winner || g.phase !== 'player') return;
     var btn = $('sg-end-turn'); if (btn) btn.disabled = true;
-    ST.selected = null;
+    ST.selected = null; ST.trainMode = null;
     var r = SG.endTurn(g);
     if (r && r.winner) toast('战役结束：' + sideName(r.winner) + ' 获胜。');
     renderAll();
@@ -452,7 +511,7 @@
   }
   function startGame(side) {
     ST.game = SG.newGame({ playerSide: side, seed: ((Date.now() & 0xffffffff) ^ (Math.random() * 0xffffffff)) >>> 0 || 1 });
-    ST.selected = null; ST.reach = {}; ST.overShown = false;
+    ST.selected = null; ST.trainMode = null; ST.reach = {}; ST.overShown = false;
     $('sg-modal').hidden = true;
     renderAll();
   }
@@ -474,6 +533,12 @@
       if (viewBattle) { openBattle(viewBattle.getAttribute('data-view-battle')); return; }
       var viewOrbit = t.closest('[data-view-orbit]');
       if (viewOrbit) { openOrbit(); return; }
+      var trainBtn = t.closest('[data-train]');
+      if (trainBtn) { onTrain(); return; }
+      var sabBtn = t.closest('[data-sabotage]');
+      if (sabBtn) { onSabotage(sabBtn.getAttribute('data-sabotage')); return; }
+      var repBtn = t.closest('[data-repair]');
+      if (repBtn) { onRepair(repBtn.getAttribute('data-repair')); return; }
       var close = t.closest('[data-close]');
       if (close) {
         var m = $('sg-modal');

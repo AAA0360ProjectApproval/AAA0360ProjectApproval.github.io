@@ -1,4 +1,4 @@
-﻿/* 星海推演 · 战略模式第一版数据
+/* 星海推演 · 战略模式第一版数据
  * 18×12 六角格北境省战区沙盘（92 格、真实城市/公路/河流/机场）；部队编制；战术地图；战略模式专用单位。
  * 这是独立模式数据，不进入原五想定，也不改原单位 desc / 原内容 key。
  */
@@ -78,6 +78,9 @@
     { id: 'imp_inf_1', side: 'concord', kind: 'infantry', name: '帝国第1步兵营', region: SM.cityCells.suihua, roster: { concord_rifle: 6, concord_heavy: 2 } },
     { id: 'imp_mech_2', side: 'concord', kind: 'mech', name: '帝国第2机械化营', region: SM.cityCells.mudanjiang, roster: { concord_ifv: 3, concord_rifle: 3, concord_cmd: 1, concord_heavy: 1 } },
     { id: 'imp_inf_2', side: 'concord', kind: 'infantry', name: '帝国第2步兵营', region: SM.cityCells.jixi, roster: { concord_rifle: 6, concord_heavy: 2 } },
+    { id: 'imp_mech_3', side: 'concord', kind: 'mech', name: '帝国第3机械化营', region: SM.cityCells.hegang, roster: { concord_ifv: 3, concord_rifle: 3, concord_cmd: 1, concord_heavy: 1 } },
+    { id: 'imp_inf_3', side: 'concord', kind: 'infantry', name: '帝国第3步兵营', region: SM.cityCells.shuangyashan, roster: { concord_rifle: 6, concord_heavy: 2 } },
+    { id: 'imp_rail_engineer', side: 'concord', kind: 'infantry', name: '帝国铁道工兵营', region: SM.cityCells.jiamusi, roster: { concord_rifle: 2, concord_heavy: 1, concord_cmd: 1 }, railEngineer: true },
     { id: 'imp_fighter', side: 'concord', kind: 'fighter', name: '帝国第1战斗机编队', region: SM.cityCells.jiamusi, roster: { concord_spacefighter: 3 }, air: true },
     { id: 'imp_bomber', side: 'concord', kind: 'bomber', name: '帝国第1轰炸机编队', region: SM.cityCells.mudanjiang, roster: { concord_bomber: 2 }, air: true },
     { id: 'apx_synth_1', side: 'apex', kind: 'synth', name: '联合体第1合成人小队', region: SM.cityCells.harbin, roster: { apex_bulwark: 2, apex_mage: 2, apex_commander: 1 } },
@@ -95,6 +98,8 @@
     startRound: 1,
     regions: REGIONS,
     edges: edges,
+    railEdges: SM.railEdges || [],
+    railStations: SM.railStations || [],
     formations: FORMATIONS,
     tacticalMaps: TACTICAL_MAPS,
     tacticalTerrainByRegion: {

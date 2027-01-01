@@ -89,7 +89,8 @@
       var lon = lonOf(x), lat = latOf(y);
       var city = cityAt(x, y);
       var lakeHere = lakeAt(x, y);
-      if (!inShape(lon, lat) && !city && !lakeHere) continue;
+      // 18×12 全部保留为战区格：网格更密，城市/河流/铁路都落在格子上。
+      // 省域轮廓仍记录在 map.shape 里，供底图/说明使用。
       var c = { id: idOf(x, y), x: x, y: y, lon: lon, lat: lat, name: (zoneOf(lon, lat) + '·' + x + ',' + y), terrain: terrainOf(lon, lat), vp: 0, owner: null };
       if (city) {
         c.name = city.name; c.terrain = 'city'; c.vp = city.vp; c.owner = city.owner;
@@ -212,15 +213,38 @@
     }
   });
 
+  // 铁路网：在城市间沿真实铁路走向取格链；与公路并存，铁路单独记录，不代替公路。
+  var RAIL_PAIRS = [
+    ['harbin', 'daqing'], ['daqing', 'qiqihar'], ['harbin', 'suihua'], ['suihua', 'yichun'], ['harbin', 'mudanjiang'],
+    ['harbin', 'jiamusi'], ['jiamusi', 'shuangyashan'], ['shuangyashan', 'qitaihe'], ['qitaihe', 'jixi'], ['jixi', 'mudanjiang'],
+    ['jiamusi', 'hegang'], ['hegang', 'yichun'], ['yichun', 'heihe'], ['qiqihar', 'heihe']
+  ];
+  var railMap = {};
+  RAIL_PAIRS.forEach(function (pair) {
+    var ca = CITIES.filter(function (c) { return c.id === pair[0]; })[0];
+    var cb = CITIES.filter(function (c) { return c.id === pair[1]; })[0];
+    if (!ca || !cb) return;
+    var path = findPath(idOf(ca.col, ca.row), idOf(cb.col, cb.row));
+    if (!path) return;
+    for (var i = 0; i < path.length - 1; i++) {
+      var e = edgeOf(path[i], path[i + 1]) || edgeOf(path[i + 1], path[i]);
+      if (!e) continue;
+      railMap[edgeKey(e.a, e.b)] = { a: e.a, b: e.b };
+    }
+  });
+  var railEdges = Object.keys(railMap).map(function (k) { return railMap[k]; });
+  var railStations = CITIES.map(function (c) { return idOf(c.col, c.row); });
+
   // 轻量校验：所有城市格都要在图上。
   var cities = CITIES.map(function (c) {
     return { id: c.id, name: c.name, x: c.col, y: c.row, cellId: idOf(c.col, c.row), vp: c.vp, owner: c.owner, airfield: !!c.airfield, port: !!c.port };
   });
   var zones = [
     { name: '大兴安岭', x: 4, y: 3 }, { name: '小兴安岭', x: 9, y: 3 }, { name: '松嫩平原', x: 5, y: 8 },
-    { name: '三江平原', x: 14, y: 6 }, { name: '张广才岭', x: 11, y: 10 }, { name: '黑龙江', x: 11, y: 0 }
+    { name: '三江平原', x: 14, y: 6 }, { name: '张广才岭', x: 11, y: 10 }, { name: '黑龙江', x: 11, y: 0 },
+    { name: '松花江', x: 9, y: 8 }, { name: '嫩江', x: 5, y: 6 }, { name: '乌苏里江', x: 15, y: 6 }, { name: '牡丹江', x: 10, y: 9 }
   ];
   var map = { cols: COLS, rows: ROWS, lon0: LON0, lon1: LON1, lat0: LAT0, lat1: LAT1, shape: SHAPE, zones: zones };
-  global.STRATEGIC_MAP = { map: map, cells: cellList, regions: cellList, edges: edges, cities: cities, cityCells: cities.reduce(function (o, c) { o[c.id] = c.cellId; return o; }, {}), rivers: RIVERS, lakes: LAKES };
+  global.STRATEGIC_MAP = { map: map, cells: cellList, regions: cellList, edges: edges, cities: cities, cityCells: cities.reduce(function (o, c) { o[c.id] = c.cellId; return o; }, {}), rivers: RIVERS, lakes: LAKES, railEdges: railEdges, railStations: railStations };
 })(typeof window !== 'undefined' ? window : globalThis);
 

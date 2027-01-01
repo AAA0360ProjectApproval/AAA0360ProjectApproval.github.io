@@ -76,7 +76,7 @@
     var air = !!f.air;
     var loiter = AIR_LOITER[f.kind] != null ? AIR_LOITER[f.kind] : 0;
     return {
-      id: f.id, side: f.side, kind: f.kind, name: f.name, air: air, special: f.special || null,
+      id: f.id, side: f.side, kind: f.kind, name: f.name, air: air, special: f.special || null, railEngineer: !!f.railEngineer,
       region: f.region, fromRegion: f.region, lastLand: f.region,
       roster: clone(f.roster || {}),
       mode: 'land', acted: false, movedThisRound: false, foughtThisRound: false,
@@ -93,9 +93,10 @@
       formations: (DATA.formations || []).map(makeFormation),
       battles: [], battleCounter: 0, battleResults: [],
       owner: {}, vp: { concord: 0, apex: 0 }, winner: null, endReason: '', log: [], maxRounds: DATA.maxRounds, vpToWin: DATA.vpToWin,
-      orbit: null
+      orbit: null, railStatus: {}
     };
     (DATA.regions || []).forEach(function (r) { st.owner[r.id] = r.owner || null; });
+    (DATA.railEdges || []).forEach(function (e) { st.railStatus[railKey(e.a, e.b)] = 'intact'; });
     log(st, '战略模式开始：' + DATA.name + '。玩家：' + (playerSide === 'concord' ? '黑棱帝国' : '高萌联合体') + '；对手：AI。');
     if (root.SGO) {
       try {
@@ -347,8 +348,98 @@
       if (af2 && af2 !== f.region) move(st, f.id, af2);
     }
   }
+  function railKey(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
+  function railStation(st, regionId) { return (DATA.railStations || []).indexOf(regionId) >= 0; }
+  function railAdjacent(st, regionId, status) {
+    var out = [];
+    (DATA.railEdges || []).forEach(function (e) {
+      if (e.a !== regionId && e.b !== regionId) return;
+      var k = railKey(e.a, e.b);
+      var s = st.railStatus[k] || 'intact';
+      if (status && s !== status) return;
+      out.push({ key: k, a: e.a, b: e.b, status: s });
+    });
+    return out;
+  }
+  function trainReachable(st, f) {
+    var out = {};
+    if (typeof f === 'string') f = formationById(st, f);
+    if (!f || f.air || f.side !== 'concord' || f.mode !== 'land' || f.inBattle || f.acted) return out;
+    if (!railStation(st, f.region)) return out;
+    var adj = {};
+    (DATA.railEdges || []).forEach(function (e) {
+      if ((st.railStatus[railKey(e.a, e.b)] || 'intact') !== 'intact') return;
+      (adj[e.a] = adj[e.a] || []).push(e.b);
+      (adj[e.b] = adj[e.b] || []).push(e.a);
+    });
+    var seen = {}, open = [f.region]; seen[f.region] = true;
+    while (open.length) {
+      var cur = open.shift();
+      (adj[cur] || []).forEach(function (n) {
+        if (seen[n]) return;
+        seen[n] = true; open.push(n);
+      });
+    }
+    Object.keys(seen).forEach(function (rid) {
+      if (rid === f.region || !railStation(st, rid)) return;
+      if (battleAt(st, rid)) return;
+      out[rid] = { path: [rid], cost: 0, train: true };
+    });
+    return out;
+  }
+  function trainMove(st, fid, destId) {
+    var f = formationById(st, fid);
+    if (!f || !f.alive) return { ok: false, error: '部队不存在' };
+    if (f.acted) return { ok: false, error: '这支部队本回合已经行动过' };
+    if (f.inBattle) return { ok: false, error: '正在交战，不能乘火车' };
+    var r = trainReachable(st, f);
+    if (!r[destId]) return { ok: false, error: '铁路不通或不在此站' };
+    var from = f.region;
+    f.fromRegion = from; f.lastLand = destId; f.region = destId; f.acted = true; f.movedThisRound = true;
+    log(st, f.name + ' 从 ' + st.regions[from].name + ' 乘火车沿铁路线机动至 ' + st.regions[destId].name, { type: 'move', side: f.side, rail: true });
+    return { ok: true, regionId: destId };
+  }
+  function sabotageRail(st, fid, key) {
+    var f = formationById(st, fid);
+    if (!f || !f.alive) return { ok: false, error: '部队不存在' };
+    if (f.side !== 'apex' || f.air || f.mode !== 'land' || f.inBattle || f.acted) return { ok: false, error: '这支部队不能破坏铁路' };
+    var adj = railAdjacent(st, f.region);
+    var e = adj.filter(function (x) { return x.key === key; })[0];
+    if (!e) return { ok: false, error: '这里没有可破坏的铁路' };
+    if ((st.railStatus[key] || 'intact') !== 'intact') return { ok: false, error: '这段铁路已经断了' };
+    st.railStatus[key] = 'damaged';
+    f.acted = true; f.movedThisRound = false;
+    log(st, f.name + ' 破坏铁路：' + st.regions[e.a].name + '—' + st.regions[e.b].name, { type: 'rail', side: f.side });
+    return { ok: true, edge: key };
+  }
+  function repairRail(st, fid, key) {
+    var f = formationById(st, fid);
+    if (!f || !f.alive) return { ok: false, error: '部队不存在' };
+    if (f.side !== 'concord' || !f.railEngineer || f.mode !== 'land' || f.inBattle || f.acted) return { ok: false, error: '只有帝国铁道工兵营能修复铁路' };
+    var adj = railAdjacent(st, f.region);
+    var e = adj.filter(function (x) { return x.key === key; })[0];
+    if (!e) return { ok: false, error: '这里没有可修复的铁路' };
+    if ((st.railStatus[key] || 'intact') === 'damaged') {
+      st.railStatus[key] = 'intact';
+      f.acted = true; f.movedThisRound = false;
+      log(st, f.name + ' 修复铁路：' + st.regions[e.a].name + '—' + st.regions[e.b].name, { type: 'rail', side: f.side });
+      return { ok: true, edge: key };
+    }
+    return { ok: false, error: '这段铁路没有损坏' };
+  }
   function aiGroundMove(st, f) {
     if (f.mode === 'embarked') return;
+    // 高萌 AI：占据铁路枢纽时会破坏一段相邻铁路；帝国铁道工兵优先修复。
+    if (f.side === 'apex' && !f.inBattle) {
+      var intact = railAdjacent(st, f.region, 'intact');
+      if (intact.length && st.round >= 2 && (st.round + f.region.charCodeAt(1)) % 2 === 0) {
+        if (sabotageRail(st, f.id, intact[0].key).ok) return;
+      }
+    }
+    if (f.railEngineer) {
+      var damaged = railAdjacent(st, f.region, 'damaged');
+      if (damaged.length) { if (repairRail(st, f.id, damaged[0].key).ok) return; }
+    }
     var r = reachable(st, f.id);
     var dests = Object.keys(r);
     if (!dests.length) return;
@@ -687,6 +778,7 @@
     battleAt: battleAt, aliveGroundAt: aliveGroundAt, aliveAirAt: aliveAirAt, enemyGroundAt: enemyGroundAt,
     friendlyAirfield: friendlyAirfield, friendlyAirfields: friendlyAirfields, nearestAirfield: nearestAirfield,
     regionIndex: regionIndex, waterAdj: waterAdj, landAdjToWater: landAdjToWater, terrainCost: terrainCost, edgeCost: edgeCost,
+    trainReachable: trainReachable, trainMove: trainMove, sabotageRail: sabotageRail, repairRail: repairRail, railAdjacent: railAdjacent, railStation: railStation,
     describe: describe, log: log,
     // 测试/调试用（界面不调用）：检验战残与滞空结算
     _applyTransportRule: applyTransportRule, _endAirTurn: endAirTurn, _applyRostersFromBattle: applyRostersFromBattle,
