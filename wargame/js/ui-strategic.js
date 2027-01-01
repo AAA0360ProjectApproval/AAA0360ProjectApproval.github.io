@@ -408,11 +408,46 @@
       '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-sm" data-view-orbit="1">查看轨道沙盘</button></div></div>';
   }
 
+  function renderRoster() {
+    var el = $('sg-roster'), g = ST.game;
+    if (!el) return;
+    if (!g) { el.innerHTML = ''; return; }
+    var f = ST.selected ? SG.formationById(g, ST.selected) : null;
+    if (!f) {
+      el.innerHTML = '<h2>部队编制</h2><div class="sg-empty">点击地图上的部队，这里会显示它下辖的战术单位（按编制逐类列出）。</div>';
+      return;
+    }
+    var units = (SGB && SGB.baseContent ? SGB.baseContent().units : BASE.units) || {};
+    var tids = Object.keys(f.roster || {}).filter(function (tid) { return (f.roster[tid] || 0) > 0; });
+    var h = '<h2>部队编制 · ' + esc(f.name) + '</h2>';
+    if (!tids.length) { h += '<div class="sg-empty">这支部队已经没有下辖单位。</div>'; el.innerHTML = h; return; }
+    tids.forEach(function (tid) {
+      var u = units[tid] || {};
+      var name = u.name || tid;
+      var count = f.roster[tid];
+      var token = u.short || String(name).slice(0, 1);
+      var stats = '';
+      function st(label, key) { if (u[key] != null) stats += '<div class="stat"><span>' + label + '</span><b>' + esc(String(u[key])) + '</b></div>'; }
+      st('HP', 'hp'); st('护盾', 'shield'); st('护甲', 'armor'); st('闪避', 'evasion'); st('移动', 'move'); st('AP', 'ap');
+      var weapons = (u.weapons || []).map(function (w) { return w.name + '（' + (w.damage != null ? w.damage : '?') + '伤）'; }).join('、');
+      var abilities = (u.abilities || []).map(function (a) { return (typeof a === 'string' ? a : (a.name || '')) || ''; }).filter(Boolean).join('、');
+      h += '<div class="unit-card side-' + esc(f.side) + ' sg-unit-card">' +
+        '<div class="uc-top"><div class="uc-token">' + esc(token) + '</div><div class="uc-id">' +
+        '<div class="uc-name-row"><h2>' + esc(name) + '</h2><span class="sg-count">×' + count + '</span></div>' +
+        '<div class="uc-sub">' + esc(u.role || u.name || '单位') + '</div></div></div>' +
+        (stats ? '<div class="stat-grid sg-roster-stats">' + stats + '</div>' : '') +
+        (weapons ? '<div class="sg-roster-line"><b>武器</b>' + esc(weapons) + '</div>' : '') +
+        (abilities ? '<div class="sg-roster-line"><b>技能</b>' + esc(abilities) + '</div>' : '') +
+        '</div>';
+    });
+    el.innerHTML = h;
+  }
   function renderLog() {
     var el = $('sg-log'), g = ST.game;
     if (!g) { el.innerHTML = ''; return; }
-    var rows = g.log.slice(-46).map(function (e) { return '<div class="sg-log-line ' + esc(e.type || 'info') + '">' + esc(e.text) + '</div>'; }).join('');
-    el.innerHTML = '<h2>战役日志</h2><div class="sg-log">' + rows + '</div>';
+    var rows = g.log.slice(-80).map(function (e) { return '<div class="sg-log-line ' + esc(e.type || 'info') + '">' + esc(e.text) + '</div>'; }).join('');
+    el.innerHTML = rows;
+    var c = $('sg-log-count'); if (c) c.textContent = '最近 ' + Math.min(80, g.log.length) + ' 条';
   }
   function renderAll() {
     var g = ST.game;
@@ -422,7 +457,7 @@
       var f = SG.formationById(g, ST.selected);
       if (f && f.side === g.playerSide) ST.reach = (ST.trainMode === f.id ? SG.trainReachable(g, f.id) : SG.reachable(g, f.id)) || {};
     }
-    renderTop(); renderMap(); renderSelected(); renderBattles(); renderOrbital(); renderLog();
+    renderTop(); renderMap(); renderSelected(); renderRoster(); renderBattles(); renderOrbital(); renderLog();
     if (g.winner && !ST.overShown) { ST.overShown = true; showVictory(); }
   }
 
