@@ -298,16 +298,26 @@
       var units = g.formations.filter(function (f) { return f.alive && f.region === r.id; });
       if (!units.length) return;
       units = units.filter(function (f) { return !f.air; }).concat(units.filter(function (f) { return f.air; }));
+      var reachHere = !!(ST.reach && ST.reach[r.id]);
+      var moveHint = reachHere ? ' · 点击移动至此' : '';
+      // 同格部队太多时只摆前 3 支 + “+N”按钮：不再把整块地图盖满，底下的地块仍然能点到；
+      // 全部部队可在“+N”列表里看/选（若当前已选部队可移动到该格，点 +N 也直接执行移动）。
+      var MAX_CHIPS = 3;
+      var shown = units.length > MAX_CHIPS ? units.slice(0, MAX_CHIPS) : units;
+      var hiddenCount = units.length - shown.length;
       var chips = '';
-      units.forEach(function (f) {
+      shown.forEach(function (f) {
         var cls2 = 'sg-unit side-' + f.side + (f.air ? ' air' : '') + (f.inBattle ? ' inbattle' : '') + (ST.selected === f.id ? ' selected' : '');
         var hpsum = '';
         if (Array.isArray(f.units) && f.units.length) {
           var damaged = f.units.filter(function (u) { return (u.hp || 0) < (u.maxHp || 0); }).length;
           if (damaged) hpsum = ' · 受损 ' + damaged + '/' + f.units.length;
         }
-        chips += '<button type="button" class="' + cls2 + '" data-unit="' + esc(f.id) + '" title="' + esc(f.name + ' · ' + SG.describe(g, f) + ' · ' + rosterTotal(f) + ' 个单位' + hpsum) + '">' + esc(shortName(f)) + '</button>';
+        chips += '<button type="button" class="' + cls2 + '" data-unit="' + esc(f.id) + '" title="' + esc(f.name + ' · ' + SG.describe(g, f) + ' · ' + rosterTotal(f) + ' 个单位' + hpsum + moveHint) + '">' + esc(shortName(f)) + '</button>';
       });
+      if (hiddenCount > 0) {
+        chips += '<button type="button" class="sg-unit sg-more" data-stack="' + esc(r.id) + '" title="' + esc('该格另有 ' + hiddenCount + ' 支部队；点击查看全部 ' + units.length + ' 支' + moveHint) + '">+' + hiddenCount + '</button>';
+      }
       unitsHtml += '<div class="sg-unit-group" style="left:' + (geoR.centroid.x / geo.mapW * 100).toFixed(2) + '%;top:' + ((geoR.centroid.y + Math.max(20, geo.R * 0.68)) / geo.mapH * 100).toFixed(2) + '%">' + chips + '</div>';
     });
     unitsHtml += '</div>';
@@ -569,7 +579,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat11';
+    var q = 'battle-view.html?v=0.75.0-strat12';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -663,7 +673,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat11';
+    var q = 'battle-view.html?v=0.75.0-strat12';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -943,6 +953,36 @@
 
   /* ============================== 交互 ============================== */
   function selectFormation(id) { ST.selected = id; ST.trainMode = null; renderAll(); }
+  // 当前选中的己方部队能否把该格作为移动/攻击/乘车目的地（ST.reach 已在 renderAll 里按移动/乘车模式算好）。
+  function canSelectedMoveTo(rid) {
+    var g = ST.game; if (!g) return null;
+    var f = ST.selected ? SG.formationById(g, ST.selected) : null;
+    if (!f || !f.alive || f.side !== g.playerSide) return null;
+    if (!ST.reach || !ST.reach[rid]) return null;
+    return f;
+  }
+  // “+N”列表：同格部队超过 3 支时，列出全部；点一支选中它。当前选中的部队能移动到该格时不会走这里，而是直接移动。
+  function openStack(rid) {
+    var g = ST.game; if (!g) return;
+    var reg = g.regions[rid] || { name: rid, terrain: 'plains' };
+    var units = g.formations.filter(function (f) { return f.alive && f.region === rid; });
+    if (!units.length) return;
+    units = units.filter(function (f) { return !f.air; }).concat(units.filter(function (f) { return f.air; }));
+    var own = g.owner[rid];
+    var h = '<div class="sg-kicker">地块驻军</div><h2>' + esc(reg.name) + ' · ' + units.length + ' 支部队</h2>' +
+      '<div class="sg-stack-sub">' + esc((TERRAIN_LABEL[reg.terrain] || reg.terrain) + ' · ' + (own === 'concord' ? '黑棱控制' : own === 'apex' ? '高萌控制' : '未控制') + (reg.vp ? ' · ' + reg.vp + ' 战役点' : '') + (reg.airfield ? ' · 机场' : '') + (reg.port ? ' · 港口' : '')) + '</div>' +
+      '<div class="sg-stack-list">';
+    units.forEach(function (f) {
+      var state = f.inBattle ? ' · 交战中' : (f.air ? (f.kind === 'angel' ? ' · 单独行动' : (f.grounded ? ' · 停在机场' : ' · 滞空 ' + f.loiter + '/' + f.maxLoiter)) : (f.mode === 'embarked' ? ' · 两栖船上' : ''));
+      h += '<button type="button" class="sg-stack-item side-' + esc(f.side) + '" data-pick-unit="' + esc(f.id) + '">' +
+        '<span><span class="si-name">' + esc(f.name) + '</span><span class="si-sub">' + esc((KIND_LABEL[f.kind] || f.kind) + ' · ' + (SG.describe(g, f) || '无') + ' · ' + rosterTotal(f) + ' 个单位' + state) + '</span></span>' +
+        '<span class="si-side ' + esc(f.side) + '">' + esc(sideShort(f.side)) + ' · 选中</span></button>';
+    });
+    h += '</div><div class="sg-muted" style="margin-top:10px">先点一支部队选中它；要移动到该地块，直接点地图上该格的空白处或任意可见棋子（选中后它们会变成“点击移动至此”）。</div>';
+    h += '<div class="sg-actions"><button type="button" class="sg-btn" data-close="1">关闭</button></div>';
+    var modal = $('sg-modal'); modal.hidden = false;
+    modal.innerHTML = '<div class="sg-modal-card sg-stack-card">' + h + '</div>';
+  }
   function onRegionClick(rid) {
     var g = ST.game; if (!g || g.winner) return;
     if (ST.selected) {
@@ -1077,6 +1117,12 @@
       if (sabBtn) { onSabotage(sabBtn.getAttribute('data-sabotage')); return; }
       var repBtn = t.closest('[data-repair]');
       if (repBtn) { onRepair(repBtn.getAttribute('data-repair')); return; }
+      var pickUnit = t.closest('[data-pick-unit]');
+      if (pickUnit) {
+        var pm = $('sg-modal'); if (pm) pm.hidden = true;
+        selectFormation(pickUnit.getAttribute('data-pick-unit'));
+        return;
+      }
       var close = t.closest('[data-close]');
       if (close) {
         var m = $('sg-modal');
@@ -1090,8 +1136,24 @@
       if (emb) { onEmbark(emb.getAttribute('data-embark')); return; }
       if (t.closest('#sg-end-turn')) { endTurn(); return; }
       if (t.closest('#sg-new')) { showStart(); return; }
+      var stack = t.closest('[data-stack]');
+      if (stack) {
+        e.stopPropagation();
+        var srid = stack.getAttribute('data-stack');
+        if (canSelectedMoveTo(srid)) { onRegionClick(srid); return; }
+        openStack(srid);
+        return;
+      }
       var unit = t.closest('[data-unit]');
-      if (unit) { e.stopPropagation(); selectFormation(unit.getAttribute('data-unit')); return; }
+      if (unit) {
+        e.stopPropagation();
+        var uidC = unit.getAttribute('data-unit');
+        var uC = ST.game ? SG.formationById(ST.game, uidC) : null;
+        // 已选中部队、且这个棋子所在格是它的可达目的地：点棋子等于点地块（移动/攻击/乘车）。
+        if (uC && ST.selected !== uidC && canSelectedMoveTo(uC.region)) { onRegionClick(uC.region); return; }
+        selectFormation(uidC);
+        return;
+      }
       var reg = t.closest('[data-region]');
       if (reg) { onRegionClick(reg.getAttribute('data-region')); return; }
     });
@@ -1119,5 +1181,6 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 

@@ -352,3 +352,19 @@ body.sg-overlay-open { overflow: hidden; }
 
 /* 棋子组加宽：3 支同格时排成 2 行，不再盖住城市图标行 */
 .sg-map .sg-unit-group { width: 142px; }
+
+/* ===== 2027-01-01 21:00：同格部队堆叠时保留地块可点击 ===== */
+.sg-unit.sg-more { border-style: dashed; border-color: rgba(246, 196, 83, .6); color: #ffe7b3; background: rgba(40, 30, 10, .9); font-weight: 700; }
+.sg-unit.sg-more:hover { background: rgba(70, 52, 14, .95); }
+.sg-modal-card.sg-stack-card { width: min(600px, 100%); }
+.sg-stack-sub { color: var(--muted); font-size: 11px; line-height: 1.6; margin-bottom: 10px; }
+.sg-stack-list { display: flex; flex-direction: column; gap: 6px; }
+.sg-stack-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; appearance: none; border: 1px solid var(--line); border-radius: 9px; background: rgba(10, 20, 36, .72); color: var(--text); padding: 8px 10px; cursor: pointer; font: inherit; transition: .14s; }
+.sg-stack-item:hover { border-color: var(--gold); background: rgba(26, 40, 60, .95); }
+.sg-stack-item.side-concord { border-left: 3px solid var(--concord); }
+.sg-stack-item.side-apex { border-left: 3px solid var(--apex); }
+.sg-stack-item .si-name { display: block; font-size: 12.5px; font-weight: 700; }
+.sg-stack-item .si-sub { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; line-height: 1.55; }
+.sg-stack-item .si-side { flex: 0 0 auto; font-size: 10px; color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 7px; }
+.sg-stack-item .si-side.concord { color: var(--concord); border-color: var(--concord-line); }
+.sg-stack-item .si-side.apex { color: var(--apex); border-color: var(--apex-line); }
