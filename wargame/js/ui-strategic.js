@@ -1,4 +1,4 @@
-/* 星海推演 · 战略模式界面（独立页面；不依赖主界面 UI） */
+﻿/* 星海推演 · 战略模式界面（独立页面；不依赖主界面 UI） */
 (function (global) {
   'use strict';
   var SG = global.SG;
@@ -6,11 +6,8 @@
   var SGB = global.SGBattle;
   var BASE = global.WG_CONTENT;
   var ST = { game: null, selected: null, reach: {}, overShown: false, toastTimer: null };
-  var MAP_W = 970, MAP_H = 720, NODE_W = 188, NODE_H = 122;
-  var POS = {
-    x: function (col) { return 22 + col * 235; },
-    y: function (row) { return 26 + row * 170; }
-  };
+  var MAP_W = 1000, MAP_H = 720;
+  var GEO = null;
   var KIND_LABEL = { infantry: '步兵营', mech: '机械化营', fighter: '战斗机编队', bomber: '轰炸机编队', synth: '合成人小队', robot: '机器人兵团', angel: '天使之羽' };
   var TERRAIN_LABEL = { plains: '平原', forest: '森林', mountain: '山地', city: '城市', water: '水域' };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -31,8 +28,48 @@
     ST.toastTimer = setTimeout(function () { el.hidden = true; }, 3200);
   }
   function $(id) { return document.getElementById(id); }
-  function mapCoords(reg) { return { x: POS.x(reg.x), y: POS.y(reg.y) }; }
-  function center(reg) { var p = mapCoords(reg); return { x: p.x + NODE_W / 2, y: p.y + NODE_H / 2 }; }
+  // 连续地块地图：4×4 个不规则地块共享边界；不再用卡片节点。
+  function buildGeo() {
+    if (GEO) return GEO;
+    var marginX = 24, marginY = 24, cw = 238, ch = 168;
+    var V = [], H = [], VM = [];
+    for (var r = 0; r <= 4; r++) {
+      V[r] = [];
+      for (var c = 0; c <= 4; c++) {
+        V[r][c] = { x: marginX + c * cw + Math.sin(r * 1.7 + c * 2.3 + 0.5) * 9, y: marginY + r * ch + Math.cos(r * 2.1 + c * 1.4 + 0.8) * 7 };
+      }
+    }
+    for (r = 0; r <= 4; r++) {
+      H[r] = [];
+      for (c = 0; c < 4; c++) {
+        var a = V[r][c], b = V[r][c + 1];
+        H[r][c] = { x: (a.x + b.x) / 2 + Math.sin(r * 3.1 + c * 2.7 + 1.2) * 8, y: (a.y + b.y) / 2 + Math.cos(r * 2.3 + c * 3.9 + 0.4) * 7 };
+      }
+    }
+    for (r = 0; r < 4; r++) {
+      VM[r] = [];
+      for (c = 0; c <= 4; c++) {
+        var a2 = V[r][c], b2 = V[r + 1][c];
+        VM[r][c] = { x: (a2.x + b2.x) / 2 + Math.sin(r * 4.1 + c * 1.9 + 0.2) * 8, y: (a2.y + b2.y) / 2 + Math.cos(r * 1.7 + c * 3.1 + 1.1) * 7 };
+      }
+    }
+    var regs = {};
+    DATA.regions.forEach(function (reg) {
+      var rr = reg.y, cc = reg.x;
+      var pts = [V[rr][cc], H[rr][cc], V[rr][cc + 1], VM[rr][cc + 1], V[rr + 1][cc + 1], H[rr + 1][cc], V[rr + 1][cc], VM[rr][cc]];
+      var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9, sx = 0, sy = 0;
+      pts.forEach(function (p) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); sx += p.x; sy += p.y; });
+      regs[reg.id] = {
+        id: reg.id, pts: pts, minX: minX, minY: minY, maxX: maxX, maxY: maxY,
+        centroid: { x: sx / pts.length, y: sy / pts.length },
+        label: { x: minX + 14, y: minY + 30 },
+        icons: { x: maxX - 12, y: minY + 27 },
+        sub: { x: minX + 14, y: maxY - 15 }
+      };
+    });
+    GEO = { regions: regs };
+    return GEO;
+  }
 
   function renderTop() {
     var el = $('sg-stats'), g = ST.game;
@@ -55,43 +92,107 @@
   function renderMap() {
     var el = $('sg-map'), g = ST.game;
     if (!g) { el.innerHTML = ''; return; }
-    var idx = SG.regionIndex();
-    var svg = '<svg viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" aria-hidden="true">';
-    (DATA.edges || []).forEach(function (e) {
-      var a = g.regions[e.a], b = g.regions[e.b];
-      if (!a || !b) return;
-      var ca = center(a), cb = center(b);
-      svg += '<line class="sg-edge ' + esc(e.type || 'plain') + '" x1="' + ca.x + '" y1="' + ca.y + '" x2="' + cb.x + '" y2="' + cb.y + '"></line>';
-    });
-    svg += '</svg>';
-    var html = svg;
+    var geo = buildGeo();
     var selected = ST.selected ? SG.formationById(g, ST.selected) : null;
     var selRegion = selected ? selected.region : null;
+    var terrainFill = {
+      plains: 'url(#sg-pat-plains)', forest: 'url(#sg-pat-forest)', mountain: 'url(#sg-pat-mountain)',
+      city: 'url(#sg-pat-city)', water: 'url(#sg-pat-water)'
+    };
+    var pat = [];
+    pat.push('<pattern id="sg-pat-plains" width="46" height="46" patternUnits="userSpaceOnUse">' +
+      '<rect width="46" height="46" fill="#223d33"/>' +
+      '<circle cx="8" cy="10" r="1.3" fill="#3d604d"/><circle cx="31" cy="18" r="1.1" fill="#3d604d"/><circle cx="17" cy="36" r="1.2" fill="#3d604d"/><circle cx="40" cy="39" r="1.1" fill="#3d604d"/>' +
+      '<path d="M22 26h9M26 23v6" stroke="#315243" stroke-width="1.2"/></pattern>');
+    pat.push('<pattern id="sg-pat-forest" width="46" height="46" patternUnits="userSpaceOnUse">' +
+      '<rect width="46" height="46" fill="#17382a"/>' +
+      '<path d="M11 30 L17 13 L23 30 Z" fill="#2d6048"/><rect x="16" y="29" width="2.5" height="7" fill="#4a3829"/>' +
+      '<path d="M31 39 L36 25 L41 39 Z" fill="#27583f"/><rect x="35" y="38" width="2.2" height="5" fill="#4a3829"/>' +
+      '<path d="M35 17 L39 7 L43 17 Z" fill="#356d53"/></pattern>');
+    pat.push('<pattern id="sg-pat-mountain" width="48" height="48" patternUnits="userSpaceOnUse">' +
+      '<rect width="48" height="48" fill="#38342c"/>' +
+      '<path d="M5 38 L17 14 L29 38 Z" fill="#575043"/><path d="M17 14 L21 24 L13 24 Z" fill="#8b806c"/>' +
+      '<path d="M27 40 L37 22 L47 40 Z" fill="#4d463a"/><path d="M37 22 L40 29 L34 29 Z" fill="#7e745f"/></pattern>');
+    pat.push('<pattern id="sg-pat-city" width="46" height="46" patternUnits="userSpaceOnUse">' +
+      '<rect width="46" height="46" fill="#272942"/>' +
+      '<rect x="5" y="20" width="13" height="20" fill="#41446c"/><rect x="8" y="23" width="3" height="4" fill="#a4b8d9"/><rect x="13" y="23" width="3" height="4" fill="#a4b8d9"/>' +
+      '<rect x="23" y="11" width="17" height="29" fill="#383b5f"/><rect x="26" y="15" width="4" height="4" fill="#c4d6ef"/><rect x="33" y="15" width="4" height="4" fill="#c4d6ef"/><rect x="26" y="24" width="4" height="4" fill="#c4d6ef"/>' +
+      '<path d="M0 43h46" stroke="#15172a" stroke-width="2"/></pattern>');
+    pat.push('<pattern id="sg-pat-water" width="52" height="42" patternUnits="userSpaceOnUse">' +
+      '<rect width="52" height="42" fill="#0b3154"/>' +
+      '<path d="M3 12 q6 -5 12 0 t12 0 M25 26 q6 -5 12 0 t12 0 M7 36 q5 -4 10 0 t10 0" fill="none" stroke="#1d5c8f" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M33 8 q4 -3 8 0" fill="none" stroke="#2b75ad" stroke-width="1.6" stroke-linecap="round"/></pattern>');
+    var svg = '<svg viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" role="img" aria-label="北境战役区域地图">';
+    svg += '<defs>' + pat.join('') + '<filter id="sg-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>';
+    svg += '<rect x="0" y="0" width="' + MAP_W + '" height="' + MAP_H + '" fill="#07111d"/>';
+    // 连续地块
     DATA.regions.forEach(function (r) {
-      var p = mapCoords(r), owner = g.owner[r.id] || null;
+      var geoR = geo.regions[r.id];
+      if (!geoR) return;
+      var owner = g.owner[r.id] || null;
       var reach = !!(ST.reach && ST.reach[r.id]);
-      var cls = 'sg-region terrain-' + r.terrain + ' ' + ownerClass(owner) + (reach ? ' reachable' : '') + (selRegion === r.id ? ' selected' : '');
-      var tags = '';
-      if (r.vp) tags += '<span class="sg-tag vp">' + r.vp + ' 点</span>';
-      if (r.airfield) tags += '<span class="sg-tag air" title="机场">机场</span>';
-      if (r.port) tags += '<span class="sg-tag port" title="港口">港</span>';
-      // 战力统计（地面/空中）
-      var ground = [], air = [];
-      g.formations.forEach(function (f) {
-        if (!f.alive || f.region !== r.id) return;
-        if (f.air) air.push(f); else ground.push(f);
-      });
+      var cls = 'sg-territory terrain-' + r.terrain + ' ' + ownerClass(owner) + (reach ? ' reachable' : '') + (selRegion === r.id ? ' selected' : '');
+      var pts = geoR.pts.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ');
+      var icons = [];
+      if (r.vp) icons.push('★' + r.vp);
+      if (r.airfield) icons.push('✈');
+      if (r.port) icons.push('⚓');
+      var iconStr = icons.join(' ');
+      svg += '<g class="' + cls + '" data-region="' + esc(r.id) + '">' +
+        '<title>' + esc(r.name + ' · ' + (TERRAIN_LABEL[r.terrain] || r.terrain) + ' · ' + (owner ? sideShort(owner) + '控制' : '未控制') + (r.vp ? ' · ' + r.vp + ' 战役点' : '')) + '</title>' +
+        '<polygon class="sg-poly" points="' + pts + '" fill="' + terrainFill[r.terrain] + '"/>' +
+        '<polyline class="sg-border" points="' + pts + ' ' + geoR.pts[0].x.toFixed(1) + ',' + geoR.pts[0].y.toFixed(1) + '"/>' +
+        '<text class="sg-tname" x="' + geoR.label.x + '" y="' + geoR.label.y + '">' + esc(r.name) + '</text>' +
+        (iconStr ? '<text class="sg-ticons" x="' + geoR.icons.x + '" y="' + geoR.icons.y + '" text-anchor="end">' + esc(iconStr) + '</text>' : '') +
+        '<text class="sg-tsub" x="' + geoR.sub.x + '" y="' + geoR.sub.y + '">' + esc((TERRAIN_LABEL[r.terrain] || r.terrain) + ' · ' + (owner ? sideShort(owner) : '未控制')) + '</text>' +
+        '</g>';
+    });
+    // 道路/桥梁/浅河/水路线：先画暗色路肩，再画路线；桥在路中央加桥面。
+    (DATA.edges || []).forEach(function (e) {
+      var A = geo.regions[e.a], B = geo.regions[e.b];
+      if (!A || !B) return;
+      var a = A.centroid, b = B.centroid;
+      var mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      var ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      var t = e.type || 'plain';
+      if (t === 'plain') {
+        svg += '<line class="sg-edge plain" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+      } else if (t === 'road') {
+        svg += '<line class="sg-edge-casing" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+        svg += '<line class="sg-edge road" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+      } else if (t === 'bridge') {
+        svg += '<line class="sg-edge-casing" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+        svg += '<line class="sg-edge bridge" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+        svg += '<rect class="sg-bridge" x="-10" y="-3.6" width="20" height="7.2" rx="2" transform="translate(' + mid.x + ',' + mid.y + ') rotate(' + ang + ')"/>';
+      } else if (t === 'shallow') {
+        svg += '<line class="sg-edge shallow" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+      } else if (t === 'water') {
+        svg += '<line class="sg-edge water" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+      }
+    });
+    // 指北针
+    svg += '<g class="sg-compass" transform="translate(956,58)" aria-hidden="true">' +
+      '<circle r="23" fill="rgba(5,12,22,.78)" stroke="rgba(120,170,220,.35)"/>' +
+      '<path d="M0 -15 L6 5 L0 1 L-6 5 Z" fill="#f6c453"/>' +
+      '<text x="0" y="18" text-anchor="middle">北</text></g>';
+    svg += '</svg>';
+    // 部队棋子层（放在地图上，不放在地块里，免得被地形填色盖住）
+    var unitsHtml = '<div class="sg-unit-layer">';
+    DATA.regions.forEach(function (r) {
+      var geoR = geo.regions[r.id];
+      if (!geoR) return;
+      var units = g.formations.filter(function (f) { return f.alive && f.region === r.id; });
+      if (!units.length) return;
+      units = units.filter(function (f) { return !f.air; }).concat(units.filter(function (f) { return f.air; }));
       var chips = '';
-      ground.concat(air).forEach(function (f) {
+      units.forEach(function (f) {
         var cls2 = 'sg-unit side-' + f.side + (f.air ? ' air' : '') + (f.inBattle ? ' inbattle' : '') + (ST.selected === f.id ? ' selected' : '');
         chips += '<button type="button" class="' + cls2 + '" data-unit="' + esc(f.id) + '" title="' + esc(f.name + ' · ' + SG.describe(g, f) + ' · ' + rosterTotal(f) + ' 个单位') + '">' + esc(shortName(f)) + '</button>';
       });
-      html += '<div class="' + cls + '" data-region="' + esc(r.id) + '" style="left:' + p.x + 'px;top:' + p.y + 'px">' +
-        '<div class="sg-region-head"><span class="sg-region-name">' + esc(r.name) + '</span><span class="sg-region-tags">' + tags + '</span></div>' +
-        '<div class="sg-region-sub"><span>' + esc(TERRAIN_LABEL[r.terrain] || r.terrain) + ' · ' + (owner ? sideShort(owner) + '控制' : '未控制') + '</span><span>' + (ground.length ? '地面 ' + ground.length : '') + (air.length ? (ground.length ? ' · ' : '') + '空中 ' + air.length : '') + '</span></div>' +
-        '<div class="sg-units">' + chips + '</div></div>';
+      unitsHtml += '<div class="sg-unit-group" style="left:' + (geoR.centroid.x / MAP_W * 100).toFixed(2) + '%;top:' + ((geoR.centroid.y + 18) / MAP_H * 100).toFixed(2) + '%">' + chips + '</div>';
     });
-    el.innerHTML = html;
+    unitsHtml += '</div>';
+    el.innerHTML = svg + unitsHtml;
   }
 
   function renderSelected() {
@@ -244,7 +345,7 @@
         '<button type="button" class="sg-pick concord" data-start="concord"><b>黑棱帝国</b><small>机械化营走公路抢地形；步兵营靠数量围剿森林/城市；战斗机与轰炸机支援全图；太空舰队留在后续版本。</small></button>' +
         '<button type="button" class="sg-pick apex" data-start="apex"><b>高萌联合体</b><small>天使之羽作为陆战尖刀；合成人小队卡节点；机器人兵团拖延分割；她们在森林与城市更灵活。</small></button>' +
       '</div>' +
-      '<h3>第一版范围</h3><ul><li>区域节点战区图：平原、山地、森林、城市、水域；公路、桥梁、浅河。</li><li>步兵/机械化营、战斗机/轰炸机、机器人兵团、合成人小队、天使之羽。</li><li>两栖运兵船、机场与滞空、跨战略回合持续的自动战术战斗。</li><li>黑棱机械化营的步战车被毁时，带不走的步兵班留在战场。</li><li>太空大舰队战按“独立战场、与地面同回合”方案留到下一阶段；本版先跑通地面战区。</li></ul>' +
+      '<h3>第一版范围</h3><ul><li>连续地块地图：平原、山地、森林、城市、水域；公路、桥梁、浅河。</li><li>步兵/机械化营、战斗机/轰炸机、机器人兵团、合成人小队、天使之羽。</li><li>两栖运兵船、机场与滞空、跨战略回合持续的自动战术战斗。</li><li>黑棱机械化营的步战车被毁时，带不走的步兵班留在战场。</li><li>太空大舰队战按“独立战场、与地面同回合”方案留到下一阶段；本版先跑通地面战区。</li></ul>' +
       '<p style="color:var(--gold);font-size:11px">战役目标：控制城市/机场/港口等关键区域，每回合结算战役点；先到 24 分，或 10 回合后领先者胜。</p>' +
       '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-ghost" data-close="1">先看看</button></div>' +
       '</div>';
@@ -296,3 +397,12 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
+
+
+
+
+
+
+
+

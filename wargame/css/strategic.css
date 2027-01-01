@@ -1,4 +1,4 @@
-/* 星海推演 · 战略模式第一版界面 */
+﻿/* 星海推演 · 战略模式第一版界面 */
 .sg-body { background: radial-gradient(1200px 700px at 20% -10%, #10223d 0%, #04080f 60%); color: var(--text); }
 .sg-app { min-height: 100vh; display: flex; flex-direction: column; }
 .sg-top { display: flex; align-items: center; gap: 18px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: rgba(5, 11, 21, .88); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 20; }
@@ -127,3 +127,45 @@
   .sg-turn-actions .sg-btn { width: 100%; }
   .sg-side-pick { grid-template-columns: 1fr; }
 }
+
+/* ===== 连续地块地图（v2）：用地形、边界、道路、河流与兵棋棋子代替节点卡片 ===== */
+.sg-map { width: 100%; max-width: 1000px; height: auto; aspect-ratio: 1000 / 720; margin: 8px auto 0; background: #07111d; border-radius: 16px; border: 1px solid rgba(120, 170, 220, .18); overflow: hidden; }
+.sg-map svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: auto; }
+.sg-territory { cursor: pointer; }
+.sg-territory .sg-poly { stroke: rgba(5, 10, 18, .95); stroke-width: 2.4; stroke-linejoin: round; transition: .15s; }
+.sg-territory .sg-border { fill: none; stroke: rgba(160, 190, 220, .38); stroke-width: 1.6; stroke-linejoin: round; pointer-events: none; transition: .15s; }
+.sg-territory.owner-concord .sg-border { stroke: rgba(76, 201, 255, .88); stroke-width: 2.4; }
+.sg-territory.owner-apex .sg-border { stroke: rgba(255, 92, 157, .88); stroke-width: 2.4; }
+.sg-territory:hover .sg-border { stroke: rgba(255, 255, 255, .85); }
+.sg-territory.reachable .sg-border { stroke: #34d399; stroke-width: 4; filter: url(#sg-glow); }
+.sg-territory.reachable:hover .sg-border { stroke: #6ee7b7; }
+.sg-territory.selected .sg-border { stroke: #f6c453; stroke-width: 4.5; filter: url(#sg-glow); }
+.sg-territory text { pointer-events: none; user-select: none; font-family: var(--font); }
+.sg-tname { font-size: 16px; font-weight: 800; letter-spacing: .06em; fill: #eef7ff; paint-order: stroke; stroke: rgba(4, 9, 17, .92); stroke-width: 3.2px; stroke-linejoin: round; }
+.sg-ticons { font-size: 12px; fill: #f6c453; paint-order: stroke; stroke: rgba(4, 9, 17, .9); stroke-width: 2.6px; stroke-linejoin: round; letter-spacing: .03em; }
+.sg-tsub { font-size: 10px; fill: rgba(205, 224, 244, .78); paint-order: stroke; stroke: rgba(4, 9, 17, .85); stroke-width: 2.2px; stroke-linejoin: round; }
+.sg-edge, .sg-edge-casing, .sg-bridge, .sg-compass { pointer-events: none; }
+.sg-edge { fill: none; stroke-linecap: round; }
+.sg-edge.plain { stroke: rgba(160, 190, 220, .13); stroke-width: 1.5; stroke-dasharray: 2 6; }
+.sg-edge-casing { fill: none; stroke: rgba(4, 8, 15, .9); stroke-width: 7.5; stroke-linecap: round; pointer-events: none; }
+.sg-edge.road { stroke: rgba(246, 196, 83, .82); stroke-width: 3.4; }
+.sg-edge.bridge { stroke: rgba(214, 150, 90, .95); stroke-width: 5; }
+.sg-edge.shallow { stroke: rgba(125, 211, 252, .8); stroke-width: 3.4; stroke-dasharray: 4 5; }
+.sg-edge.water { stroke: rgba(76, 170, 255, .7); stroke-width: 2.8; stroke-dasharray: 9 7; }
+.sg-bridge { fill: #d6a35a; stroke: #3d2a18; stroke-width: 1.4; }
+.sg-compass text { fill: #f6c453; font-family: var(--font); font-size: 11px; font-weight: 700; }
+.sg-unit-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.sg-unit-group { position: absolute; transform: translate(-50%, -50%); display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 3px; width: 178px; pointer-events: none; }
+.sg-unit-group .sg-unit { pointer-events: auto; background: rgba(5, 11, 21, .9); border-color: rgba(190, 210, 235, .35); font-size: 10px; padding: 2px 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, .38); }
+.sg-unit-group .sg-unit.side-concord { border-color: rgba(76, 201, 255, .7); }
+.sg-unit-group .sg-unit.side-apex { border-color: rgba(255, 92, 157, .7); }
+.sg-unit-group .sg-unit.selected { background: rgba(246, 196, 83, .22); border-color: #f6c453; color: #fff3cf; }
+.sg-map-legend .lg.terrain-plains { background: #223d33; }
+.sg-map-legend .lg.terrain-forest { background: #17382a; }
+.sg-map-legend .lg.terrain-mountain { background: #38342c; }
+.sg-map-legend .lg.terrain-city { background: #272942; }
+.sg-map-legend .lg.terrain-water { background: #0b3154; }
+
+
+/* 必须压在 style.css 的 body::before/::after 背景层之上，否则右侧面板会被背景层盖住 */
+.sg-app { position: relative; z-index: 1; }
