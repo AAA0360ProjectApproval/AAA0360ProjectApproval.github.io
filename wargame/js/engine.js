@@ -6607,12 +6607,58 @@
     return copy;
   }
 
+  // 战略模式专用：在已有战斗状态里临时增删一个单位（空军/天使中途入场、战后回收）。
+  // 正常想定不调用；不改内容/不触发胜负，调用方自行检查战斗状态。
+  function spawnUnit(state, arenaId, type, opts) {
+    opts = opts || {};
+    var arena = state.arenas[arenaId];
+    if (!arena) return null;
+    var tpl = state.content.units && state.content.units[type];
+    if (!tpl) return null;
+    var side = opts.side || tpl.side;
+    var domains = _domainsOf(tpl);
+    var domain = (opts.domain && domains.indexOf(opts.domain) >= 0) ? opts.domain : _defaultDomainForArena(tpl, arena);
+    if (domains.indexOf(domain) < 0 || !_arenaAcceptsDomain(arena, domain)) return null;
+    var fp = _templateFootprint(tpl);
+    var near = opts.near || _supportNearPoint(arena, side, state);
+    var pos = _findMissionAnchor(state, arena, side, fp, domain, near);
+    if (!pos) pos = _findMissionAnchor(state, arena, side, fp, domain, null);
+    if (!pos) return null;
+    var cx = Math.floor((arena.width - 1) / 2), cy = Math.floor((arena.height - 1) / 2);
+    var facing = directionBetween(pos.x, pos.y, cx, cy);
+    var u = _makeUnit(state, arena, type, { side: side, x: pos.x, y: pos.y, facing: facing, domain: domain });
+    u.strategicFormationId = opts.formationId || null;
+    u.strategicAir = !!opts.air;
+    // 在阶段开始之后补入的战术单位：默认当作本回合可行动（新回合开始时会再 reset）。
+    u.ap = opts.ap != null ? Math.max(0, Number(opts.ap) || 0) : Math.max(0, _maxAPFor(state, u) - (u.nextApPenalty || 0) - (u.angelHuntPenalty || 0));
+    u.done = opts.done != null ? !!opts.done : false;
+    u.overwatch = u.autoTurret ? true : !!u.alwaysOverwatch;
+    arena.units.push(u);
+    return u;
+  }
+  function removeUnit(state, uid) {
+    for (var i = 0; i < state.arenaOrder.length; i++) {
+      var arena = state.arenas[state.arenaOrder[i]];
+      for (var j = 0; j < arena.units.length; j++) {
+        if (arena.units[j].uid === uid) {
+          var u = arena.units[j];
+          arena.units.splice(j, 1);
+          _clearEntangledByUnit(state, u.uid);
+          return u;
+        }
+      }
+    }
+    return null;
+  }
+
   return {
     SIDE_NAMES: SIDE_NAMES,
     PHASE_NAMES: PHASE_NAMES,
     DOMAIN_NAMES: DOMAIN_NAMES,
     DIRS: DIRS,
     createGame: createGame,
+    spawnUnit: spawnUnit,
+    removeUnit: removeUnit,
     getRules: getRules,
     getScenario: getScenario,
     getArena: getArena,
