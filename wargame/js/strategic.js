@@ -1498,13 +1498,15 @@
 
   function scoreRound(st) {
     updateOwnership(st);
-    var gain = { concord: 0, apex: 0 };
+    var gain = { concord: 0, apex: 0 }, contested = [];
     Object.keys(st.regions).forEach(function (rid) {
       var r = st.regions[rid], o = st.owner[rid];
+      // v3.4：争夺中且尚未结束的城市（有进行中战斗）不产生战役点，等战斗分出结果后再计。
+      if (battleAt(st, rid)) { if (r.vp) contested.push(r.name); return; }
       if (o && r.vp) gain[o] += r.vp;
     });
     st.vp.concord += gain.concord; st.vp.apex += gain.apex;
-    log(st, '第' + st.round + '回合结束：黑棱帝国 ' + st.vp.concord + ' : ' + st.vp.apex + ' 高萌联合体（本回合据点 ' + gain.concord + ':' + gain.apex + '）', { type: 'vp' });
+    log(st, '第' + st.round + '回合结束：黑棱帝国 ' + st.vp.concord + ' : ' + st.vp.apex + ' 高萌联合体（本回合据点 ' + gain.concord + ':' + gain.apex + '）' + (contested.length ? '；争夺中未结束、不计点：' + contested.join('、') : ''), { type: 'vp' });
   }
   function checkWinner(st) {
     if (st.winner) return true;
@@ -1591,7 +1593,7 @@
     trainReachable: trainReachable, trainMove: trainMove, sabotageRail: sabotageRail, repairRail: repairRail, railAdjacent: railAdjacent, railStation: railStation,
     describe: describe, log: log,
     // 测试/调试用（界面不调用）：检验战残与滞空结算
-    _applyTransportRule: applyTransportRule, _endAirTurn: endAirTurn, _applyRostersFromBattle: applyRostersFromBattle,
+    _applyTransportRule: applyTransportRule, _endAirTurn: endAirTurn, _applyRostersFromBattle: applyRostersFromBattle, _scoreRound: scoreRound,
     _updateOwnership: updateOwnership, _destroyParkedAircraft: destroyParkedAircraft, _finishBattle: finishBattle,
     _edgeCost: edgeCost, _terrainCost: terrainCost
   };
