@@ -421,9 +421,21 @@
     } else if (!f.alive) {
       h += '<div class="sg-muted" style="margin-top:8px">这支部队已经损失。</div>';
     } else if (f.inBattle) {
-      h += f.air
-        ? '<div class="sg-muted" style="margin-top:8px">这架空军正在战术战场中。可点击地图上任意区域下达飞离指令（双方同时结算）；也可以留在战场里继续打。</div>'
-        : '<div class="sg-muted" style="margin-top:8px">地面部队正在交战；战斗结束前不能从战区图撤离。战斗每个战略回合自动推进 2 个战术回合，最多 4 个战术回合（最多持续 2 个战略回合）。</div>';
+      if (f.air) {
+        if (f.kind === 'angel') {
+          h += '<div class="sg-muted" style="margin-top:8px"><b>天使之羽必须钉住敌人</b>：正在交战时不能主动撤离；只要她仍存活且敌方还有残部，战斗就不会因 4 回合上限结束，她会继续留在战场里钉住敌军。</div>';
+        } else {
+          h += '<div class="sg-muted" style="margin-top:8px">这架空军正在战术战场中。可点击地图上任意区域下达飞离指令（双方同时结算）；也可以留在战场里继续打。</div>';
+        }
+      } else if (f.withdraw) {
+        var wdName = g.regions[f.withdraw.to] ? g.regions[f.withdraw.to].name : f.withdraw.to;
+        h += '<div class="sg-order"><b>正在撤出战斗：' + esc(wdName) + '</b>（本回合不能再行动；敌方再行动一回合后沿来路退出战场）</div>';
+      } else {
+        var wt = (SG.withdrawTarget && own) ? SG.withdrawTarget(g, f.id) : null;
+        h += '<div class="sg-muted" style="margin-top:8px">地面部队正在交战：战斗通常每个战略回合推进 2 个战术回合、最多 4 回合；<b>陆军可下令撤出战斗</b>——本回合不能再行动，敌方再行动一回合后沿来路退到战场相邻一格。若敌方天使之羽仍在钉住战场，则无法撤出。</div>';
+        if (wt && wt.ok) h += '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-sm" data-withdraw="' + esc(f.id) + '" title="下令后本回合不能再行动；敌方再行动一回合后沿来路退出">撤出战斗（沿来路退至 ' + esc(wt.toName) + '）</button></div>';
+        else if (wt && wt.error) h += '<div class="sg-muted" style="color:#ffd7a1;margin-top:4px">' + esc(wt.error) + '</div>';
+      }
     } else if (f.acted) {
       h += '<div class="sg-muted" style="margin-top:8px">本回合已行动；结束本回合后，双方按各自速度同时行军，然后自动结算战斗、治疗与轨道轰炸。</div>';
     } else if (f.air) {
@@ -507,7 +519,7 @@
     g.battles.slice().reverse().forEach(function (b) {
       var sc = stateCounts(b);
       var last = (b.history && b.history.length) ? b.history[b.history.length - 1] : null;
-      h += '<div class="sg-battle"><div class="sg-battle-head"><span><b>' + esc(g.regions[b.regionId] ? g.regions[b.regionId].name : b.regionId) + '</b> · 交战中</span><span class="sg-muted">第 ' + b.rounds + ' / ' + b.maxRounds + ' 战术回合</span></div>' +
+      h += '<div class="sg-battle"><div class="sg-battle-head"><span><b>' + esc(g.regions[b.regionId] ? g.regions[b.regionId].name : b.regionId) + '</b> · 交战中' + (b.pinned ? ' · 天使钉住' : '') + '</span><span class="sg-muted">' + (b.pinned ? '第 ' + b.rounds + ' 回合（超过上限，继续钉住）' : '第 ' + b.rounds + ' / ' + b.maxRounds + ' 战术回合') + '</span></div>' +
         '<div class="sg-battle-meta">黑棱 ' + sc.concord + ' 个单位（地面 ' + sc.ground.concord + '） · 高萌 ' + sc.apex + ' 个单位（地面 ' + sc.ground.apex + '）' + (b.attacker ? ' · 进攻方：' + sideShort(b.attacker) : '') + '</div>';
       if (last && last.logs && last.logs.length) {
         h += '<details><summary>最近一轮战况（' + last.logs.length + ' 条）</summary><div class="sg-battle-logs">' + last.logs.slice(-14).map(function (le) { return '<div>' + esc(le.compact || le.text || '') + '</div>'; }).join('') + '</div></details>';
@@ -531,8 +543,10 @@
     var cnt = { concord: 0, apex: 0 };
     (st.arenas.orbit.units || []).forEach(function (u) { if (cnt[u.side] != null) cnt[u.side]++; });
     var w = o.winner === 'concord' ? '黑棱帝国' : (o.winner === 'apex' ? '高萌联合体' : (o.winner === 'draw' ? '两败俱伤' : ''));
+    var vpL = o.vp ? ('VP 黑棱 ' + o.vp.concord + ' : ' + o.vp.apex + ' 高萌（高萌需领先 ' + (o.vpMargin != null ? o.vpMargin : 3) + ' 分才胜）') : '';
     el.innerHTML = '<h2>轨道层 · 北境上空</h2><div class="sg-battle"><div class="sg-battle-head"><span><b>北境上空</b> · 大舰队战</span><span class="sg-muted">第 ' + o.rounds + ' / ' + o.maxRounds + ' 轨道回合</span></div>' +
-      '<div class="sg-battle-meta">黑棱 ' + cnt.concord + ' 艘 · 高萌 ' + cnt.apex + ' 艘' + (w ? ' · ' + w : '') + (o.winner && o.winner !== 'draw' ? '已取得制轨权（每回合 +1 战役点）' : '') + '</div>' +
+      '<div class="sg-battle-meta">黑棱 ' + cnt.concord + ' 艘 · 高萌 ' + cnt.apex + ' 艘' + (w ? ' · ' + w : '') + (o.winner && o.winner !== 'draw' ? '已取得制轨权（每回合 +1 战役点）' : '') + (vpL ? ' · ' + vpL : '') + '</div>' +
+      (o.winnerReason ? '<div class="sg-muted">' + esc(o.winnerReason) + '</div>' : '') +
       '<div class="sg-actions"><button type="button" class="sg-btn sg-btn-sm sg-btn-primary" data-view-orbit="1">进入轨道层</button></div></div>';
   }
 
@@ -667,7 +681,7 @@
     var ov = ensureOverlay();
     var frame = layerFrame(); if (!frame || frame.dataset.loaded === '1') return;
     frame.dataset.loaded = '1';
-    var q = 'battle-view.html?v=0.75.0-strat25';
+    var q = 'battle-view.html?v=0.75.0-strat26';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function postToFrame(msg) {
@@ -771,7 +785,7 @@
     if (frame.dataset.loaded === '1') { go(); return; }
     frame.dataset.loaded = '1';
     frame.addEventListener('load', function () { go(); }, { once: true });
-    var q = 'battle-view.html?v=0.75.0-strat25';
+    var q = 'battle-view.html?v=0.75.0-strat26';
     try { frame.src = q; } catch (e) { frame.setAttribute('src', q); }
   }
   function closeOverlay() {
@@ -1050,7 +1064,7 @@
     openOverlay(state, {
       kind: 'tactical',
       title: '战术层 · ' + regionName,
-      subtitle: b ? ('自动战术战斗 · 第 ' + b.rounds + ' / ' + b.maxRounds + ' 战术回合') : ('战斗结束 · ' + r.rounds + ' 个战术回合'),
+      subtitle: b ? ('自动战术战斗 · 第 ' + b.rounds + ' / ' + b.maxRounds + ' 战术回合' + (b.pinned ? '（天使之羽钉住，继续战斗）' : '')) : ('战斗结束 · ' + r.rounds + ' 个战术回合'),
       battleId: battleId,
       banner: b ? '自动战术战斗（每战略回合推进 1 轮）· 可点选单位查看完整单位卡与战报' : '战斗结束 · 可回看战场',
       onBombard: canBomb ? function () { enterBombardTarget({ type: 'battle', id: battleId, state: state }); } : null,
@@ -1443,10 +1457,12 @@
         '<li>铁路线更密：帝国地面部队在车站可一回合乘火车直达任意连通车站；高萌可破坏铁路，帝国铁道工兵可修复。</li>' +
         '<li><b>战术层 / 轨道层</b>：点地图上方的“战术层/轨道层”标签，进入与三线联动相同的成熟战场界面（完整单位卡、单位编成、日志、缩放；可点选单位查看）。</li>' +
         '<li><b>轨道轰炸</b>：按太空中还存活的轨道轰炸武器计算每回合次数；可在战术层地图选落点，轰炸进行中的战斗，或把未参战的地面部队临时散布到整张战术地图后选择目标。无差别，敌我皆伤。</li>' +
-        '<li><b>星陨之手（联合体）</b>：轨道层战舰被毁时，4 格内的天使之羽获得 1 枚舰骸标记；联合体可在“轨道轰炸”面板用标记发动星陨之手（40/24/12，半径 3，无差别，生成舰骸；不占轨道轰炸次数，不需要制轨权）。最近/同层规则按旧版：敌我战舰与炮船被毁都产标记，标记随天使阵亡失效。</li>' +
+        '<li><b>星陨之手（联合体）</b>：轨道层战舰被毁时，4 格内的天使之羽获得 1 枚舰骸标记；太空中的天使靠近原地残骸（占格距离 ≤1）也能拿 1 枚（同一残骸不重复）。联合体可在“轨道轰炸”面板用标记发动星陨之手（40/24/12，半径 3，无差别，生成舰骸；不占轨道轰炸次数，不需要制轨权）。敌我战舰与炮船被毁都产标记，标记随天使阵亡失效。</li>' +
         '<li><b>战损持久 + 自动治疗</b>：单位 HP/护盾跨战斗保留；本回合没有参战、且部队里有治疗单位的，回合结束自动治疗健康最差的单位，直到治疗单位 AP 用尽或全满。</li>' +
         '<li><b>空军规则</b>：空军飞入敌所在区域会开战；机场被占领时敌方停场飞机会被摧毁，不再出现“敌机停在敌机场却平安无事”。</li>' +
-        '<li>轨道层：北境上空独立大舰队战，与地面同回合并行；胜方取得制轨权，每回合 +1 战役点。</li>' +
+        '<li><b>天使之羽 · 钉住与生存</b>：战略模式中天使之羽使用加强后的 45/90/5/75（HP/盾/甲/闪，每回合回盾 25），并可在轨道层使用；只要她仍存活且敌方还有残部，战斗不会因 4 回合上限结束（会继续钉住），她不会撤退、不能主动飞离战斗；想撤出的敌方陆军也会被她钉住。太空战中的天使之羽会用标记发动星陨之手，且更优先自保。</li>' +
+        '<li><b>陆军撤出战斗</b>：选中己方在战斗中的陆军，点“撤出战斗”；下令当回合不能再行动；敌方再行动一回合（本回合战斗结算）后，沿来路退到战场相邻一格（安全相邻格优先），退出战斗；若敌方天使之羽在钉住战场则无法撤出。</li>' +
+        '<li>轨道层（v3.9 深空烈度）：北境上空独立大舰队战，52×32、32 艘舰/机（16:16）、5 个据点（引力井/星港船坞/深空中继/远星船坞/北境信标）、最多 10 回合；与地面同回合并行。胜方取得制轨权，每回合 +1 战役点。VP 制胜：高萌（劣势方）必须 VP 领先黑棱至少 3 分才算胜，否则黑棱胜（含 VP 相同）；全歼敌舰的淘汰胜保留。太空中的天使之羽使用 45/90/5/75 战略版数值，更优先自保，并可靠近原地残骸拿舰骸标记。</li>' +
       '</ul>' +
       '<p style="color:var(--gold);font-size:11px">战役目标：控制城市/机场/港口等关键区域，每回合结算战役点；先到 ' + (DATA.vpToWin || 40) + ' 分，或 ' + (DATA.maxRounds || 16) + ' 回合后领先者胜。地图共 ' + (DATA.regions || []).length + ' 个战区格、' + (DATA.formations || []).length + ' 支部队。</p>' +
       '</div>';
@@ -1499,6 +1515,13 @@
       if (cancelOrd) {
         var cof = ST.game ? SG.formationById(ST.game, cancelOrd.getAttribute('data-cancel-order')) : null;
         if (cof) { SG.cancelOrder(ST.game, cof.id); ST.trainMode = null; toast(cof.name + ' 已取消行军指令。'); renderAll(); }
+        return;
+      }
+      var wdBtn = t.closest('[data-withdraw]');
+      if (wdBtn) {
+        var wr = SG.orderWithdraw(ST.game, wdBtn.getAttribute('data-withdraw'));
+        if (wr && wr.ok) { toast(wr.battleName + '：已下令撤出战斗，敌方再行动一回合后沿来路退至 ' + wr.toName + '；本回合不能再行动。'); renderAll(); }
+        else toast((wr && wr.error) || '无法下令撤出战斗。');
         return;
       }
       var trainBtn = t.closest('[data-train]');
@@ -1571,6 +1594,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { ST.init(); });
   else ST.init();
 })(typeof window !== 'undefined' ? window : globalThis);
+
 
 
 

@@ -147,14 +147,15 @@
         abilities: []
       }
     },
-    // 战略模式天使之羽：陆战形态（地面/空中）加强；太空形态以后再单独配。
+    // 战略模式天使之羽：地面/空中/太空统一加强（轨道层也使用这份战略覆盖）。
+    // v3.9 生存增强：hp 35→45、shield 70→90、armor 4→5、evasion 70→75、shieldRegen 20→25。
     angelOverrides: {
       id: 'apex_vanguard_strategic',
       name: '天使之羽',
       short: '羽',
       role: '陆战尖刀 · 对舰主力',
-      hp: 35, shield: 70, armor: 4, evasion: 70, shieldRegen: 20,
-      domainStats: { ground: { move: 14, evasion: 70 }, air: { move: 16, evasion: 70 }, space: { move: 18, evasion: 70 } }
+      hp: 45, shield: 90, armor: 5, evasion: 75, shieldRegen: 25,
+      domainStats: { ground: { move: 14, evasion: 75 }, air: { move: 16, evasion: 75 }, space: { move: 18, evasion: 75 } }
     }
   };
 

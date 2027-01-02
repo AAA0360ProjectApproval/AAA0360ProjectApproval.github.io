@@ -760,6 +760,26 @@
     var hpFrac = target.maxHp ? Math.max(0, Math.min(1, target.hp / target.maxHp)) : 0;
     return ANGEL_PROTECT.base + Math.min(ANGEL_PROTECT.threatCap, t * ANGEL_PROTECT.perThreat) + (1 - hpFrac) * ANGEL_PROTECT.lowHp + support;
   }
+  // v3.9：仅战略轨道战（state.scenario.id==='strategic_orbit'）的轨道层天使自保。
+  // 不影响主游戏其它图（包括主游戏 orbit 想定 'orbit'）。
+  function isStrategicOrbitState(state) {
+    return !!(state && state.scenario && state.scenario.id === 'strategic_orbit');
+  }
+  function orbitAngelPreserve(ctx, unit) {
+    return !!(unit && unit.templateId === 'apex_vanguard' && unit.side === 'apex' && unit.orbitalReaction &&
+      ctx && ctx.arena && ctx.arena.type === 'orbit' && isStrategicOrbitState(ctx.state));
+  }
+  function orbitAngelHpRatio(unit) {
+    return unit && unit.maxHp ? Math.max(0, Math.min(1, (unit.hp || 0) / unit.maxHp)) : 0;
+  }
+  function orbitWreckMarkClaimed(unit, w) {
+    if (!unit || !w) return false;
+    if (w.shipUid != null && unit._orbitWreckKeys && unit._orbitWreckKeys['ship:' + w.shipUid]) return true;
+    if (w.id != null && unit._orbitWreckKeys && unit._orbitWreckKeys['wreck:' + w.id]) return true;
+    return (unit.wreckTokens || []).some(function (t) {
+      return t && ((w.shipUid != null && t.shipUid === w.shipUid) || (w.id != null && t.wreckId === w.id));
+    });
+  }
   function angelMaxStrikeRange(ctx, unit) {
     var mx = 0;
     for (var wi = 0; wi < (unit.weapons || []).length; wi++) {
@@ -774,6 +794,8 @@
     if (!unit || !unit.orbitalReaction || !ctx || !ctx.enemies || !ctx.arena) return 0;
     var maxR = angelMaxStrikeRange(ctx, unit);
     if (!(maxR > 0)) return 0;
+    // v3.9：战略轨道战里低血天使不追“下回合才够得着”的威胁目标，先保命；主游戏其它图不变。
+    if (orbitAngelPreserve(ctx, unit) && orbitAngelHpRatio(unit) <= 0.85) return 0;
     var move = unitMoveOf(unit);
     var total = 0;
     var myNow = unitCellsNow(unit), myAt = unitCellsAt(unit, x, y);
@@ -2936,6 +2958,8 @@
     var nearest = 99, threat = 0, pairs = [];
     var enemies = ctx.enemies;
     var myWeapons = unit.weapons || [];
+    var orbitAngel = orbitAngelPreserve(ctx, unit);
+    var orbitAngelRatio = orbitAngel ? orbitAngelHpRatio(unit) : 1;
     var selfCover = 0;
     // v0.4 下降：本轮从 space 降下的单位取不到地面掩体；敌方 antiAir 可把地面上的它当空中目标打。
     var selfDescending = isDescendingNow(ctx, unit);
@@ -3055,7 +3079,8 @@
       var nearestUse = nearest;
       if (unit.templateId === 'apex_vanguard') {
         // v0.61：残血天使不再被 hunter 吸引去贴脸；改用最近敌人拉开距离保命。
-        if (unit.hp > (unit.maxHp || 1) * 0.75) {
+        // v3.9：战略轨道战把“健康才追猎”的门槛提高到 85%，低血优先远离。
+        if (unit.hp > (unit.maxHp || 1) * (orbitAngel ? 0.85 : 0.75)) {
           var nhP = nearestAngelHunterDist(ctx, unit, x, y);
           if (nhP < 90) nearestUse = nhP; // v0.47：天使优先去找天使歼击舰（近战秒杀拿 VP）
         }
@@ -3079,8 +3104,15 @@
         else if (gdHere === 2) objBase += 20;
       }
       // v0.61：残血天使对来袭威胁的畏惧放大约 2.5 倍，避免低血仍停在敌群里结束激活。
+      // v3.9：战略轨道战：健康也保持 1.5 倍畏惧，≤85% 血 4.8 倍，≤50% 血 6.5 倍；低血还奖励拉开距离。
       var lowAngelThreatMul = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) ? 2.5 : 1;
+      if (orbitAngel) {
+        lowAngelThreatMul = orbitAngelRatio <= 0.5 ? 6.5 : (orbitAngelRatio <= 0.85 ? 4.8 : 1.5);
+      }
       base = objBase + idealScore + coverScore + cluster + fighterFlank - (neutral ? 0 : threat * (0.55 + 2.2 * w.caution) * lowAngelThreatMul);
+      if (orbitAngel && !neutral && orbitAngelRatio <= 0.85 && nearest < 90) {
+        base += Math.min(10, nearest) * (orbitAngelRatio <= 0.5 ? 1.5 : 0.9);
+      }
       if (!neutral) base -= ringPenaltyFor(ctx, unit, x, y); // v0.64：别把己方单位停在 8 号环上
       if (!neutral) base += angelApproachBonus(ctx, unit, x, y); // v0.69：天使下回合够得着的高威胁接近分
       // v0.56：帝国轨道舰抢深空中继时，不能因为“怕裂星炮船”一直躲在 27 格外；中继 3VP/轮，压回部分威胁畏惧
@@ -3103,6 +3135,16 @@
           if (minDistBetweenCells(myC0, wc0) <= 2) nearWreck++;
         }
         if (nearWreck > 0) base += Math.min(2, nearWreck) * 2.2;
+        // v3.9：战略轨道战里，天使与尚未拿过标记的原地残骸相邻（≤1 格）→ 额外靠近分，鼓励去拿舰骸标记。
+        if (orbitAngel) {
+          var pws2 = ctx.state.pendingWrecks || [], myC2 = unitCellsAt(unit, x, y);
+          for (var pi2 = 0; pi2 < pws2.length; pi2++) {
+            var pw2 = pws2[pi2];
+            if (!pw2 || (pw2.arenaId && pw2.arenaId !== arena.id) || pw2.inPlace === false) continue;
+            var wc2 = (Array.isArray(pw2.cells) && pw2.cells.length) ? pw2.cells : [{ x: pw2.x, y: pw2.y }];
+            if (minDistBetweenCells(myC2, wc2) <= 1 && !orbitWreckMarkClaimed(unit, pw2)) base += 4;
+          }
+        }
       }
       // v0.11：有断点能力的 Angel → 向未破坏据点靠拢（≤3 格内可断点；2 分点/高价值优先）
       if (!neutral && (unit.abilities || []).indexOf('apex_sabotage') >= 0 && ctx.content.abilities && ctx.content.abilities.apex_sabotage) {
@@ -3185,12 +3227,15 @@
     // v0.47：Angel 主动贴近 hunter（近战一刀35秒 20/10 拿 +1VP）；越近越高，压过对巡洋/天谴者的远程导弹偏好
     if (unit.templateId === 'apex_vanguard') {
       var nhB = nearestAngelHunterDist(ctx, unit, x, y);
-      if (nhB < 90) base += Math.max(0, 20 - nhB) * 2.2; // v0.48：更主动逼近 hunter（40×24 大地图也要前压）
+      // v3.9：战略轨道战低血时不再为了 hunter 奖励去贴脸。
+      if (nhB < 90 && (!orbitAngel || unit.hp > (unit.maxHp || 1) * 0.85)) base += Math.max(0, 20 - nhB) * 2.2; // v0.48：更主动逼近 hunter（大地图也要前压）
     }
     return { base: base, offense: sumPairs(pairs, apAfter, discountAvail), threat: threat };
   }
 
   function cheapScore(ctx, unit, x, y) {
+    var orbitAngel = orbitAngelPreserve(ctx, unit);
+    var orbitAngelRatio = orbitAngel ? orbitAngelHpRatio(unit) : 1;
     var nearest = nearestEnemyDist(ctx, unit, x, y);
     if (unit.templateId === 'apex_vanguard') {
       var nhC = nearestAngelHunterDist(ctx, unit, x, y);
@@ -3245,7 +3290,19 @@
     s += angelApproachBonus(ctx, unit, x, y) * 0.8; // v0.69：候选短名单先保留能靠近高威胁支援的落点
     if (unit.templateId === 'apex_vanguard') {
       var nhS = nearestAngelHunterDist(ctx, unit, x, y);
-      if (nhS < 90) s += Math.max(0, 20 - nhS) * 1.8; // v0.48：cheap 搜索也主动逼近 hunter
+      // v3.9：战略轨道战低血时不再被 hunter 吸引；健康时保留前压。
+      if (nhS < 90 && (!orbitAngel || unit.hp > (unit.maxHp || 1) * 0.85)) s += Math.max(0, 20 - nhS) * 1.8; // v0.48：cheap 搜索也主动逼近 hunter
+    }
+    if (orbitAngel && orbitAngelRatio <= 0.85) {
+      // 低血自保：候选短名单也奖励远离敌人（与 evalHex 的轨道天使自保一致）
+      s += (nearest < 90 ? Math.min(10, nearest) : 0) * (orbitAngelRatio <= 0.5 ? 1.3 : 0.8);
+      var pwsC = (ctx.state && ctx.state.pendingWrecks) || [];
+      for (var pci = 0; pci < pwsC.length; pci++) {
+        var pwc = pwsC[pci];
+        if (!pwc || (pwc.arenaId && pwc.arenaId !== ctx.arena.id) || pwc.inPlace === false) continue;
+        var wcc = (Array.isArray(pwc.cells) && pwc.cells.length) ? pwc.cells : [{ x: pwc.x, y: pwc.y }];
+        if (minDistBetweenCells(unitCellsAt(unit, x, y), wcc) <= 1 && !orbitWreckMarkClaimed(unit, pwc)) s += 3;
+      }
     }
     if (unit.cleared) s -= clearedEdgeDistAt(ctx, unit, x, y) * 20; // v0.53：清空舰往边缘撤
     return s;
@@ -3557,7 +3614,9 @@
     // v0.37：天使 deepStrike 前压斩首高价值舰（巡洋/航母/天谴者）时，降低警戒/安全权重，别让安全压过斩首
     // v0.61：残血天使不再无视警戒前压/落地，先保命（胜局天使0死，低血落地后被集火是主要死因）。
     var deepAggro = false;
-    if (unit.deepStrike && unit.hp > (unit.maxHp || 1) * 0.75) {
+    var orbitAngelMove = orbitAngelPreserve(ctx, unit);
+    // v3.9：战略轨道战的天使要健康（>90% 血）才敢无视警戒前压；低血优先保命。
+    if (unit.deepStrike && unit.hp > (unit.maxHp || 1) * (orbitAngelMove ? 0.9 : 0.75)) {
       for (var eiA = 0; eiA < ctx.enemies.length; eiA++) if ((ctx.enemies[eiA].shipKillVP || 0) > 0) { deepAggro = true; break; }
     }
     var best = null;
@@ -5320,9 +5379,12 @@
     }
     var curEval = evalHex(ctx, unit, unit.x, unit.y, unit.facing, 0, true);
     var curBase = curEval.base;
+    var orbitAngelAct = orbitAngelPreserve(ctx, unit);
+    var lowAngelThreshold = orbitAngelAct ? 0.85 : 0.75;
     var nowPairs = actualAttackPairs(state, ctx, unit);
     // v0.61：残血天使不打近战（含斩舰刀/借过），优先回血/过载/星跃拉开；保留顶层跳帮与远程炮击。
-    var lowAngelEscape = unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75;
+    // v3.9：战略轨道战把“残血”门槛从 75% 提到 85%，更早进入保命模式。
+    var lowAngelEscape = unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * lowAngelThreshold;
     if (lowAngelEscape) {
       nowPairs = nowPairs.filter(function (p) {
         var w0 = unit.weapons && unit.weapons[p.wi];
@@ -5354,7 +5416,7 @@
         var hv = healValue(ctx, unit, ab);
         if (hv > 0) {
           // v0.61：残血天使优先星穹回响（低血/高威胁先保命，别把 AP 全换成边际输出）
-          var healLowBonus = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) ? 40 : 0;
+          var healLowBonus = (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * lowAngelThreshold) ? (orbitAngelAct ? 85 : 40) : 0;
           var vHeal = curBase + hv + healLowBonus + sumPairs(nowPairs, ap - apCost, 0);
           if (vHeal > bestVal + 1e-6) {
             bestVal = vHeal;
@@ -5389,7 +5451,7 @@
         if (!(buffGain > 0.5)) continue;
         // 覆盖面：当轮余下 + 下一轮（durationRounds=1）→ 以当前敌方火力估 1 轮为下限，另按 1.5 倍折算下一轮残余威胁（节制估计）。
         var ebValue = buffGain * 1.5;
-        if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * 0.75) ebValue += 40; // v0.61 残血优先过载保命（强优先，不是小分）
+        if (unit.templateId === 'apex_vanguard' && unit.hp <= (unit.maxHp || 1) * lowAngelThreshold) ebValue += (orbitAngelAct ? 95 : 40); // v0.61 残血优先过载保命；v3.9 轨道天使更早/更强保命
         var vEb = curBase + ebValue + sumPairs(nowPairs, ap - apCost, 0);
         if (vEb > bestVal + 1e-6) {
           bestVal = vEb;
@@ -6668,6 +6730,25 @@
     var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
     return angelApproachBonus(ctx, u, x, y);
   }
+  // v3.9 调试：战略轨道战天使自保权重（仅 strategic_orbit；不影响其它图）。
+  function debugOrbitAngelSelf(state, uid) {
+    var u = WG.getUnit(state, uid);
+    if (!u) return null;
+    var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
+    var orbit = orbitAngelPreserve(ctx, u);
+    var ratio = orbitAngelHpRatio(u);
+    var lowThreshold = orbit ? 0.85 : 0.75;
+    return {
+      orbit: orbit,
+      hpRatio: ratio,
+      lowThreshold: lowThreshold,
+      lowHp: ratio <= lowThreshold,
+      threatMul: orbit ? (ratio <= 0.5 ? 6.5 : (ratio <= 0.85 ? 4.8 : 1.5)) : (u.templateId === 'apex_vanguard' && ratio <= 0.75 ? 2.5 : 1),
+      hunterAttraction: !orbit || ratio > 0.85,
+      deepAggroAllowed: !orbit || ratio > 0.9,
+      approachAllowed: !orbit || ratio > 0.85
+    };
+  }
 
   return {
     getDoctrines: getDoctrines,
@@ -6706,6 +6787,7 @@
     _debugSkillValue: debugSkillValue,
     _debugAngelProtection: debugAngelProtection,
     _debugAngelApproach: debugAngelApproach,
+    _debugOrbitAngelSelf: debugOrbitAngelSelf,
     _debugRecoil: debugRecoil
   };
 });

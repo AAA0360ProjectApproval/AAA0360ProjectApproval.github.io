@@ -374,10 +374,13 @@
       (arena.units || []).forEach(function (u) { if (u && u.hp > 0) counts[u.side] = (counts[u.side] || 0) + 1; });
       var shouldEnd = !counts.concord || !counts.apex || ((battle.rounds || 0) >= (battle.maxRounds || 4));
       if (shouldEnd && sg && typeof sg._finishBattle === 'function') {
-        sg._finishBattle(st, battle);
-        battleEnded = true;
-        var lastRes = (st.battleResults || [])[(st.battleResults || []).length - 1];
-        battleWinner = lastRes ? lastRes.winner : null;
+        // v3.9：若天使之羽仍活着且敌方残部尚在，finishBattle 返回 false（钉住，战斗继续）。
+        var fin = sg._finishBattle(st, battle);
+        battleEnded = fin !== false;
+        if (battleEnded) {
+          var lastRes = (st.battleResults || [])[(st.battleResults || []).length - 1];
+          battleWinner = lastRes ? lastRes.winner : null;
+        }
       } else if (sg && typeof sg._applyRostersFromBattle === 'function') {
         sg._applyRostersFromBattle(st, battle);
       }

@@ -123,6 +123,7 @@
     st.formations.forEach(function (f) {
       if (!f.alive) return;
       f.acted = false; f.movedThisRound = false; f.foughtThisRound = false;
+      f.withdraw = null;
       if (f.air && f.grounded) f.loiter = f.maxLoiter;
     });
   }
@@ -229,6 +230,7 @@
     if (!f || !f.alive) return { ok: false, error: '部队不存在' };
     if (f.acted) return { ok: false, error: '这支部队本回合已经行动过' };
     if (f.inBattle && !f.air) return { ok: false, error: '这支部队正在交战，地面部队不能撤离战场' };
+    if (f.inBattle && f.kind === 'angel') return { ok: false, error: '天使之羽正在交战，必须坚持钉住敌人，不能主动撤离战场' };
     var r = reachable(st, fid);
     if (!r[destId]) return { ok: false, error: '无法抵达该区域' };
     return { ok: true, f: f, move: r[destId] };
@@ -610,6 +612,7 @@
     if (!f || !f.alive) return { ok: false, error: '部队不存在' };
     if (f.acted) return { ok: false, error: '这支部队本回合已经行动过' };
     if (f.inBattle && (!f.air || f.kind === 'bomber')) return { ok: false, error: '这支部队正在交战，不能下达移动指令' };
+    if (f.inBattle && f.kind === 'angel') return { ok: false, error: '天使之羽正在交战，必须坚持钉住敌人，不能主动撤离战场' };
     if (!st.regions[destId]) return { ok: false, error: '目标区域不存在' };
     if (destId === f.region) { cancelOrder(st, fid); return { ok: true, cancel: true, regionId: destId }; }
     var mode = opts.mode || 'move';
@@ -629,6 +632,119 @@
     if (!plan) return { ok: false, error: '无法抵达该区域' };
     f.dest = destId; f.orderMode = 'move'; f.orderPath = plan.path; f.orderCost = plan.cost;
     return { ok: true, regionId: destId, mode: 'move', path: plan.path, cost: plan.cost };
+  }
+  // v3.9 陆军撤出战斗：本回合不能再行动；敌方再行动一回合后，沿来路退到战场相邻一格。
+  function withdrawAdjacentRegions(st, f) {
+    var b = f.inBattle ? (st.battles || []).filter(function (x) { return x.id === f.inBattle; })[0] : null;
+    var from = b ? b.regionId : f.region;
+    var idx = regionIndex();
+    if (!idx.byId[from]) return null;
+    var adj = (idx.adj[from] || []).map(function (e) { return e.to; }).filter(function (rid) {
+      var tr = idx.byId[rid]; return tr && tr.terrain !== 'water';
+    });
+    return { from: from, adj: adj };
+  }
+  function safeWithdrawRegion(st, f, rid) {
+    return !battleAt(st, rid) && enemyGroundAt(st, rid, f.side).length === 0;
+  }
+  function chooseWithdrawRegion(st, f) {
+    var info = withdrawAdjacentRegions(st, f);
+    if (!info || !info.adj.length) return null;
+    var route = [];
+    if (f.fromRegion && info.adj.indexOf(f.fromRegion) >= 0) route.push(f.fromRegion);
+    if (f.lastLand && info.adj.indexOf(f.lastLand) >= 0 && route.indexOf(f.lastLand) < 0) route.push(f.lastLand);
+    var safeRoute = route.filter(function (rid) { return safeWithdrawRegion(st, f, rid); });
+    if (safeRoute.length) return safeRoute[0];
+    var safeAll = info.adj.filter(function (rid) { return safeWithdrawRegion(st, f, rid); });
+    if (safeAll.length) return safeAll[0];
+    if (route.length) return route[0];           // 来路就是唯一相邻格时仍然沿来路退
+    return info.adj[0] || null;
+  }
+  function withdrawTarget(st, fid) {
+    var f = formationById(st, fid);
+    if (!f || !f.alive) return { ok: false, error: '部队不存在或已损失' };
+    if (f.air || f.kind === 'bomber') return { ok: false, error: '只有陆军可以撤出战斗' };
+    if (!f.inBattle) return { ok: false, error: '这支部队不在战斗中' };
+    if (f.withdraw) return { ok: false, error: '已经下令撤出战斗' };
+    if (f.acted) return { ok: false, error: '本回合已经行动过，不能再下令撤出' };
+    var b = (st.battles || []).filter(function (x) { return x.id === f.inBattle; })[0];
+    if (!b) return { ok: false, error: '找不到正在进行的战斗' };
+    var pin = battleAngelPinInfo(st, b);
+    var enemySide = f.side === 'concord' ? 'apex' : 'concord';
+    if (pin.sides[enemySide]) return { ok: false, error: '敌方天使之羽正在钉住战场，陆军无法撤出' };
+    var to = chooseWithdrawRegion(st, f);
+    if (!to) return { ok: false, error: '战场周围没有可退的相邻陆地' };
+    return { ok: true, to: to, toName: st.regions[to].name, battleRegion: b.regionId, battleName: st.regions[b.regionId].name };
+  }
+  function orderWithdraw(st, fid) {
+    var wt = withdrawTarget(st, fid);
+    if (!wt.ok) return wt;
+    var f = formationById(st, fid);
+    cancelOrder(st, fid);
+    f.withdraw = { to: wt.to, from: wt.battleRegion, round: st.round };
+    f.acted = true;
+    f.foughtThisRound = true;
+    log(st, f.name + ' 下令撤出 ' + wt.battleName + '：敌方再行动一回合后沿来路退至 ' + wt.toName + '；本回合不能再行动', { type: 'battle', side: f.side, regionId: wt.battleRegion });
+    return { ok: true, to: wt.to, toName: wt.toName, battleRegion: wt.battleRegion, battleName: wt.battleName };
+  }
+  function withdrawDestinationAtExecution(st, f, w) {
+    var info = withdrawAdjacentRegions(st, f);
+    if (!info || !info.adj.length) {
+      // 战斗已结束、f 已被移到其它位置：仍按记录的战场相邻格退
+      var idx = regionIndex();
+      var adj = (idx.adj[w.from] || []).map(function (e) { return e.to; }).filter(function (rid) { var tr = idx.byId[rid]; return tr && tr.terrain !== 'water'; });
+      if (!adj.length) return null;
+      if (w.to && adj.indexOf(w.to) >= 0 && safeWithdrawRegion(st, f, w.to)) return w.to;
+      var safe = adj.filter(function (rid) { return safeWithdrawRegion(st, f, rid); });
+      return safe[0] || (w.to && adj.indexOf(w.to) >= 0 ? w.to : adj[0]);
+    }
+    if (w.to && info.adj.indexOf(w.to) >= 0 && safeWithdrawRegion(st, f, w.to)) return w.to;
+    // 来路仍安全优先；否则再找安全相邻格
+    var route = [];
+    if (f.fromRegion && info.adj.indexOf(f.fromRegion) >= 0) route.push(f.fromRegion);
+    if (f.lastLand && info.adj.indexOf(f.lastLand) >= 0 && route.indexOf(f.lastLand) < 0) route.push(f.lastLand);
+    var safeRoute = route.filter(function (rid) { return safeWithdrawRegion(st, f, rid); });
+    if (safeRoute.length) return safeRoute[0];
+    var safe = info.adj.filter(function (rid) { return safeWithdrawRegion(st, f, rid); });
+    if (safe.length) return safe[0];
+    if (w.to && info.adj.indexOf(w.to) >= 0) return w.to;
+    return info.adj[0] || null;
+  }
+  function processWithdrawals(st) {
+    st.formations.forEach(function (f) {
+      if (!f || !f.withdraw) return;
+      var w = f.withdraw;
+      if (!f.alive) { f.withdraw = null; return; }
+      var to = withdrawDestinationAtExecution(st, f, w);
+      f.withdraw = null;
+      if (!to) { log(st, f.name + ' 撤出战斗失败：没有可退的相邻陆地', { type: 'battle', side: f.side }); return; }
+      var from = w.from;
+      if (f.inBattle) {
+        var b = (st.battles || []).filter(function (x) { return x.id === f.inBattle; })[0];
+        if (b) {
+          var su = (SGB && SGB.survivorUnits) ? SGB.survivorUnits(b) : null;
+          var recs = (su && su[f.id]) ? su[f.id].slice() : [];
+          if (SGB && SGB.removeFormation) SGB.removeFormation(b, f.id);
+          var fi = (b.formations || []).indexOf(f.id);
+          if (fi >= 0) b.formations.splice(fi, 1);
+          f.inBattle = null;
+          if (recs.length) {
+            f.units = recs; f.alive = true;
+            if (SGB.syncRosterFromUnits) SGB.syncRosterFromUnits(f); else f.roster = {};
+          } else { f.units = []; f.roster = {}; f.alive = false; }
+          if (f.alive) {
+            var gs = groundStats(b);
+            var ends = gs.all.concord === 0 || gs.all.apex === 0 || b.rounds >= b.maxRounds;
+            if (ends) finishBattle(st, b);
+          }
+        } else f.inBattle = null;
+      }
+      if (!f.alive) { log(st, f.name + ' 在撤出战斗时损失', { type: 'battle', side: f.side }); return; }
+      f.region = to; f.fromRegion = from; f.lastLand = to; f.mode = 'land';
+      f.acted = true; f.foughtThisRound = true;
+      f.dest = null; f.orderMode = null; f.orderPath = null; f.orderCost = 0;
+      log(st, f.name + ' 撤出 ' + st.regions[from].name + ' 的战斗，沿来路退至 ' + st.regions[to].name + '；本回合不能再行动', { type: 'battle', side: f.side });
+    });
   }
   function orderPlanFor(st, f) {
     if (!f || !f.dest) return null;
@@ -1102,9 +1218,41 @@
     f.acted = true;
     return dest;
   }
+  // v3.9：天使之羽是“钉住敌人”的单位——只要她还活着且敌方还有单位，战斗就不因回合上限而结束，
+  // 她也不会在战败时撤退。敌方想撤出时也会被天使钉住（见 orderWithdraw）。
+  function battleAngelPinInfo(st, b) {
+    var gs = groundStats(b);
+    var sides = {};
+    (b.airFormations || []).forEach(function (id) {
+      var f = formationById(st, id);
+      if (f && f.alive && f.kind === 'angel') sides[f.side] = true;
+    });
+    var arena = b.state && b.state.arenas && b.state.arenas.tactical;
+    (arena && arena.units || []).forEach(function (u) {
+      if (!u || (u.hp || 0) <= 0) return;
+      if (u.templateId !== 'apex_vanguard' && u.templateId !== 'apex_vanguard_strategic') return;
+      var f = formationById(st, u.strategicFormationId);
+      if (f && f.alive && f.kind === 'angel') sides[f.side] = true;
+    });
+    var pin = false;
+    Object.keys(sides).forEach(function (s) {
+      var enemy = s === 'concord' ? 'apex' : 'concord';
+      if ((gs.all[enemy] || 0) > 0) pin = true;
+    });
+    return { pin: pin, sides: sides, gs: gs };
+  }
   function finishBattle(st, b) {
     applyRostersFromBattle(st, b);
     var gs = groundStats(b);
+    var pinInfo = battleAngelPinInfo(st, b);
+    if (pinInfo.pin) {
+      if (!b.pinned) {
+        b.pinned = true;
+        var pinRegion = st.regions[b.regionId] ? st.regions[b.regionId].name : b.regionId;
+        log(st, '【钉住】' + pinRegion + '：天使之羽坚持钉住战场，战斗继续（敌方仍有残部，不会因回合上限结束；天使不会撤退）', { type: 'battle', side: 'apex' });
+      }
+      return false;
+    }
     var winner = null, loser = null;
     var rounds = b.rounds || 0;
     if (gs.all.concord === 0 && gs.all.apex === 0) { winner = null; }
@@ -1159,6 +1307,7 @@
     // 从进行中列表移除
     var idx = st.battles.indexOf(b);
     if (idx >= 0) st.battles.splice(idx, 1);
+    return true;
   }
   function advanceBattles(st) {
     st.battles.slice().forEach(function (b) {
@@ -1501,10 +1650,12 @@
       var gs = groundStats(b);
       var ended = gs.all.concord === 0 || gs.all.apex === 0 || b.rounds >= b.maxRounds;
       if (ended) {
-        finishBattle(st, b);
-        out.battleEnded = true;
-        var lastRes = st.battleResults[st.battleResults.length - 1];
-        out.winner = lastRes ? lastRes.winner : null;
+        var fin = finishBattle(st, b);
+        out.battleEnded = fin !== false;
+        if (out.battleEnded) {
+          var lastRes = st.battleResults[st.battleResults.length - 1];
+          out.winner = lastRes ? lastRes.winner : null;
+        } else out.pinned = true;
       } else out.battleEnded = false;
     } else if (f) {
       out.formationId = f.id;
@@ -1615,6 +1766,8 @@
     // v3.6：战术层一次行动推进两个战术回合（战斗上限仍 4 回合 → 最多持续 2 个战略回合），加快节奏。
     advanceBattles(st);
     advanceBattles(st);
+    // v3.9：敌方（AI 阶段）已行动、本回合战斗也结算完；此时才让下令撤退的陆军沿来路退出战场。
+    processWithdrawals(st);
     autoHeal(st);
     endAirTurn(st);
     advanceOrbital(st);
@@ -1642,6 +1795,13 @@
     }
     // v3.8：轨道层舰毁产生的舰骸标记，同步写入战略日志（供星陨之手使用）。
     if (r && Array.isArray(r.wreckMarks)) r.wreckMarks.forEach(function (m) { if (m && m.text) log(st, m.text, { type: 'orbit', side: 'apex' }); });
+    // v3.9：轨道层 VP 终局（高萌/劣势方需额外领先 margin 才算胜）写入战略日志。
+    if (r && r.winner && st.orbit.winner) {
+      var vp = r.vp || st.orbit.vp || { concord: 0, apex: 0 };
+      var mgn = r.vpMargin != null ? r.vpMargin : (st.orbit.vpMargin != null ? st.orbit.vpMargin : 3);
+      var wName = st.orbit.winner === 'concord' ? '黑棱帝国' : (st.orbit.winner === 'apex' ? '高萌联合体' : '双方');
+      log(st, '【轨道终局】VP 黑棱 ' + vp.concord + ' : ' + vp.apex + ' 高萌（高萌需领先 ' + mgn + ' 分才胜）→ ' + wName + (st.orbit.winner === 'draw' ? '平局' : ' 取得制轨权') + '；' + (r.winnerReason || st.orbit.winnerReason || ''), { type: 'orbit', side: st.orbit.winner === 'draw' ? undefined : st.orbit.winner });
+    }
     if (st.orbit.winner) {
       if (st.orbit.winner === 'concord' || st.orbit.winner === 'apex') {
         st.vp[st.orbit.winner] += 1;
@@ -1667,6 +1827,7 @@
   var api = {
     newGame: newGame, formationById: formationById, regionById: regionById, reachable: reachable, move: move, embark: embark,
     planOrder: planOrder, cancelOrder: cancelOrder, resolveMovement: resolveMovement,
+    orderWithdraw: orderWithdraw, withdrawTarget: withdrawTarget,
     endTurn: endTurn, aiTurn: aiTurn, autoPlayer: autoPlayer, createBattles: createBattles, advanceBattles: advanceBattles,
     autoHeal: autoHeal, orbitBombardInfo: orbitBombardInfo, orbitBombardTargets: orbitBombardTargets, starfallInfo: starfallInfo,
     scatterStateForFormation: scatterStateForFormation, bombard: bombard, aiOrbitalBombard: aiOrbitalBombard, terrainAiScore: terrainAiScore,
