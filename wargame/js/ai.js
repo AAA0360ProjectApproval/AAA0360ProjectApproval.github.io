@@ -3239,7 +3239,8 @@
     var nearest = nearestEnemyDist(ctx, unit, x, y);
     if (unit.templateId === 'apex_vanguard') {
       var nhC = nearestAngelHunterDist(ctx, unit, x, y);
-      if (nhC < 90) nearest = nhC; // v0.47：天使追天使歼击舰
+      // v0.47：天使追天使歼击舰；v3.9：战略轨道战低血（≤85%）不再把 hunter 当最近敌人（与 evalHex 自保口径一致）。
+      if (nhC < 90 && (!orbitAngel || (unit.hp || 0) > (unit.maxHp || 1) * 0.85)) nearest = nhC;
     }
     var ideal = idealRangeFor(ctx, unit, ctx.w);
     var objCheap = objectiveScore(ctx, unit, x, y);
@@ -6737,16 +6738,27 @@
     var ctx = buildCtx(state, u.side, resolveDoctrine(u.side, null), u.arenaId);
     var orbit = orbitAngelPreserve(ctx, u);
     var ratio = orbitAngelHpRatio(u);
+    var isAngel = u.templateId === 'apex_vanguard';
     var lowThreshold = orbit ? 0.85 : 0.75;
+    var healthyForHunt = orbit ? ratio > 0.85 : ratio > 0.75;
+    var nearestEnemy = nearestEnemyDist(ctx, u, u.x, u.y);
+    var hunterDist = nearestAngelHunterDist(ctx, u, u.x, u.y);
+    var cheapNearest = nearestEnemy;
+    if (isAngel && hunterDist < 90 && (!orbit || ratio > 0.85)) cheapNearest = hunterDist;
     return {
       orbit: orbit,
       hpRatio: ratio,
       lowThreshold: lowThreshold,
       lowHp: ratio <= lowThreshold,
-      threatMul: orbit ? (ratio <= 0.5 ? 6.5 : (ratio <= 0.85 ? 4.8 : 1.5)) : (u.templateId === 'apex_vanguard' && ratio <= 0.75 ? 2.5 : 1),
-      hunterAttraction: !orbit || ratio > 0.85,
-      deepAggroAllowed: !orbit || ratio > 0.9,
-      approachAllowed: !orbit || ratio > 0.85
+      threatMul: orbit ? (ratio <= 0.5 ? 6.5 : (ratio <= 0.85 ? 4.8 : 1.5)) : (isAngel && ratio <= 0.75 ? 2.5 : 1),
+      hunterAttraction: isAngel && healthyForHunt,
+      deepAggroAllowed: isAngel && healthyForHunt,
+      approachAllowed: orbit ? (isAngel && ratio > 0.85) : true,
+      // 与 cheapScore 的“最近敌人”口径；低血战略轨道不走 hunter 优先（verifier 2027-01-02 发现并补测）
+      nearestEnemy: nearestEnemy,
+      hunterDist: hunterDist,
+      cheapNearest: cheapNearest,
+      cheapUsesHunter: !!(isAngel && hunterDist < 90 && cheapNearest === hunterDist && nearestEnemy !== hunterDist)
     };
   }
 
